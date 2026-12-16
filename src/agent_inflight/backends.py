@@ -65,6 +65,7 @@ class HermesBackend:
     def __init__(self, root: Optional[Path] = None):
         self.root = root or Path(os.environ.get("HERMES_ROOT") or os.environ.get("HERMES_HOME")
                                  or Path.home() / ".hermes")
+        self._originals: Dict[str, dict] = {}
 
     def available(self) -> bool:
         return bool(self.dbs())
@@ -174,6 +175,7 @@ class HermesBackend:
 
     def lookup(self, sid: str) -> Optional[dict]:
         info = self._one(sid)
+        origin, first = sid, info
         seen = {sid}
         while info and info.get("end_reason") == "compression":
             child = self._child(info["_db"], sid)
@@ -187,6 +189,13 @@ class HermesBackend:
             sid, info = child, nxt
         if info:
             info.pop("_db", None)
+        # Audit needs the writer's own active interval, not its successor's.
+        # Keep only rows that differ, from the same read as the status lookup.
+        if first and sid != origin:
+            first.pop("_db", None)
+            self._originals[origin] = first
+        else:
+            self._originals.pop(origin, None)
         return info
 
     def drill(self, sid: str, profile: str) -> List[str]:
@@ -236,13 +245,23 @@ class Chain:
                 info["backend"] = b.name
                 self._owner[sid] = b
                 return info
+        self._owner.pop(sid, None)
         return None
 
-    def _call(self, sid: str, meth: str, default: Any, *args: Any) -> Any:
-        b = self._owner.get(sid)
-        if b is None:
+    def _selected(self, sid: str) -> Any:
+        if sid not in self._owner:
             self.lookup(sid)
-            b = self._owner.get(sid)
+        return self._owner.get(sid)
+
+    def original(self, sid: str) -> Optional[Dict[str, Any]]:
+        """Original Hermes row when lookup followed compression; else use lookup."""
+        if not state.valid_sid(sid):
+            return None
+        b = self._selected(sid)
+        return b._originals.get(sid) if isinstance(b, HermesBackend) else None
+
+    def _call(self, sid: str, meth: str, default: Any, *args: Any) -> Any:
+        b = self._selected(sid)
         fn = getattr(b, meth, None) if b is not None else None
         if fn is None:
             return default

@@ -30,7 +30,8 @@ def check(cond: bool, label: str, detail: str = "") -> None:
 def run(home: Path, *args: str, sid: str = "", stdin: str = "") -> tuple[int, str]:
     env = {k: v for k, v in os.environ.items()
            if k not in ("HERMES_HOME", "HERMES_ROOT", "INFLIGHT_FILE", "HERMES_SESSION_ID",
-                        "INFLIGHT_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID")}
+                        "INFLIGHT_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "PI_SESSION_ID",
+                        "CODEX_SESSION_ID", "CODEX_THREAD_ID")}
     env.update({"INFLIGHT_HOME": str(home), "HERMES_ROOT": str(home), "INFLIGHT_SESSION_ID": sid,
                 "HOME": str(home)})
     p = subprocess.run([sys.executable, str(BIN), *args], capture_output=True, text=True, env=env,
@@ -180,7 +181,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
     print("session id")
     env = {k: v for k, v in os.environ.items()
-           if k not in ("INFLIGHT_SESSION_ID", "HERMES_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID")}
+           if k not in ("INFLIGHT_SESSION_ID", "HERMES_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID",
+                        "PI_SESSION_ID", "CODEX_SESSION_ID", "CODEX_THREAD_ID")}
     env["CLAUDE_CODE_SESSION_ID"] = "cc-uuid-1"
     p = subprocess.run([sys.executable, str(BIN), "me"], capture_output=True, text=True, env=env, check=False)
     check(p.returncode == 0 and "cc-uuid-1" in p.stdout, "CLAUDE_CODE_SESSION_ID tags entries", p.stdout + p.stderr)

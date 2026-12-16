@@ -2,7 +2,7 @@
 # agent-inflight installer. Idempotent; safe to re-run. No root, no network.
 #
 #   ./install.sh                 install CLI + create the tracker + Hermes skill (if Hermes present)
-#   ./install.sh --no-skill      CLI + tracker only
+#   ./install.sh --no-skill      skip the Hermes skill copy (e.g. when using npx skills)
 #   ./install.sh --hermes-cron   also copy the trim job script into <hermes-home>/scripts/
 #   ./install.sh --no-plugin     skip the Hermes plugin symlink
 #
@@ -105,7 +105,9 @@ if [ "$SKILL" = 1 ]; then
     if [ -d "$hh" ]; then
         src="$HERE/skills/agent/inflight-tracker"
         dst="$hh/skills/agent/inflight-tracker"
-        if [ -d "$dst" ] && diff -rq "$src" "$dst" >/dev/null 2>&1; then
+        if [ -f "$hh/skills/inflight-tracker/SKILL.md" ]; then
+            echo "  ok externally managed skill $hh/skills/inflight-tracker (not changed)"
+        elif [ -d "$dst" ] && diff -rq "$src" "$dst" >/dev/null 2>&1; then
             echo "  ok skill $dst (up to date)"
         else
             mkdir -p "$hh/skills/agent"
@@ -114,7 +116,7 @@ if [ "$SKILL" = 1 ]; then
             echo "  -> installed skill $dst"
         fi
     else
-        echo "  (no Hermes home at $hh; skill not installed — see adapters/generic/AGENTS-snippet.md)"
+        echo "  (no Hermes home at $hh; for other agents: npx skills add \"$HERE\" --skill inflight-tracker)"
     fi
 fi
 

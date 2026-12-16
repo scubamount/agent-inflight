@@ -1,0 +1,6 @@
+#!/bin/sh
+# OpenCode 2 injects this into the tool's shell, not the plugin process.
+if [ "${1-}" != hook ] && [ -n "${OPENCODE_SESSION_ID:-}" ]; then
+    export INFLIGHT_SESSION_ID="$OPENCODE_SESSION_ID"
+fi
+exec "${INFLIGHT_BIN_DIR:-$HOME/.local/bin}/inflight" "$@"

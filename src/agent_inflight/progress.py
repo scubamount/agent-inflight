@@ -85,6 +85,7 @@ def progress(entry_text: str) -> Progress:
 class Lifecycle:
     state: str = "active"
     since: Optional[date] = None  # paused: stale since; done: closed on
+    invalid: bool = False
 
 
 def lifecycle(entry_text: str) -> Lifecycle:
@@ -93,7 +94,10 @@ def lifecycle(entry_text: str) -> Lifecycle:
         m = STATUS_RE.match(line)
         if m:
             d = _DATE.search(m.group(2) or "")
-            found = Lifecycle(m.group(1).lower(), date.fromisoformat(d.group(1)) if d else None)
+            try:
+                found = Lifecycle(m.group(1).lower(), date.fromisoformat(d.group(1)) if d else None)
+            except ValueError:
+                found = Lifecycle(invalid=True)  # keep malformed work visible until repaired
     return found
 
 

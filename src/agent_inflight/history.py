@@ -13,13 +13,14 @@ from before ids existed are keyed by their head line without its tag.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from . import core, paths, progress
+from . import core, paths, progress, work
 
 
 @dataclass
@@ -49,7 +50,15 @@ def _key(e: core.Entry) -> str:
 
 def ids(tracker: Path) -> "set[str]":
     """Every entry id in the archive, so `add` never reuses an archived one."""
-    return {x.entry.id for x in load(tracker) if x.entry.id and x.where != "tracker"}
+    taken = set()
+    for f in archive_files(tracker):
+        with f.open(encoding="utf-8", errors="replace") as source:
+            for line in source:
+                if core.ENTRY_DATE_HEAD.match(line):
+                    eid = core.Entry(line).id
+                    if eid:
+                        taken.add(eid)
+    return taken
 
 
 def archive_files(tracker: Path) -> List[Path]:
@@ -60,6 +69,9 @@ def archive_files(tracker: Path) -> List[Path]:
 def load(tracker: Path) -> List[Found]:
     """One copy per entry, newest copy wins; newest entries first."""
     seen: Dict[str, Found] = {}
+    # Trim creates the archive before replacing the tracker. Snapshot live
+    # work first so an entry moving between the two cannot disappear.
+    rn = core.right_now(core.parse(tracker.read_text(encoding="utf-8"))) if tracker.is_file() else None
     for f in archive_files(tracker):
         try:
             text = f.read_text(encoding="utf-8", errors="replace")
@@ -67,10 +79,8 @@ def load(tracker: Path) -> List[Found]:
             continue
         for e in _entries(text):
             seen[_key(e)] = Found(e, f.name, False)
-    if tracker.is_file():
-        rn = core.right_now(core.parse(tracker.read_text(encoding="utf-8")))
-        for e in (rn.entries if rn else []):
-            seen[_key(e)] = Found(e, "tracker", progress.lifecycle(e.text).state != "done")
+    for e in (rn.entries if rn else []):
+        seen[_key(e)] = Found(e, "tracker", progress.lifecycle(e.text).state != "done")
     return sorted(seen.values(), key=lambda x: x.entry.head[:40], reverse=True)
 
 
@@ -110,6 +120,7 @@ def show_main(argv: Optional[List[str]] = None) -> int:
         description="Print one entry in full, open or archived, and the file it is in. "
                     "Exit 0 found, 1 no match, 2 ambiguous.")
     ap.add_argument("match", help="entry id (a1b2c3), or words from the entry")
+    ap.add_argument("--json", action="store_true", help="include work identity, owner, evidence and state")
     ap.add_argument("--file", type=Path, default=None)
     args = ap.parse_args(argv)
     hits = find(load(_tracker(args.file)), args.match)
@@ -123,6 +134,9 @@ def show_main(argv: Optional[List[str]] = None) -> int:
             print(f"  #{x.entry.id or '------'}  {_label(x)}", file=sys.stderr)
         return 2
     x = hits[0]
+    if args.json:
+        print(json.dumps({**work.describe(x.entry), "where": x.where}))
+        return 0
     print(f"[{x.where}]")
     print(x.entry.text)
     return 0

@@ -1,6 +1,6 @@
 # Reference
 
-The complete behavior of agent-inflight 1.1.x: commands, exit codes, entry
+agent-inflight 2.0: commands, exit codes, entry
 format, configuration, status backends, files and guarantees. For what it is
 and how to set it up, start with the [README](../README.md).
 
@@ -11,18 +11,18 @@ and how to set it up, start with the [README](../README.md).
 | **Tracker** | The Markdown file, `inflight.md` by default. `inflight path` prints where it is. |
 | **`## Right now`** | The tracker section that holds open work. The commands below read and write only this section. |
 | **Entry** | One paragraph in `## Right now`, starting with `**YYYY-MM-DD`. See [Entry format](#entry-format). |
-| **Session tag** | `[session <id> #<entry-id>]` in an entry's head. `inflight add` writes it. |
+| **Session tag** | `[session <creator> #<work-id>]` in the heading. Ownership can change without changing either identifier. |
 | **Session status** | ACTIVE, IDLE, ENDED, UNKNOWN or NO-BACKEND, resolved live by a [backend](#session-status-backends). It is never stored in the file. |
 | **Entry state** | active, paused or done, stored as a `status:` line in the entry. |
 | **Owed work** | Git state that isn't landed: uncommitted changes, unpushed commits, a branch without an upstream, or a stash. |
-| **Brief** | What a session is given at start, after a compaction and on resume: its own open entries in full, then one line per other open entry. See [`brief`](#inflight-brief---session-id). |
+| **Brief** | Bounded view of open work, scoped by owner and project. See [`brief`](#inflight-brief---session-id). |
 | **Catch-up** | `inflight audit` writing entries for owed work left by ENDED sessions. |
 | **Home** | The directory that holds the tracker, `inflight-archive/` and `inflight-state/`. See `INFLIGHT_HOME`. |
 
 ## Commands
 
-The commands that read the tracker (`init`, `add`, `done`, `sessions`, `trim`,
-`check`, `audit`) accept `--file <path>` to use a file other than the default.
+Tracker commands accept `--file <path>` to use another file. To isolate the
+session state as well, set `INFLIGHT_HOME` instead.
 `trim`, `audit` and `adapter` print a dry run unless you pass `--apply`.
 `add`, `done` and `init` write directly.
 
@@ -38,8 +38,12 @@ Prepends one entry to `## Right now`:
   head, the rest is the body.
 - The session id comes from `--session`, then `INFLIGHT_SESSION_ID`, then the
   harness's own variable. Without an id, the entry is written untagged.
-- `<entry-id>` is 6 hex characters. It is the stable key that `done` matches
-  on.
+- New IDs are six hex characters, checked against live and archived entries.
+  `--json` prints `id`, `creator`, `owner` and `revision` (initially 1).
+- `--repo PATH` selects a Git checkout. Otherwise the current checkout is
+  used, or the item is unscoped outside Git. `--next TEXT` records the next
+  action. `--evidence name=value` is repeatable; these are user-reported
+  references, not facts verified by the tool.
 - A period is added to the head if it doesn't end in punctuation.
 - `--force` overrides the credential check (exit 5) only. The override is
   logged to `hooks.log` (pattern kinds and entry id only).
@@ -49,29 +53,59 @@ Prepends one entry to `## Right now`:
   beside the first. It refuses (exit 1, nothing written) when `<id>` is not
   an open entry of this session, and (exit 4) when there is no session id.
 
+### Ownership and updates
+
+| Command | Result |
+|---|---|
+| `claim ID` | Take unowned or confirmed ended work. A session can also adopt its own legacy item. |
+| `claim ID --from OWNER` | Confirm the previous ID after independently verifying that an idle or unknown owner has abandoned the work. An active owner cannot be displaced. |
+| `handoff ID --to SESSION` | Transfer directly to that session, leaving the creator intact. |
+| `release ID` | Leave open with no owner. |
+| `update ID --state TEXT` | Record current progress in `summary`. This does not close an item. |
+
+Use `inflight` before each command. All four require a session ID. They
+operate on an exact work ID, refuse closed items and reactivate paused work.
+`claim` also accepts unique words from a legacy heading that has no ID and
+assigns one. `update` accepts any combination of `--state`, `--next`, `--repo`
+and `--evidence name=value`. Use an empty state, next step or evidence value
+to clear it. Evidence names start with a lowercase letter; letters, digits,
+`_` and `-` are allowed, up to 32 characters. Audit work stays in its original
+checkout.
+
+Use `--dry-run` for a preview. `--if-revision N` rejects a stale work revision
+under the same lock as the owner check and write. Re-read `show ID --json`
+after a refusal. The revision tracks explicit work changes, not hand edits,
+automatic Git observations or the file as a whole. A no-op update does not
+advance it. `update` retains the ID; `add --supersedes` creates a distinct
+replacement and will not replace a closed item twice.
+
+Ownership coordinates cooperating sessions; it is not authentication.
+Hermes compression continues ownership, but delegation does not. A session
+must own work to change it, including `done` and `wait`. A shell without a
+session ID can still mark legacy or unowned entries done or waiting.
+
 ### `inflight brief [--session ID]`
 
-Prints the brief for this session (or `--session`), the same text the hooks
-deliver:
+In a Git checkout, the default view is your open work (including other
+projects), then this project's other items, then legacy and unscoped notes.
+A count replaces unrelated items. Outside Git the default is global.
+A checkout and its linked worktrees share project context; unrelated clones
+with the same name do not. Activity warnings remain checkout-specific.
 
-1. A header that says the text is tracker data, not instructions.
-2. **Yours:** every open entry tagged with this session, or with a session it
-   continues after a compaction (Hermes), in full.
-3. **Others:** one line per other open entry:
-   `- #<entry-id> <owner status> <MM-DD> <last 6 chars of owner id>: <head>`.
-   Paused entries say `paused` after the status; entries written before 0.2.0
-   have no id.
+| Option (choose one) | Scope |
+|---|---|
+| `--repo PATH` | Only the Git project containing PATH, including linked worktrees |
+| `--mine` | Current owner or compression lineage only |
+| `--orphaned` | Confirmed ended owners and explicitly unowned work, not idle, unknown or untagged legacy notes |
+| `--all` | All open work, regardless of checkout |
 
-Done entries are left out. The brief is at most 6,000 bytes, with up to
-3,000 kept for the headlines when your own entries are long. No open entry
-is dropped from it: when one line per entry does not fit, the owner with the
-most open entries is folded first, to its newest headline plus an
-`also open (N): #id #id ...` line, then the next, and as a last resort the
-remaining entries are named by id only. Your own entries that don't fit are
-named by id too. `inflight show <id>` prints any of them in full. With nothing open it prints `nothing open`
-(the hooks print nothing).
+Text fits 6,000 UTF-8 bytes. Detail folds to headlines, then IDs, then a
+count if even IDs will not fit. `show ID` retrieves one entry. `--json`
+returns `entries` and `omitted` without the text byte cap. Use
+`brief --all --json` for the complete open set. Done entries stay out.
+`--session ID` selects whose brief to read, not who can change the tracker.
 
-When the hooks deliver it:
+When the hooks deliver it (see also [modern integrations](integrations.md)):
 
 | Harness | Session start | After compaction | Resume |
 |---|---|---|---|
@@ -102,7 +136,11 @@ it automatically; whoever unblocks the work runs `--clear`. `<match>` works as
 for `done`. Text that could forge an entry exits 4; credential-like text
 exits 5.
 
-### `inflight show <match>`
+### `inflight show <match> [--json]`
+
+`--json` includes `id`, `creator`, `owner`, `revision`, `updated`, `repo`,
+`project`, `summary`, `next_step`, `evidence`, `state`, `waiting`, `invalid`,
+`entry` (original text) and `where` (tracker or archive filename).
 
 Prints one entry in full, from the tracker or the archive, after a line
 naming the file it is in (`[tracker]` or `[inflight-<stamp>.md]`).
@@ -119,7 +157,8 @@ only entries whose id it is or whose text contains it (case-insensitive).
 
 ### `inflight sessions [--json] [--children] [--active-min N]`
 
-Lists every tagged entry, grouped by its session. For each session it shows:
+Lists work by current owner, including released items. The creator stays
+visible in the heading. For each owner it shows:
 
 - the status;
 - the harness;
@@ -133,8 +172,9 @@ Lists every tagged entry, grouped by its session. For each session it shows:
 | ACTIVE | Last activity less than `--active-min` minutes ago (default 15). | A live session owns this work. Don't edit the same files; coordinate through the tracker. |
 | IDLE | Not ended, but quiet for longer than that. | Probably abandoned. Verify on disk before you take it over. |
 | ENDED | The session ended. The end reason is shown. | Orphaned. Verify on disk, then take it over. |
-| UNKNOWN | No backend knows this id (a typo, a pruned session, or another machine). | Treat it as unowned. |
-| NO-BACKEND | No backend is available on this machine. | Tags and dates are still listed; treat the entries as unowned. |
+| UNKNOWN | No backend knows this id. | Verify and confirm the owner with `claim --from`. |
+| NO-BACKEND | No backend is available. | Same as UNKNOWN. |
+| UNOWNED | Released or created without an owner. | Verify and claim before starting. |
 
 - `--children` also lists the delegated subagent sessions of each entry's
   conversation. They are read from the backend and never stored in the file.
@@ -148,10 +188,10 @@ Keeps the brief and the file bounded. Each run takes these steps, in order:
 1. **Pause.** An active entry untouched for `INFLIGHT_STALE_DAYS` gets the
    line `status: paused (stale since <date>)`. "Touched" means the later of
    the entry's head date and its session's last activity. Session activity
-   counts only for that session's newest open entry; its older entries age
-   on their head date.
+   counts only for the owner's newest open entry. For 2.0 work, the last
+   explicit update date replaces the original head date.
 2. **Archive done entries.** Done entries older than `INFLIGHT_DONE_GRACE_DAYS`
-   move to the archive. So do entries paused for more than
+   move to the archive. So do legacy entries paused for more than
    `INFLIGHT_PAUSED_DAYS` whose session has not been active since
    (`--paused-days`; 0 turns this off). `inflight log` and `inflight show`
    still find them.
@@ -159,9 +199,9 @@ Keeps the brief and the file bounded. Each run takes these steps, in order:
    their header (or their first 400 characters) carries a date within
    `INFLIGHT_DAYS`. A second `## Right now` section is a stale copy, and it is
    archived whole.
-4. **Enforce the budgets.** While the headlines of all open entries take more
-   than 5,000 bytes (so a session that owns nothing would not see every entry
-   in its brief), or the file is over `INFLIGHT_MAX_BYTES`, or `## Right now`
+4. **Enforce legacy budgets.** Open items with 2.0 metadata stay in the
+   tracker, even when paused or over budget. While legacy headlines take more
+   than 5,000 bytes, the live section is over `INFLIGHT_MAX_BYTES`, or it
    is over `INFLIGHT_MAX_LINES`, entries move to the archive in this order:
    1. done entries, oldest first;
    2. paused entries, longest-paused first;
@@ -181,7 +221,8 @@ environment: `--days`, `--stale-days`, `--done-grace-days`, `--max-bytes`,
 Lints the tracker and exits 1 if it finds anything. It checks for:
 
 - a missing `## Right now` section, or a duplicate one;
-- headlines of open entries over the brief's 5,000-byte budget;
+- duplicate IDs, damaged work metadata and invalid lifecycle dates;
+- open legacy headlines over 5,000 bytes;
 - a file over the byte budget;
 - undated bold lines above the first entry;
 - unexpanded `$VAR` tags, such as `[session $HERMES_SESSION_ID]`;
@@ -217,6 +258,13 @@ the Hermes cron job use.
 | Already on the default branch | Either every unpushed commit has a patch-id twin on the remote default branch (a rebase or cherry-pick), or the branch was squash-merged: one commit on the default branch since the merge base makes exactly the branch's net change (same paths, same resulting file contents). This is listed in its own section and is not owed. A squash edited while landing, or a branch with work added after the squash, stays unpushed. The squash search looks at no more than 500 default-branch commits. A failed or timed-out check keeps the branch unpushed. |
 | Note | A branch that is ahead of a stale upstream ref, with its commits already on another remote. This is a note, not owed work. |
 
+Without remote-tracking refs the audit reports local-only commits rather
+than treating them as published. A local merge with unpublished conflict
+resolution cannot be cleared by a comparison that ignored merge commits.
+The automatic startup scan targets 200 ms and rotates through recorded
+repos. Use `inflight audit --catch-up` for an unrestricted preview. Local
+filesystem operations can exceed the startup target.
+
 **Who owns it.** Each finding goes to the session that made it, never to
 whoever recorded the repo last:
 
@@ -235,8 +283,10 @@ its own section, never written to the tracker.
 - "Spans" means start to last activity plus 120 s. A Hermes session that
   spans the time is a rival (it may have edited through a shell, which is
   never parsed), so the finding is unattributed, not given to Claude Code.
-- An untracked directory's time is the newest file inside it. A deleted file,
-  or a directory with more than 5000 files, has no time and is unattributed.
+- Untracked files are attributed individually, even inside a new directory.
+  A deleted file has no modification time and stays unattributed. A compacted
+  session's original interval is used for attribution; the continuation
+  determines whether the owner is still active.
 - While a repo holds unattributed work, open audit entries for it stay open.
 
 - A session that owes work in a repo and is ENDED, or idle past `--stale-min`
@@ -246,13 +296,14 @@ its own section, never written to the tracker.
   since when it has been idle. Re-runs update it in place.
 - Repos are compared by their canonical path: symlinks resolved and, on
   macOS, the on-disk case, so `~/Code/x` and `~/code/x` are one repo.
-- When the session owes nothing in the repo any more (clean, or all of the
-  work is attributed to other sessions), the entry is marked done, never
-  deleted.
+- When Git work is resolved, audit closes an automatic item unless there
+  is a separate human obligation. A claimed or managed item remains open
+  for its owner to close. Changes in Git findings preserve notes, owner,
+  waiting state, hand-written checklist items and the work ID.
 - Repos that an ACTIVE session recorded get no new entry. A repo that already
   has an open audit entry is re-checked on every run anyway, so the entry
-  never goes on claiming work that has since been committed or pushed: it is
-  closed when everything it lists is gone, and trimmed to what is left
+  never goes on claiming work that has since been committed or pushed: the
+  automated findings are cleared when gone, and trimmed to what is left
   otherwise. Work still in the repo that can no longer be pinned on the
   entry's session (another session worked there since) stays listed, marked
   `(still in the repo; maker not provable)`. Only the `- [ ]` lines change;
@@ -312,12 +363,16 @@ Nothing is imported until a plugin is enabled. Every change is logged to
 | 4 | `add` or `wait` refused text that would forge or corrupt an entry. | `add`, `wait` |
 | 5 | `add` or `wait` refused text that looks like a credential. | `add`, `wait` |
 
+The ownership commands return 1 for rejected transitions, missing IDs or
+stale revisions, 2 for usage errors or ambiguity, and 3 for write conflicts.
+Invalid work fields and suspected credentials return 4 and 5 respectively.
 `inflight hook` always exits 0.
 
 ## Entry format
 
 ```markdown
 **2026-09-30 19:10 [session S #a1b2c3] — rollout: step 2 of 3.** What is not done, the next step, the handle.
+inflight: {"owner":"T","revision":2,"updated":"2026-10-01","next_step":"Check the rollout"}
 status: paused (stale since 2026-10-03)
 waiting on: the owner's pick between A and C
 - [x] step one
@@ -340,8 +395,11 @@ waiting on: the owner's pick between A and C
   `- [ ]` is open, `- [x]` is done, `- [~]` is blocked. The example shows as
   `progress 1/3 (1 blocked)` in `sessions`. Head lines and fenced code blocks
   are never counted.
-- **Taking over.** Edit the entry in place and append `(took over <old-id>)`.
-  Don't add a duplicate entry.
+- **Work metadata.** The reserved `inflight:` line immediately after the
+  heading is one JSON object. Leave it in place when editing prose. An
+  explicit `null` owner means unowned. Legacy items have no metadata, start
+  at revision 0 and use the creator as owner. Claim or update them in place.
+  Upgrade all writers together: 1.x does not understand ownership changes.
 - **Other sections.** Any other `## ` section survives `trim` only while its
   header carries a date newer than `INFLIGHT_DAYS`.
 
@@ -354,9 +412,9 @@ All settings are optional and read from the environment.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `INFLIGHT_HOME` | `$HERMES_HOME`; else `~/.hermes` if it exists; else `~/.agent-inflight` | Directory for the tracker, `inflight-archive/` and `inflight-state/` |
+| `INFLIGHT_HOME` | `$HERMES_HOME`; otherwise prefer an existing tracker in `~/.hermes`, then `~/.agent-inflight`. For a new tracker use `~/.hermes` if present, else `~/.agent-inflight`. | Directory for the tracker, `inflight-archive/` and `inflight-state/` |
 | `INFLIGHT_FILE` | `<home>/inflight.md` | Tracker path |
-| `INFLIGHT_SESSION_ID` | `$HERMES_SESSION_ID`, then `$CLAUDE_CODE_SESSION_ID` | Session id written into the tag |
+| `INFLIGHT_SESSION_ID` | `CODEX_SESSION_ID` or `CODEX_THREAD_ID`, then `HERMES_SESSION_ID` or `CLAUDE_CODE_SESSION_ID` (nearest ancestor), then `PI_SESSION_ID` | Explicit override for the acting session; use a unique ID per session |
 | `INFLIGHT_MAX_BYTES` | `64000` | Soft byte cap for the whole file. Sessions read the brief, not the file |
 | `INFLIGHT_MAX_LINES` | `200` | Line cap for `## Right now` |
 | `INFLIGHT_MIN_ENTRIES` | `3` | Newest entries always kept, whatever the budget |
@@ -379,8 +437,8 @@ answers.
 1. **Plugins** that you enabled with `inflight plugin enable <name>`, in
    allowlist order. A plugin is a Python package with an
    `agent_inflight.backends` entry point, installed into
-   `<home>/inflight-state/venv`. Plugins load only in `sessions` and `trim`,
-   never in `add`, `check` or hooks. The contract is
+   `<home>/inflight-state/venv`. CLI commands that resolve ownership or
+   liveness can load plugins. Hooks, `check` and `add` do not. The contract is
    `src/agent_inflight/backends.py` (`PLUGIN_API_VERSION = 1`). How to write
    one: [extending.md](extending.md).
 2. **Hermes** reads `state.db` read-only across profiles and follows
@@ -416,9 +474,8 @@ A bug that breaks one of these is in scope for [SECURITY.md](../SECURITY.md).
 
 - **Nothing is deleted.** Trimmed text goes to
   `inflight-archive/inflight-<stamp>.md`.
-- **Unfinished work is not archived for age.** Age only pauses an entry. An
-  entry is archived only after `done`, or under byte-budget pressure after
-  every done and paused entry.
+- **Open 2.0 work stays available.** Age can pause it but only closed
+  items are archived. Legacy entries follow the older `trim` rules above.
 - **Idempotent.** `trim --apply` over its own output writes nothing and
   creates no archive.
 - **Race-safe writes.** Every writer (`add`, `done`, `trim`, `audit`, the
@@ -456,4 +513,4 @@ A bug that breaks one of these is in scope for [SECURITY.md](../SECURITY.md).
   marker file is written. A control arm proves that plain git would write
   them.
 - **Catch-up never claims work.** Audit entries carry the dead session's tag.
-  Taking one over (`(took over <id>)`) is always an explicit act.
+  Taking one over (`inflight claim ID`) is always an explicit act.

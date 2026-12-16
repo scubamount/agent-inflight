@@ -1,0 +1,7 @@
+#!/bin/sh
+# Newer Codex subagents have their own thread but share the hook session.
+sid=${CODEX_SESSION_ID:-${CODEX_THREAD_ID:-}}
+if [ "${1-}" != hook ] && [ -n "$sid" ]; then
+    export INFLIGHT_SESSION_ID="$sid"
+fi
+exec "${INFLIGHT_BIN_DIR:-$HOME/.local/bin}/inflight" "$@"

@@ -1,13 +1,16 @@
-"""init / add / check: create the file, write a tagged entry, lint it."""
+"""Tracker commands. All ownership decisions are made under the writer lock."""
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sys
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
-from . import brief, core, paths, progress, safety, trim
+from . import brief, core, paths, progress, safety, sessions, state, trim, work
 
 TEMPLATE = (Path(__file__).resolve().parent / "template.md")
 
@@ -17,17 +20,60 @@ def init_main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--file", type=Path, default=None)
     args = ap.parse_args(argv)
     path = (args.file or paths.inflight_file()).expanduser()
+    print(f"created {path}" if _init(path) else f"{path} exists, left alone")
+    return 0
+
+
+def _init(path: Path) -> bool:
     if path.exists():
-        print(f"{path} exists, left alone")
-        return 0
+        return False
     path.parent.mkdir(parents=True, exist_ok=True)
     try:
         safety.create_private(path, TEMPLATE.read_text(encoding="utf-8"))
     except FileExistsError:
-        print(f"{path} exists, left alone")
-        return 0
-    print(f"created {path}")
-    return 0
+        return False
+    return True
+
+
+def _work_options(ap: argparse.ArgumentParser) -> None:
+    ap.add_argument("--repo", help="path inside the Git checkout (add defaults to cwd)")
+    ap.add_argument("--next", dest="next_step", help="next concrete action; empty clears")
+    ap.add_argument("--evidence", action="append", default=[], metavar="NAME=VALUE",
+                    help="record a reference, e.g. commit=abc1234; NAME= clears it")
+
+
+def _fields(args: argparse.Namespace, ap: argparse.ArgumentParser, *, adding: bool = False) -> dict:
+    values: dict = {}
+    if adding or args.repo is not None:
+        repo = state.repo_root(os.getcwd() if args.repo is None else args.repo)
+        if args.repo is not None and not repo:
+            ap.error("--repo must name a Git checkout")
+        values["repo"] = repo
+    if args.next_step is not None:
+        values["next_step"] = args.next_step.strip()
+    if not adding and args.summary is not None:
+        values["summary"] = args.summary.strip()
+    evidence = {}
+    for pair in args.evidence:
+        key, sep, value = pair.partition("=")
+        if not sep or not work.KEY.fullmatch(key):
+            ap.error("use --evidence name=value (lowercase name)")
+        evidence[key] = value.strip()
+    if evidence:
+        values["evidence"] = evidence
+    if not values:
+        ap.error("provide --state, --next, --repo or --evidence")
+    for text in [v for v in values.values() if isinstance(v, str)] + list(evidence.values()):
+        if "\n" in text or "\r" in text or "\0" in text:
+            ap.exit(4, "REFUSED: work fields must fit on one line\n")
+        if safety.secret_kinds(text):
+            ap.exit(5, "REFUSED: credential-like work field\n")
+    return values
+
+
+def _amend(item: work.Work, fields: dict) -> work.Work:
+    evidence = {**item.evidence, **fields.get("evidence", {})}
+    return replace(item, **{**fields, "evidence": {k: v for k, v in evidence.items() if v}})
 
 
 def add_main(argv: Optional[List[str]] = None) -> int:
@@ -39,6 +85,8 @@ def add_main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("body", nargs="?", default="", help="optional detail after the headline")
     ap.add_argument("--file", type=Path, default=None)
     ap.add_argument("--session", default=None, help="override the session id")
+    ap.add_argument("--json", action="store_true", help="print the new work handle as JSON")
+    _work_options(ap)
     ap.add_argument("--force", action="store_true",
                     help="write even if the text looks like a credential (false positive)")
     ap.add_argument("--supersedes", action="append", default=[], metavar="ID",
@@ -54,9 +102,13 @@ def add_main(argv: Optional[List[str]] = None) -> int:
             ap.error("no headline given")
         headline, _, body = raw.partition("\n")
     headline = headline.strip().strip("*").strip()
+    if not headline:
+        ap.error("no headline given")
     if not headline.endswith((".", "!", "?")):
         headline += "."
     problems = safety.headline_problems(headline) + safety.body_problems(body or "")
+    if any(ln.startswith(work.PREFIX) for ln in body.splitlines()):
+        problems.append("reserved work metadata in body")
     if problems:
         print("REFUSED: " + "; ".join(problems) + " (would forge or corrupt an entry)", file=sys.stderr)
         return 4
@@ -66,46 +118,52 @@ def add_main(argv: Optional[List[str]] = None) -> int:
               "tracker; rotate it if real. False positive: re-run with --force.", file=sys.stderr)
         return 5
 
-    path = (args.file or paths.inflight_file()).expanduser()
-    if not path.exists():
-        init_main(["--file", str(path)])
     sid = args.session if args.session is not None else paths.session_id()
-    stamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+    if sid and (not state.valid_sid(sid) or safety.secret_kinds(sid)):
+        ap.exit(4, "REFUSED: invalid session id\n")
+    item = _amend(work.Work(sid or None), _fields(args, ap, adding=True))
+    path = (args.file or paths.inflight_file()).expanduser()
+    now_local = datetime.now()
+    stamp = now_local.strftime("%Y-%m-%d %H:%M")
     old_ids = [core.normalize_id(x) for x in args.supersedes]
     if old_ids and not sid:
         print("REFUSED: --supersedes needs a session id (it only closes this session's own entries)", file=sys.stderr)
         return 4
 
     from . import history
-    archived_ids = history.ids(path)
+    backend = sessions.backend(plugins=False) if old_ids else None
 
+    path.parent.mkdir(parents=True, exist_ok=True)
     # Prepending doesn't depend on what's below, so a write that races us
     # (an editor that ignores the lock) is retried, not refused.
     try:
         with safety.locked(path):
+            _init(path)
+            archived_ids = history.ids(path)
             for _attempt in range(3):
                 before = path.stat()
                 sections = core.parse(path.read_text(encoding="utf-8"))
                 taken = {e.id for s in sections for e in s.entries if e.id} | archived_ids
-                eid = core.new_id(f"{stamp}|{sid}|{headline}|{body}", taken)
+                eid = core.new_id(taken)
                 tag = f" [session {sid} #{eid}]" if sid else f" [#{eid}]"
                 entry = core.Entry(f"**{stamp}{tag} — {headline}**" + (f" {body.strip()}" if body.strip() else ""))
+                entry.text = work.write(entry, item, now_local.date())
                 rn = core.right_now(sections)
                 if rn is None:
                     rn = core.Section(core.RIGHT_NOW)
                     idx = 1 if sections and sections[0].header == "" else 0
                     sections.insert(idx, rn)
-                for oid in old_ids:
-                    hit = [i for i, e in enumerate(rn.entries) if e.id == oid]
-                    if not hit or rn.entries[hit[0]].session != sid:
+                for oid in dict.fromkeys(old_ids):
+                    hits = [e for e in rn.entries if e.id == oid]
+                    prior = work.read(hits[0]) if len(hits) == 1 else None
+                    if (not prior or prior.invalid or not work.owns(prior.owner, sid, backend)
+                            or progress.lifecycle(hits[0].text).state == "done"):
                         print(f"REFUSED: --supersedes {oid}: no open entry of this session ({sid}) has that id; "
                               "nothing written", file=sys.stderr)
                         return 1
-                    if progress.lifecycle(rn.entries[hit[0]].text).state == "done":
-                        continue
-                    lines = progress.set_status(rn.entries[hit[0]].text, "done", date.today()).split("\n")
-                    lines.insert(len(lines) - 1, f"superseded by #{eid}")  # just above the status line
-                    rn.entries[hit[0]] = core.Entry("\n".join(lines))
+                    old = hits[0]
+                    old.text = work.write(old, prior, now_local.date()) + f"\nsuperseded by #{eid}"
+                    old.text = progress.set_status(old.text, "done", now_local.date())
                 rn.entries.insert(0, entry)
                 now = path.stat()
                 if (now.st_mtime_ns, now.st_size) == (before.st_mtime_ns, before.st_size):
@@ -118,11 +176,13 @@ def add_main(argv: Optional[List[str]] = None) -> int:
         print(f"REFUSED: {e}; re-run", file=sys.stderr)
         return 3
     if kinds:  # --force over a credential match: audit trail, kinds + id only, never the text
-        from . import state
         state.log("secret-force", event="add", session=sid or None, entry_id=eid, kinds=kinds)
-    print(f"added to {path}: {entry.head[:120]}")
+    if args.json:
+        print(json.dumps({"id": eid, "creator": sid or None, "owner": sid or None, "revision": 1}))
+        return 0
+    print(f"added #{eid} to {path}: {entry.head[:120]}" if not kinds else f"added #{eid} to {path}")
     if not sid:
-        print("note: untagged (no session id in env); `inflight sessions` cannot track it")
+        print("note: untagged creator; work is unowned until claimed")
     return 0
 
 
@@ -136,6 +196,53 @@ def match(entries: "List[core.Entry]", needle: str) -> List[int]:
         return by_id
     low = needle.strip().lower()
     return [i for i, e in enumerate(entries) if low and low in e.head.lower()]
+
+
+def work_main(action: str, argv: List[str]) -> int:
+    ap = argparse.ArgumentParser(prog=f"inflight {action}")
+    ap.add_argument("id", help="exact work id; claim also accepts unique words for a legacy entry without an id")
+    ap.add_argument("--file", type=Path)
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--if-revision", type=int, help="refuse a stale update")
+    if action == "claim":
+        ap.add_argument("--from", dest="expected", help="confirm a verified idle or unknown owner by id")
+    elif action == "handoff":
+        ap.add_argument("--to", dest="target", required=True, help="receiving session id")
+    elif action == "update":
+        ap.add_argument("--state", dest="summary", help="current state, not a lifecycle change")
+        _work_options(ap)
+    args = ap.parse_args(argv)
+    fields = _fields(args, ap) if action == "update" else {}
+    sid = paths.session_id()
+    backend = sessions.backend()
+
+    def change(e: core.Entry, item: work.Work) -> str:
+        if args.if_revision is not None and args.if_revision != item.revision:
+            raise ValueError(f"revision changed (now {item.revision}); inspect the entry again")
+        result = work.transition(e, item, action, sid, backend, target=getattr(args, "target", None),
+                                 expected=getattr(args, "expected", None))
+        if fields:
+            if "repo" in fields and "audit: " in e.head and item.repo != fields["repo"]:
+                raise ValueError("audit work cannot change repositories")
+            result = _amend(result, fields)
+        if result == item and item.managed and progress.lifecycle(e.text).state == "active":
+            return e.text
+        today = date.today()
+        return progress.set_status(work.write(e, result, today), "active", today)
+
+    return edit_one(args.file, args.id, args.dry_run, action, f"{action} OK", change, exact=True)
+
+
+def _lifecycle_change(e: core.Entry, item: work.Work, change: Callable[[str], str], today: date) -> str:
+    sid = paths.session_id()
+    if sid and not work.owns(item.owner, sid, sessions.backend() if item.owner != sid else None):
+        raise ValueError("not your work; claim it first")
+    if not sid and item.managed and item.owner:
+        raise ValueError("set INFLIGHT_SESSION_ID to the owning session")
+    text = change(e.text)
+    if text == e.text or not item.managed:
+        return text
+    return work.write(core.Entry(text), item, today)
 
 
 def done_main(argv: Optional[List[str]] = None) -> int:
@@ -152,7 +259,7 @@ def done_main(argv: Optional[List[str]] = None) -> int:
     today = date.fromisoformat(args.today) if args.today else date.today()
     state = "active" if args.reopen else "done"
     return edit_one(args.file, args.match, args.dry_run, f"mark {state}", f"marked {state}",
-                    lambda t: progress.set_status(t, state, today))
+                    lambda e, item: _lifecycle_change(e, item, lambda t: progress.set_status(t, state, today), today))
 
 
 def wait_main(argv: Optional[List[str]] = None) -> int:
@@ -179,11 +286,11 @@ def wait_main(argv: Optional[List[str]] = None) -> int:
         return 5
     return edit_one(args.file, args.match, args.dry_run, "clear waiting on" if args.clear else f"set waiting on {on!r}",
                     "cleared waiting on" if args.clear else f"waiting on {on!r}",
-                    lambda t: progress.set_waiting(t, on))
+                    lambda e, item: _lifecycle_change(e, item, lambda t: progress.set_waiting(t, on), date.today()))
 
 
 def edit_one(file: Optional[Path], needle: str, dry_run: bool, verb: str, past: str,
-             change: "Callable[[str], str]") -> int:
+             change: Callable[[core.Entry, work.Work], str], *, exact: bool = False) -> int:
     """Apply `change` to the one `## Right now` entry `needle` matches, under the lock."""
     path = (file or paths.inflight_file()).expanduser()
     if not path.is_file():
@@ -191,17 +298,21 @@ def edit_one(file: Optional[Path], needle: str, dry_run: bool, verb: str, past: 
         return 1
     try:
         with safety.locked(path):
-            return _edit_locked(path, needle, dry_run, verb, past, change)
+            return _edit_locked(path, needle, dry_run, verb, past, change, exact)
     except safety.LockTimeout as e:
         print(f"REFUSED: {e}; re-run", file=sys.stderr)
         return 3
 
 
-def _edit_locked(path: Path, needle: str, dry_run: bool, verb: str, past: str, change: "Callable[[str], str]") -> int:
+def _edit_locked(path: Path, needle: str, dry_run: bool, verb: str, past: str,
+                 change: Callable[[core.Entry, work.Work], str], exact: bool) -> int:
     before = path.stat()
     sections = core.parse(path.read_text(encoding="utf-8"))
     rn = core.right_now(sections)
     hits = match(rn.entries, needle) if rn else []
+    if exact and rn:
+        hits = [i for i in hits if rn.entries[i].id == core.normalize_id(needle)
+                or (verb == "claim" and rn.entries[i].id is None)]
     if rn is None or not hits:
         from . import history
         hint = history.archived_hint(path, needle)
@@ -214,7 +325,25 @@ def _edit_locked(path: Path, needle: str, dry_run: bool, verb: str, past: str, c
             print(f"  #{e.id or '------'}  {e.label[:100]}", file=sys.stderr)
         return 2
     e = rn.entries[hits[0]]
-    new_text = change(e.text)
+    if exact and not e.id:
+        from . import history
+        taken = history.ids(path) | {x.id for s in sections for x in s.entries if x.id}
+        eid = core.new_id(taken)
+        tag = core.TAG_RE.search(e.head)
+        if tag:
+            pos = tag.end() - 1
+            e.text = f"{e.text[:pos]} #{eid}{e.text[pos:]}"
+        else:
+            e.text = core.ENTRY_DATE_HEAD.sub(lambda m: f"{m[0]} [#{eid}]", e.text, count=1)
+    item = work.read(e)
+    if item.invalid:
+        print("REFUSED: damaged inflight: line; repair the tracker first", file=sys.stderr)
+        return 1
+    try:
+        new_text = change(e, item)
+    except ValueError as err:
+        print(f"REFUSED: {err}", file=sys.stderr)
+        return 1
     label = e.label[:100]
     if new_text == e.text:
         print(f"unchanged (already so): {label}")
@@ -228,7 +357,11 @@ def _edit_locked(path: Path, needle: str, dry_run: bool, verb: str, past: str, c
         print("REFUSED: file changed while writing; re-run", file=sys.stderr)
         return 3
     safety.write_private(path, core.render(sections))
-    print(f"{past}: {label}")
+    if exact:
+        updated = work.read(e)
+        print(f"{past}: #{e.id} revision {updated.revision}, owner {updated.owner or 'unowned'}")
+    else:
+        print(f"{past}: {label}")
     return 0
 
 
@@ -248,12 +381,25 @@ def lint(text: str, max_bytes: int = trim.DEFAULT_MAX_BYTES) -> Tuple[str, List[
     summary = f"{size:,}B (~{size // 4:,} tok)"
     if rns:
         entries = rns[0].entries
-        hb = brief.headlines_bytes(entries)
+        seen = set()
+        legacy = []
+        for e in entries:
+            if e.id and e.id in seen:
+                findings.append(f"duplicate work id #{e.id}")
+            seen.add(e.id)
+            item = work.read(e)
+            if item.invalid:
+                findings.append(f"#{e.id or 'untagged'}: invalid inflight: metadata")
+            elif not item.managed:
+                legacy.append(e)
+            if progress.lifecycle(e.text).invalid:
+                findings.append(f"#{e.id or 'untagged'}: invalid status date")
+        hb = brief.headlines_bytes(legacy)
         if hb > brief.HEADLINES_MAX_BYTES:
             findings.append(f"headlines {hb:,}B over the brief's budget {brief.HEADLINES_MAX_BYTES:,}B: "
                             "sessions would not see every entry (`inflight done` finished work, or "
                             "`inflight trim --apply`)")
-        summary += f", brief headlines {hb:,}B of {brief.HEADLINES_MAX_BYTES:,}B"
+        summary += f", legacy headlines {hb:,}B of {brief.HEADLINES_MAX_BYTES:,}B"
         undated = sum(1 for e in entries if e.date is None)
         untagged = sum(1 for e in entries if not e.session)
         literal = sum(1 for e in entries if core.LITERAL_TAG_RE.search(e.head))

@@ -1,37 +1,9 @@
 """Keep the inflight file bounded.
 
-Sessions are given the brief (brief.py), not the file: their own entries in
-full plus one headline per other open entry. So two budgets apply. The
-headlines of all open entries must fit the brief (brief.HEADLINES_MAX_BYTES),
-or a session that owns nothing would not see every entry. The file itself
-has a soft cap (--max-bytes, --max-lines) so it stays cheap to read in full
-when an agent needs an entry's detail. Left alone it grows without bound:
-every session appends, nobody deletes.
-
-Policy, applied to `## Right now`. Each entry has a lifecycle state (see
-progress.py): active (default), paused, done.
-
-  1. stale:  an ACTIVE entry untouched for --stale-days becomes paused (a
-             `status: paused (stale since D)` line is added). Touched = the
-             newer of its head date and its session's last activity, so a
-             session still at work keeps its entry active. Activity counts
-             for that session's NEWEST open entry only; its older entries
-             age on their own head date.
-  2. done:   DONE entries older than --done-grace-days are archived.
-     paused: entries paused longer than --paused-days, whose session has
-             not been active since, are archived (0 turns this off).
-  3. budget: while the headlines are over the brief's budget, or the file
-             is over --max-bytes or --max-lines, archive in this order:
-             done (oldest first), then paused (longest-paused first), then
-             active (oldest first). The newest --min-entries entries that
-             are not done are never archived for budget.
-  Active entries are NEVER archived by age; age alone only pauses them, and
-  a paused entry is archived only after --paused-days more.
-  An entry started before 0.2.0 has no status and counts as active.
-
-Other sections: kept when their header (or first 400 chars) carries a date
-inside --days, archived otherwise. A SECOND `## Right now` is a stale tracker
-nobody archived and goes to the archive whole.
+The brief is scoped and bounded at render time. A v2 item may be paused
+when stale but remains available for claim until explicitly closed. Legacy
+entries retain their paused-age and budget eviction rules. Per-owner
+activity keeps only the newest item fresh; explicit updates count too.
 
 Nothing is deleted. Archived text lands in inflight-archive/inflight-<stamp>.md
 next to the file. Idempotent: a second run over its own output is a no-op and
@@ -49,7 +21,7 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from . import brief, core, paths, progress, safety
+from . import brief, core, paths, progress, safety, work
 
 DEFAULT_DAYS = 7
 DEFAULT_MAX_BYTES = 64_000  # soft cap on the file; sessions read the brief, not the file
@@ -98,41 +70,52 @@ def plan(text: str, today: date, days: int, max_bytes: int, max_lines: int, min_
             # keeps every older one "touched" forever: 25 entries from one 5-day
             # session sat active in the brief, none ever paused.
             lead: Dict[str, int] = {}
+            records = [work.read(e) for e in s.entries]
+            dates = [item.updated or e.date for item, e in zip(records, s.entries)]
             for i, e in enumerate(s.entries):
-                if e.session and progress.lifecycle(e.text).state != "done":
-                    j = lead.get(e.session)
-                    if j is None or (e.date or date.min) > (s.entries[j].date or date.min):
-                        lead[e.session] = i
+                owner = records[i].owner
+                if owner and progress.lifecycle(e.text).state != "done":
+                    j = lead.get(owner)
+                    if j is None or (dates[i] or date.min) > (dates[j] or date.min):
+                        lead[owner] = i
 
             lead_act: Dict[int, Optional[float]] = {i: activity.get(sess) for sess, i in lead.items()}
 
             for i, e in enumerate(s.entries):
                 lc = progress.lifecycle(e.text)
+                if records[i].invalid or lc.invalid:
+                    keep.append((i, e))
+                    continue
                 if lc.state == "done":
                     if (lc.since or e.date or date.min) < done_cutoff:
                         out.archived.append(e.text)
                         continue
                 elif lc.state == "paused":
-                    touched = progress.last_touched(e.date, lead_act.get(i))
-                    if paused_days > 0 and lc.since and lc.since < paused_cutoff and (touched or date.min) < paused_cutoff:
+                    touched = progress.last_touched(dates[i], lead_act.get(i))
+                    if (not records[i].managed and paused_days > 0 and lc.since and lc.since < paused_cutoff
+                            and (touched or date.min) < paused_cutoff):
                         out.archived.append(e.text)  # paused this long is abandoned; `inflight log` finds it
                         continue
                 elif lc.state == "active":
-                    touched = progress.last_touched(e.date, lead_act.get(i))
+                    touched = progress.last_touched(dates[i], lead_act.get(i))
                     new_text, changed = progress.reconcile_stale(e.text, touched, today, stale_days)
                     if changed:
                         e = core.Entry(new_text)
                         out.paused.append(e.head)
                 keep.append((i, e))
 
-            def size(items, s=s):
+            def size(items, s=s, records=records):
                 sec = core.Section(s.header, s.lead, [e for _, e in items])
                 r = sec.render()
-                return len(r.encode()), r.count("\n"), brief.headlines_bytes(sec.entries)
+                return len(r.encode()), r.count("\n"), brief.headlines_bytes(
+                    [e for i, e in items if not records[i].managed])
 
             live = [x for x in keep if progress.lifecycle(x[1].text).state != "done"]
             newest = sorted(live, key=lambda x: (x[1].date or date.min, -x[0]))
             protected = {i for i, _ in newest[-min_entries:]} if min_entries > 0 else set()
+            # A global display budget must not evict managed work from a
+            # different project. The renderer bounds what the agent sees.
+            protected.update(i for i, e in live if records[i].managed or progress.lifecycle(e.text).invalid)
             evictable = sorted((x for x in keep if x[0] not in protected), key=lambda x: _order(x[1], x[0]))
             b, n, h = size(keep)
             while (b > max_bytes or n > max_lines or h > brief.HEADLINES_MAX_BYTES) and evictable:
@@ -169,10 +152,11 @@ def session_activity(text: str) -> Dict[str, float]:
     rn = core.right_now(core.parse(text))
     acts: Dict[str, float] = {}
     for e in (rn.entries if rn else []):
-        if e.session and e.session not in acts:
-            info = be.lookup(e.session)
+        owner = work.read(e).owner
+        if owner and owner not in acts:
+            info = be.lookup(owner)
             if info and info.get("last_activity_at"):
-                acts[e.session] = float(info["last_activity_at"])
+                acts[owner] = float(info["last_activity_at"])
     return acts
 
 

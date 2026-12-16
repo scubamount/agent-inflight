@@ -7,18 +7,20 @@ from __future__ import annotations
 import io
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / "bin" / "inflight"
 sys.path.insert(0, str(ROOT / "src"))
 
-from agent_inflight import audit, core, hook, paths, progress, safegit, state  # noqa: E402
+from agent_inflight import audit, core, hook, paths, progress, safegit, safety, state, work  # noqa: E402
 
 SCRUB = ("HERMES_HOME", "HERMES_ROOT", "INFLIGHT_FILE", "HERMES_SESSION_ID", "INFLIGHT_SESSION_ID",
          "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "INFLIGHT_HOME", "PYTHONPATH")
@@ -297,6 +299,31 @@ class Classify(World):
         self.assertIn("unowned", p.stdout)
         self.assertEqual(self.tracker.read_bytes(), before)
 
+    def test_compacted_session_uses_original_hours_but_continuation_liveness(self):
+        r = mkrepo(self.code / "compact", self.remote)
+        self.session("old", [r], ended=True)
+        now = time.time()
+        (r / "a.txt").write_text("original edit\n")
+        os.utime(r / "a.txt", (now - 1200, now - 1200))
+        (r / "later").write_text("not during the original session\n")
+        db = sqlite3.connect(self.home / "state.db")
+        try:
+            db.execute("create table sessions (id text, title text, started_at real, ended_at real, "
+                       "end_reason text, last_activity_at real, parent_session_id text)")
+            db.executemany("insert into sessions values (?,?,?,?,?,?,?)", [
+                ("old", "task", now - 1800, now - 600, "compression", now - 600, None),
+                ("tip", "continued", now - 600, None, None, now, "old")])
+            db.commit()
+            self.assertEqual(audit.build().in_use, [(str(r), "old")])
+            db.execute("update sessions set ended_at=? where id='tip'", (now,))
+            db.commit()
+            plan = audit.build()
+            self.assertEqual([(sid, rs.findings) for sid, rs, _ in plan.catch_up],
+                             [("old", ["uncommitted: 1 modified"])])
+            self.assertEqual([rs.findings for rs in plan.unattributed], [["uncommitted: 1 untracked"]])
+        finally:
+            db.close()
+
     def test_idle_under_stale_limit_waits(self):
         r = mkrepo(self.code / "w", self.remote)
         (r / "a.txt").write_text("x\n")
@@ -398,13 +425,25 @@ class Attribution(World):
         owned, rest = audit.attribute(audit.inspect(c), [h])
         self.assertEqual((owned, rest.owed), ({}, True))
 
-    def test_untracked_dir_too_big_has_no_time(self):
-        r = mkrepo(self.code / "big", self.remote)
+    def test_two_writers_share_an_untracked_directory_not_each_others_files(self):
+        r = mkrepo(self.code / "split", self.remote)
         (r / "new").mkdir()
-        for i in range(5001):
-            (r / "new" / f"{i}").touch()
-        self.assertIsNone(audit._mtime(str(r), "new/"))
-        self.assertIsNotNone(audit._mtime(str(r), "a.txt"))
+        for name in ("one", "two", "other"):
+            (r / "new" / name).write_text(name)
+        git(r, "config", "status.showUntrackedFiles", "no")
+        writers = [self.sess(n, 600, 0, hermes=True, writes={str(r / "new" / n): time.time()})
+                   for n in ("one", "two")]
+        owned, rest = audit.attribute(audit.inspect(str(r)), writers)
+        self.assertEqual({s: [p for p, _, _ in rs.dirty] for s, rs in owned.items()},
+                         {"one": ["new/one"], "two": ["new/two"]})
+        self.assertEqual([p for p, _, _ in rest.dirty], ["new/other"])
+
+    def test_same_timestamp_does_not_break_a_tie_between_writers(self):
+        now = time.time()
+        rs = audit.RepoState("/project", dirty=[("a", "modified", now)])
+        writers = [self.sess(n, 600, 0, hermes=True, writes={"/project/a": now}) for n in ("a", "b", "c")]
+        owned, rest = audit.attribute(rs, writers)
+        self.assertEqual((owned, rest.findings), ({}, ["uncommitted: 1 modified"]))
 
     def test_copy_status_skips_source_field(self):
         self.assertEqual(audit._status_paths("C  b.txt\0a.txt\0?? n o\0 M x\0"),
@@ -426,6 +465,24 @@ class Attribution(World):
 
 
 class LocalBranches(World):
+    def test_no_remote_tracking_refs_are_local_only_not_clean(self):
+        r = mkrepo(self.code / "local")
+        self.session("ended", [r], ended=True)
+        first = audit.build()
+        self.assertEqual(first.clean, 0)
+        self.assertEqual([(sid, rs.findings) for sid, rs, _ in first.catch_up], [
+            ("ended", ["1 local-only commit(s) on main (no upstream) (no remote-tracking refs)"])])
+        audit.apply(first, self.tracker)
+        remote = self.remote / "empty.git"
+        git(self.remote, "init", "--bare", "-q", str(remote))
+        git(r, "remote", "add", "origin", str(remote))
+        git(r, "commit", "--allow-empty", "-qm", "second")
+        audit.apply(audit.build(), self.tracker)
+        self.assertIn("2 local-only commit(s)", self.tracker.read_text())
+        self.assertNotIn("1 local-only commit(s)", self.tracker.read_text())
+        git(r, "push", "-qu", "origin", "HEAD:main")
+        self.assertEqual(audit.apply(audit.build(), self.tracker)["done"], 1)
+
     def test_old_branch_is_unattributed_not_owed(self):
         r = mkrepo(self.code / "lb", self.remote)
         git(r, "checkout", "-q", "-b", "old-backup")
@@ -546,6 +603,18 @@ class AlreadyOnDefault(World):
         (self.r / f"main-{name}").write_text("m\n")
         git(self.r, "add", "-A")
         git(self.r, "commit", "-qm", f"main: {name}")
+
+    def test_unpublished_merge_resolution_with_both_parents_on_main(self):
+        self.branch("side", ["feature"])
+        git(self.r, "merge", "--no-ff", "-qm", "land side", "side")
+        git(self.r, "push", "-q")
+        git(self.r, "checkout", "-qb", "resolved", "main^1")
+        git(self.r, "merge", "--no-ff", "--no-commit", "side")
+        (self.r / "feature").write_text("new resolution only in the merge\n")
+        git(self.r, "commit", "-qam", "different resolution")
+        rs = audit.inspect(str(self.r))
+        self.assertEqual(rs.merged, [])
+        self.assertEqual(rs.findings, ["1 unpushed commit(s) on resolved (no upstream)"])
 
     def test_rebased_branch_listed_already_on_main(self):
         self.branch("feat", ["x1", "x2"])
@@ -668,6 +737,66 @@ class Apply(World):
         self.assertEqual(len(es), 1)
         self.assertEqual(es[0].id, eid)
         self.assertIn("1 untracked", es[0].text)
+
+    def test_refresh_in_place_preserves_managed_and_hand_written_work(self):
+        audit.apply(audit.build(), self.tracker)
+        old = self.entries()[0]
+        meta = 'inflight: {"owner":"other","revision":4,"updated":"2026-09-30","summary":"review"}'
+        text = old.text.replace(old.head, old.head + "\n" + meta)
+        text = text.replace("- [ ] uncommitted:", "- [ ] uncommitted: review notes\n- [ ] uncommitted:")
+        hand = ("waiting on: CI\n(took over dead-1)\nHand note\n- [ ] 1 stash entry\n"
+                "- [~] pending review\n- [x] verified\nstatus: paused (stale since 2026-10-01)")
+        self.tracker.write_text("## Right now\n\n" + text + "\n" + hand + "\n")
+        (self.r / "new").write_text("new\n")
+        self.assertEqual(audit.apply(audit.build(), self.tracker)["updated"], 1)
+        entry, = self.entries()
+        self.assertEqual((entry.head, entry.session, entry.id), (old.head, "dead-1", old.id))
+        self.assertEqual(work.read(entry).owner, "other")
+        self.assertEqual(entry.text.splitlines()[1], meta)
+        self.assertIn("- [ ] uncommitted: 1 modified, 1 untracked", entry.text)
+        self.assertIn("- [ ] uncommitted: review notes", entry.text)
+        self.assertTrue(entry.text.endswith(hand))
+        self.assertEqual(audit.apply(audit.build(), self.tracker)["unchanged"], 1)
+
+    def test_clean_and_ignored_never_finish_a_human_obligation(self):
+        audit.apply(audit.build(), self.tracker)
+        old = self.entries()[0]
+        git(self.r, "checkout", "-q", "--", "a.txt")
+        clean = audit.build()
+        ignored = audit.Plan(owing={str(self.r): []})
+        for note in ("- [ ] verify release", "* [~] review", "waiting on: CI", "(took over dead-1)",
+                     'inflight: {"owner":"claimed","revision":2,"updated":"2026-09-30"}',
+                     'inflight: {"owner":null,"revision":3,"updated":"2026-09-30"}'):
+            with self.subTest(note=note):
+                text = old.text.replace(old.head, old.head + "\n" + note)
+                self.tracker.write_text("## Right now\n\n" + text + "\n")
+                for plan in (clean, ignored):
+                    self.assertEqual(audit.apply(plan, self.tracker)["done"], 0)
+                    entry, = self.entries()
+                    self.assertEqual(progress.lifecycle(entry.text).state, "active")
+                    self.assertIn(note, entry.text)
+                    self.assertNotIn("- [ ] uncommitted:", entry.text)
+                    self.assertEqual(entry.head, old.head)
+        (self.r / "a.txt").write_text("back again\n")
+        audit.apply(audit.build(), self.tracker)
+        entry, = self.entries()
+        self.assertIsNone(work.read(entry).owner)
+        self.assertEqual(entry.id, old.id)
+        self.assertIn("- [ ] uncommitted: 1 modified", entry.text)
+
+    def test_ambiguous_remainder_survives_even_when_attributed_count_matches(self):
+        audit.apply(audit.build(), self.tracker)
+        (self.r / "other").write_text("uncertain\n")
+        self.session("dead-2", [self.r], ended=True)
+        state.update("dead-1", writes=[str(self.r / "a.txt")])
+        audit.apply(audit.build(), self.tracker)
+        entry, = self.entries()
+        self.assertIn("- [ ] uncommitted: 1 modified\n- [ ] uncommitted: 1 untracked" + audit.UNPROVEN, entry.text)
+        self.assertEqual(audit.apply(audit.build(), self.tracker)["unchanged"], 1)
+        share = audit.RepoState(str(self.r), stashes=[1])
+        rest = audit.RepoState(str(self.r), stashes=[2], unpushed=[("other", "1", 2, True)])
+        self.assertEqual(audit.still_owed(["1 stash entry"], share, rest),
+                         ["1 stash entry", "1 stash entry" + audit.UNPROVEN])
 
     def test_resolved_marked_done_not_deleted(self):
         audit.apply(audit.build(), self.tracker)
@@ -801,7 +930,8 @@ class Apply(World):
         self.assertEqual(progress.lifecycle(es[0].text).state, "active")
 
     def test_hand_written_entry_never_touched(self):
-        self.tracker.write_text("## Right now\n\n**2026-10-01 10:00 [session dead-1 #abcdef] — audit: mine.** keep\n")
+        self.tracker.write_text("## Right now\n\n**2026-10-01 10:00 [session dead-1 #abcdef] — audit: mine.** keep\n"
+                                f"repo: {self.r}\n")
         git(self.r, "checkout", "-q", "--", "a.txt")
         audit.apply(audit.build(), self.tracker)
         self.assertIn("— audit: mine.** keep", self.tracker.read_text())
@@ -825,6 +955,50 @@ class Apply(World):
 
 
 class CatchUp(World):
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "requires a POSIX FIFO")
+    def test_slow_git_cannot_block_brief_or_starve_later_repo(self):
+        slow = mkrepo(self.code / "a-slow", self.remote)
+        later = mkrepo(self.code / "z-later", self.remote)
+        for repo in (slow, later):
+            (repo / "a.txt").write_text("changed\n")
+        self.session("dead", [slow, later], ended=True)
+        self.tracker.write_text("## Right now\n\n**2026-10-01 10:00 [session new #abcdef] — read me.**\n")
+        cfg = slow / ".git" / "config"
+        saved = cfg.rename(cfg.with_name("saved"))
+        os.mkfifo(cfg)
+        try:
+            out = io.StringIO()
+            started = time.monotonic()
+            with redirect_stdout(out):
+                rc = hook.run(["session-start"], stdin=io.StringIO('{"session_id":"new","source":"startup"}'))
+            self.assertLess(time.monotonic() - started, 1.0)
+            self.assertEqual(rc, 0)
+            self.assertIn("read me.", out.getvalue())
+            self.assertNotIn("audit: ", self.tracker.read_text())
+            audit.catch_up(budget_s=0.4, min_interval_s=0)
+            self.assertIn(f"repo: {later}", self.tracker.read_text())
+            self.assertNotIn(f"repo: {slow}", self.tracker.read_text())
+        finally:
+            cfg.unlink()
+            saved.rename(cfg)
+        p = subprocess.run([sys.executable, str(BIN), "audit", "--catch-up", "--json"], capture_output=True,
+                           text=True, check=True, timeout=10)
+        result = json.loads(p.stdout)
+        self.assertFalse(result["truncated"])
+        self.assertEqual({r["repo"] for r in result["catch_up"]}, {str(slow), str(later)})
+
+    def test_busy_tracker_does_not_hold_up_start_or_write_after_return(self):
+        r = mkrepo(self.code / "busy", self.remote)
+        (r / "a.txt").write_text("changed\n")
+        self.session("dead", [r], ended=True)
+        before = self.tracker.read_bytes()
+        with safety.locked(self.tracker):
+            started = time.monotonic()
+            self.assertIsNone(audit.catch_up())
+            self.assertLess(time.monotonic() - started, 1.0)
+        self.assertEqual(self.tracker.read_bytes(), before)
+        self.assertEqual(audit.catch_up(min_interval_s=0)["added"], 1)
+
     def test_session_start_runs_catch_up_once_and_fails_open(self):
         r = mkrepo(self.code / "proj", self.remote)
         (r / "a.txt").write_text("dirty\n")

@@ -4,6 +4,7 @@ the user's real tracker is never read or written."""
 from __future__ import annotations
 
 import importlib.util
+import json
 import os
 import sqlite3
 import sys
@@ -93,6 +94,12 @@ class RetagPlugin(TmpHome):
         out = self.call("patch", {"path": str(self.f), "new_string": "unrelated"}, lambda: self.prepend(other))
         self.assertIn("$HERMES_SESSION_ID] — theirs", self.f.read_text())
         self.assertIn("can't be shown to have written", out)
+
+    def test_invalid_session_cannot_retag(self):
+        out = self.call("patch", {"path": str(self.f), "new_string": self.NEW},
+                        lambda: self.prepend(self.NEW), sid="invalid\n")
+        self.assertIsNone(out)
+        self.assertIn(self.NEW, self.f.read_text())
 
     def test_shell_edit_provenance(self):
         cmd = f"cat >> {self.f} <<'E'\n{self.NEW}\nE"
@@ -186,6 +193,31 @@ class Reinject(TmpHome):
         be = sessions.backend(self.home)
         self.assertEqual(be.lineage("TIP"), ["OLD", "TIP"])
         self.assertEqual(be.lineage("SUB"), ["SUB"])  # delegation parent is not lineage
+
+    def test_original_interval_is_for_the_selected_backend_only(self):
+        from agent_inflight import backends, state
+        hermes = backends.HermesBackend(self.home)
+        be = backends.Chain([hermes])
+        original = be.original("OLD")
+        tip = be.lookup("OLD")
+        self.assertEqual(original["end_reason"], "compression")
+        self.assertLess(original["started_at"], tip["started_at"])
+        self.assertEqual(original["ended_at"], tip["started_at"])
+        self.assertNotIn("_db", original)
+        self.assertNotIn("continued_as", original)
+        self.assertIsNone(be.original("TIP"))
+        self.assertIsNone(be.original("missing"))
+        state.update("OLD")
+        preferred = backends.Chain([backends.HeartbeatBackend(), hermes])
+        self.assertEqual(preferred.lookup("OLD")["backend"], "heartbeat")
+        self.assertIsNone(preferred.original("OLD"))
+
+    def test_protocol_brief_follows_compression_not_delegation(self):
+        from agent_inflight import hook
+        ctx = hook.handle("session-start", {"session_id": "TIP", "source": "compact"})
+        self.assertIn("older entry.** body", ctx)
+        delegated = hook.handle("session-start", {"session_id": "SUB", "source": "resume"})
+        self.assertNotIn("older entry.** body", delegated)
 
     def test_first_turn_gets_brief_once(self):
         ctx = self.turn("TIP", [], first=True)["context"]
@@ -423,7 +455,6 @@ class HermesCollision(CallDirs):
         self.assertIsInstance(out, str)
         self.assertTrue(out.startswith('{"ok": true}'))
         self.assertIn("[inflight] another active session (cc-live)", out)
-        self.p._recorded.clear()  # past the 60 s record throttle
         self.assertIsNone(self.run_tool(tcid="t10"), "second call in the same repo must stay silent")
 
     def test_no_warning_when_other_session_ended(self):
@@ -444,7 +475,6 @@ class HermesCollision(CallDirs):
             self.state.update(sid, repo=str(self.sess.resolve()), harness="hermes",
                               writes=[str(self.sess.resolve() / "a.py")])
         self.assertIsNone(self.run_tool(sid="GRANDKID"), "parent and grandparent are the same work")
-        self.p._recorded.clear()
         out = self.run_tool(sid="STRANGER", tcid="t12")
         self.assertIn("another active session (", out or "")
         self.assertIn("ROOT", out or "")
@@ -458,7 +488,6 @@ class HermesCollision(CallDirs):
                           writes=[str(self.home / "elsewhere" / "x.py")])
         self.assertIsNone(self.run_tool(sid="ME"), "a Hermes session with no writes in the repo only read there")
         self.state.update("READER", writes=[str(self.sess.resolve() / "y.py")])
-        self.p._recorded.clear()
         self.assertIn("READER", self.run_tool(sid="ME", tcid="t13") or "")
 
     def test_read_only_tool_gets_no_warning(self):
@@ -466,8 +495,55 @@ class HermesCollision(CallDirs):
         out = self.p.on_transform_tool_result(tool_name="read_file", args=args, result="{}",
                                               session_id="H3", tool_call_id="t14", task_id="task-1")
         self.assertIsNone(out, "a read changes nothing; it is not worth a warning")
-        self.p._recorded.clear()
         self.assertIn("cc-live", self.run_tool(tcid="t15") or "", "the first edit still warns")
+
+    def test_fresh_read_does_not_revive_an_old_write(self):
+        self.state.update("cc-live", ended_at=time.time())
+        repo = self.sess.resolve()
+        old = time.time() - self.p.hook.ACTIVE_WINDOW_S - 1
+        data = self.state.update("reader", repo=str(repo), harness="hermes")
+        data["writes"] = {str(repo / "x.txt"): old}
+        self.state.session_path("reader").write_text(json.dumps(data))
+        self.p.record_repos("reader", "task-1", {"path": str(repo / "x.txt")}, "read_file")
+        self.assertIsNone(self.run_tool())
+
+    def test_briefs_use_session_checkout_not_daemon(self):
+        entries = []
+        for name, repo in (("daemon", self.daemon), ("local", self.sess)):
+            meta = {"owner": "other", "revision": 1, "updated": "2026-09-30", "repo": str(repo.resolve())}
+            entries.append(f"**2026-09-30 [session origin] — {name} work.**\ninflight: " + json.dumps(meta))
+        self.f.write_text("## Right now\n\n" + "\n\n".join(entries) + "\n")
+        cwd = str(self.sess / "docs")
+        sys.modules["tools.terminal_tool"].get_session_cwd = lambda k=None: cwd if k == "task-1" else None
+        start = self.p.on_pre_llm_call
+        for ctx in (start(session_id="H3", task_id="task-1", is_first_turn=True)["context"],
+                    start(session_id="H4", cwd=cwd, is_first_turn=True)["context"],
+                    self.p.hook.handle("session-start", {"session_id": "H5", "source": "resume", "cwd": cwd})):
+            self.assertIn("local work.", ctx)
+            self.assertNotIn("daemon work.", ctx)
+        self.assertNotIn("repos", self.state.load("H5"))
+        for ctx in (start(session_id="H6", is_first_turn=True)["context"],
+                    self.p.hook.handle("session-start", {"session_id": "H7", "source": "resume", "cwd": "."})):
+            self.assertIn("local work.", ctx)
+            self.assertIn("daemon work.", ctx)
+
+    def test_resumed_hermes_can_warn_again(self):
+        self.assertIn("cc-live", self.run_tool() or "")
+        self.p.on_pre_llm_call(session_id="H3", conversation_history=[{"role": "user", "content": "earlier"}])
+        self.assertIn("cc-live", self.run_tool(tcid="t10") or "")
+        self.assertIsNone(self.run_tool(tcid="t11"))
+
+    def test_undeliverable_result_does_not_consume_warning(self):
+        self.assertIsNone(self.p.on_transform_tool_result(tool_name="terminal", result={}, session_id="H3"))
+        self.assertIn("cc-live", self.run_tool() or "")
+
+    def test_patch_with_only_file_headers_warns_once_for_checkout(self):
+        self.session_cwd = None
+        body = f"*** Update File: {self.sess}/a.txt\n*** Add File: {self.sess}/b.txt\n"
+        out = self.p.on_transform_tool_result(tool_name="patch", args={"patch": body},
+                                              result="{}", session_id="H3")
+        self.assertEqual((out or "").count("another active session (cc-live)"), 1)
+        self.assertIn(str(self.sess.resolve()), self.state.load("H3")["repos"])
 
     def test_ended_hermes_session_from_state_db_does_not_warn(self):
         # A Hermes session's hook state never gets `ended_at`; its end is in
@@ -488,7 +564,6 @@ class HermesCollision(CallDirs):
         con.execute("update sessions set ended_at = null, end_reason = null where id = 'H-old'")
         con.commit()
         con.close()
-        self.p._recorded.clear()
         out = self.run_tool(sid="H-new", tcid="t11")
         self.assertIn("H-old", out or "", "live again in state.db -> warns")
 

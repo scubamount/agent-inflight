@@ -127,14 +127,13 @@ def normalize_id(needle: str) -> str:
     return needle.strip().lstrip("#").lower()
 
 
-def new_id(seed: str, taken: "set[str]") -> str:
-    """6 hex chars from the seed, lengthened on the (rare) collision."""
-    import hashlib
-    h = hashlib.sha1(seed.encode("utf-8", "replace")).hexdigest()
-    n = 6
-    while h[:n] in taken and n < len(h):
-        n += 1
-    return h[:n]
+def new_id(taken: "set[str]") -> str:
+    """Independent of content and clock; identical work titles aren't identity."""
+    import secrets
+    while True:
+        candidate = secrets.token_hex(3)
+        if candidate not in taken:
+            return candidate
 
 
 def parse(text: str) -> List[Section]:

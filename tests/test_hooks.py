@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 import venv
 from pathlib import Path
@@ -24,7 +25,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from agent_inflight import backends, hook, plugins, state  # noqa: E402
 
 SCRUB = ("HERMES_HOME", "HERMES_ROOT", "INFLIGHT_FILE", "HERMES_SESSION_ID", "INFLIGHT_SESSION_ID",
-         "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "INFLIGHT_HOME", "PYTHONPATH")
+         "CODEX_SESSION_ID", "CODEX_THREAD_ID", "PI_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "INFLIGHT_HOME", "PYTHONPATH")
 
 
 def env_for(home: Path, **extra: str) -> dict:
@@ -95,7 +96,7 @@ class HookProtocol(Home):
             self.assertEqual((rc, out), (0, ""), f"{event!r} {stdin!r}: {err}")
 
     def test_bad_session_id_never_becomes_a_path(self):
-        for bad in ("../../etc/x", "a/b", "..", ".hidden", "x" * 200, "", 5):
+        for bad in ("../../etc/x", "a/b", "..", ".hidden", "x" * 200, "id\n", "", 5):
             rc, out = self.hook("post-tool", {"session_id": bad, "cwd": str(self.repo)})
             self.assertEqual((rc, out), (0, ""))
             with self.assertRaises(ValueError):
@@ -103,6 +104,28 @@ class HookProtocol(Home):
         sd = state.sessions_dir()
         self.assertFalse(sd.exists() and any(sd.iterdir()))
         self.assertFalse((self.home.parent / "etc").exists())
+
+    def test_omp_shell_tracks_current_session_across_switch(self):
+        for sid in ("first", "second"):
+            rc, _, err = cli(self.home, "add", sid, PI_SESSION_ID=sid)
+            self.assertEqual(rc, 0, err)
+        rc, out, err = cli(self.home, "brief", "--mine", "--json", PI_SESSION_ID="second")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual([e["owner"] for e in json.loads(out)["entries"]], ["second"])
+
+    def test_codex_thread_and_explicit_override(self):
+        os.environ.update(CODEX_THREAD_ID="thread-1", HERMES_SESSION_ID="outer")
+        self.hook("post-tool", {"cwd": str(self.repo)})
+        self.assertIn(str(self.repo), state.load("thread-1")["repos"])
+        self.assertFalse(state.load("outer"))
+        os.environ["INFLIGHT_SESSION_ID"] = "other-harness"
+        self.hook("heartbeat", {})
+        self.assertIn("heartbeat_at", state.load("other-harness"))
+        os.environ.pop("INFLIGHT_SESSION_ID")
+        os.environ["CODEX_THREAD_ID"] = "../invalid"
+        self.assertEqual(self.hook("heartbeat", {}), (0, ""))
+        self.assertEqual(state.read_log()[-1]["action"], "hook-refused")
+        self.assertFalse(state.load("outer"))
 
     def test_state_recorded_private(self):
         self.hook("session-start", {"session_id": "s1", "cwd": str(self.repo / "sub"), "source": "startup"})
@@ -139,6 +162,26 @@ class HookProtocol(Home):
         self.hook("session-end", {"session_id": "A"})
         rc, out3 = self.hook("pre-tool", {"session_id": "C", "cwd": str(self.repo)})
         self.assertEqual(out3, "")  # ended sessions don't collide
+
+    def test_fresh_heartbeat_does_not_refresh_an_old_checkout(self):
+        old = time.time() - hook.ACTIVE_WINDOW_S - 1
+        state.update("A", repos={str(self.repo): old})
+        self.hook("heartbeat", {"session_id": "A"})
+        edit = {"session_id": "B", "cwd": str(self.repo)}
+        self.assertEqual(self.hook("pre-tool", edit), (0, ""))
+        self.hook("post-tool", {"session_id": "A", "cwd": str(self.repo)})
+        self.assertIn("another active session (A)", self.hook("pre-tool", edit)[1])
+
+    def test_resume_rearms_warning_but_compaction_does_not(self):
+        state.update("A", repo=str(self.repo))
+        edit = {"session_id": "B", "cwd": str(self.repo)}
+        self.assertIn("another active session (A)", self.hook("pre-tool", edit)[1])
+        self.hook("session-start", dict(edit, source="compact"))
+        self.assertEqual(self.hook("pre-tool", edit), (0, ""))
+        self.hook("session-end", edit)
+        self.hook("session-start", dict(edit, source="resume"))
+        self.assertIn("another active session (A)", self.hook("pre-tool", edit)[1])
+        self.assertEqual(self.hook("pre-tool", edit), (0, ""))
 
     def test_session_start_prints_brief(self):
         (self.home / "inflight.md").write_text(
@@ -371,7 +414,8 @@ class NestedHarnessId(unittest.TestCase):
 
     def test_stale_claude_pid_falls_back_to_hermes(self):
         from agent_inflight import paths
-        env = {"HERMES_SESSION_ID": "H", "CLAUDE_CODE_SESSION_ID": "C", "CLAUDE_PID": "999999"}
+        env = {"HERMES_SESSION_ID": "H", "CLAUDE_CODE_SESSION_ID": "C", "CLAUDE_PID": "999999",
+               "INFLIGHT_SESSION_ID": "", "CODEX_THREAD_ID": "", "CODEX_SESSION_ID": ""}
         old = {k: os.environ.get(k) for k in env}
         os.environ.update(env)
         try:
@@ -382,7 +426,7 @@ class NestedHarnessId(unittest.TestCase):
 
     def test_override_and_single_id_unchanged(self):
         from agent_inflight import paths
-        keys = ("INFLIGHT_SESSION_ID", "HERMES_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID")
+        keys = ("INFLIGHT_SESSION_ID", "CODEX_SESSION_ID", "CODEX_THREAD_ID", "HERMES_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID")
         old = {k: os.environ.get(k) for k in keys}
         try:
             for k in keys:
@@ -399,6 +443,34 @@ class NestedHarnessId(unittest.TestCase):
 
 class Install(unittest.TestCase):
     """install.sh offline + idempotent, into a temp home."""
+
+    def test_new_hermes_skill_directory_does_not_hide_tracker(self):
+        with tempfile.TemporaryDirectory() as t:
+            home = Path(t).resolve()
+            env = {"INFLIGHT_HOME": ""}
+            rc, _, err = cli(home, "init", **env)
+            self.assertEqual(rc, 0, err)
+            (home / ".hermes" / "skills" / "inflight-tracker").mkdir(parents=True)
+            self.assertEqual(cli(home, "path", **env)[1].strip(), str(home / ".agent-inflight" / "inflight.md"))
+            existing = home / ".hermes" / "inflight.md"
+            existing.touch()
+            self.assertEqual(cli(home, "path", **env)[1].strip(), str(existing))
+
+    def test_installer_respects_shared_skill(self):
+        with tempfile.TemporaryDirectory() as t:
+            home = Path(t).resolve()
+            hermes = home / ".hermes"
+            skills = hermes / "skills"
+            shared = home / ".agents" / "skills" / "inflight-tracker"
+            shared.mkdir(parents=True)
+            (shared / "SKILL.md").write_text("managed externally")
+            skills.mkdir(parents=True)
+            (skills / "inflight-tracker").symlink_to(shared)
+            env = env_for(home, INFLIGHT_BIN_DIR=str(home / "bin"), HERMES_HOME=str(hermes))
+            subprocess.run(["sh", str(ROOT / "install.sh"), "--no-plugin"], env=env,
+                           capture_output=True, check=True, timeout=30)
+            self.assertEqual((skills / "inflight-tracker" / "SKILL.md").read_text(), "managed externally")
+            self.assertFalse((skills / "agent" / "inflight-tracker").exists())
 
     def test_install_venv_launcher_idempotent(self):
         with tempfile.TemporaryDirectory() as t:

@@ -11,8 +11,7 @@ the tool, so any error is logged to hooks.log and swallowed (fail open).
       then prints the brief (brief.py; same text the Hermes plugin injects)
   pre-tool      {session_id, cwd, tool, call_id}
       heartbeat; prints a collision warning, once per (session, repo), when
-      another session with a heartbeat in the last ACTIVE window has touched
-      the same repo
+      another session touched the same repo in the last ACTIVE window
   post-tool     {session_id, cwd, tool, call_id}
       heartbeat; records cwd's repo as touched
   cwd-changed   {session_id, cwd}
@@ -32,6 +31,7 @@ model-facing text goes out as `hookSpecificOutput.additionalContext` JSON
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from typing import Any, Dict, List, Optional
@@ -77,16 +77,18 @@ def render_for(harness: Optional[str], event: str, text: str) -> str:
                                               "additionalContext": text[:9000]}})
 
 
-def _edited(d: Dict[str, Any], repo: str) -> bool:
+def _edited(d: Dict[str, Any], repo: str, cutoff: float) -> bool:
     """The session behind state `d` may have changed files in `repo`. A Hermes
-    session records every file its write tools wrote, so one with none
-    under `repo` has only read there (shell edits are the gap; audit has the
+    session records every file its write tools wrote, so one with no recent
+    writes under `repo` has only read there (shell edits are the gap; audit has the
     same one). Other harnesses record only on edit-capable tools (Claude
     Code's matcher is Edit|Write|NotebookEdit|Bash), so they always count."""
     if d.get("harness") != "hermes":
         return True
     pre = repo.rstrip("/") + "/"
-    return any(isinstance(p, str) and p.startswith(pre) for p in (d.get("writes") or {}))
+    writes = d.get("writes")
+    return isinstance(writes, dict) and any(
+        isinstance(ts, (int, float)) and ts > cutoff and p.startswith(pre) for p, ts in writes.items())
 
 
 def _collisions(sid: str, repo: str) -> List[str]:
@@ -101,12 +103,18 @@ def _collisions(sid: str, repo: str) -> List[str]:
     be: Optional[backends.Chain] = None
     looked = False
     mine: Optional[str] = None
+    cutoff = time.time() - ACTIVE_WINDOW_S
     for other, d in state.recent(ACTIVE_WINDOW_S):
         if other == sid or d.get("ended_at"):
             continue
-        if repo not in {paths.canonical(r) for r in (d.get("repos") or {})}:
-            continue  # recorded spellings from before 1.2.1 may differ in case
-        if not _edited(d, repo):
+        # A heartbeat in another checkout does not refresh this one. Old
+        # recorded spellings from before 1.2.1 may still differ in case.
+        repos = d.get("repos")
+        if not isinstance(repos, dict) or not any(
+                isinstance(ts, (int, float)) and ts > cutoff and (r == repo or paths.canonical(r) == repo)
+                for r, ts in repos.items()):
+            continue
+        if not _edited(d, repo, cutoff):
             continue
         if d.get("harness") == "hermes":
             if not looked:
@@ -126,8 +134,10 @@ def collision_warning(sid: str, repo: str, event: str = "pre-tool") -> str:
     """The once-per-(session, repo) warning that another live session touched
     `repo` recently, or ''. Shared by the hook and the Hermes plugin. It only
     informs: nothing here allows, denies or delays a tool call."""
+    if any(w == repo or paths.canonical(w) == repo for w in state.load(sid).get("warned") or []):
+        return ""
     others = _collisions(sid, repo)
-    if not others or repo in {paths.canonical(w) for w in (state.load(sid).get("warned") or [])}:
+    if not others:
         return ""
     state.update(sid, warned=repo)
     state.log("collision-warning", event=event, session=sid)
@@ -145,6 +155,8 @@ def handle(event: str, payload: Dict[str, Any]) -> str:
             state.log("hook-refused", event=event, error="invalid session id")
         return ""
     cwd = payload.get("cwd")
+    if not isinstance(cwd, str) or not os.path.isabs(cwd):
+        cwd = None
     # session-start records nothing: opening in a repo is not touching it. If
     # it counted, every new session would become a recorder of the repo it
     # opened in, a second candidate owner of the work a dead session left there.
@@ -168,7 +180,7 @@ def handle(event: str, payload: Dict[str, Any]) -> str:
         fields: Dict[str, Any] = {"ended_at": None, "end_reason": None}
         if isinstance(harness, str) and harness:
             fields["harness"] = harness[:40]
-        state.update(sid, **fields)
+        state.update(sid, reset_warned=source != "compact", **fields)
         if source in ("new", "startup", "clear"):
             from . import audit
             audit.catch_up()  # bounded, rate-limited, never raises; writes only for DEAD sessions
@@ -178,7 +190,9 @@ def handle(event: str, payload: Dict[str, Any]) -> str:
         except OSError:
             return ""
         reason = {"compact": "compaction", "resume": "resume"}.get(source, "session start")
-        return brief.build(text, sid, [sid], reason, backends.chain(plugins=False))
+        be = backends.chain(plugins=False)
+        lineage = be.lineage(sid) if be is not None else [sid]
+        return brief.build(text, sid, lineage, reason, be, cwd=cwd)
 
     state.update(sid, repo=repo)  # post-tool, cwd-changed, heartbeat
     return ""
