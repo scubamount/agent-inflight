@@ -99,14 +99,22 @@ class ModernAdapters(unittest.TestCase):
             command = ["sh", "-c", 'inflight me && echo "$INFLIGHT_SESSION_ID"']
             self.assertEqual(self.run_cmd(command, PATH=path, **env), f"[session {expected}]\nouter")
 
+    # Probe once per test process, not once per host. An executable on
+    # PATH can just be an inactive version-manager shim in the clean home.
+    runtime = None
+
     def javascript(self, host):
-        # An executable on PATH can just be an inactive version-manager shim.
+        if self.runtime is None:
+            type(self).runtime = self.find_runtime()
+        self.run_cmd([*self.runtime, str(ROOT / "tests" / "modern_adapters.mjs"), host])
+
+    def find_runtime(self):
         for name in ("bun", "node"):
             binary = shutil.which(name)
             if not binary:
                 continue
             probe = subprocess.run([binary, "--version"], env=self.env, cwd=self.repo,
-                                   capture_output=True, text=True, timeout=3, check=False)
+                                   capture_output=True, text=True, timeout=12, check=False)
             if probe.returncode:
                 continue
             runtime = [binary]
@@ -118,8 +126,7 @@ class ModernAdapters(unittest.TestCase):
                     continue
                 if version < (22, 18) or (23, 0) <= version < (23, 6):
                     runtime.append("--experimental-strip-types")
-            self.run_cmd([*runtime, str(ROOT / "tests" / "modern_adapters.mjs"), host])
-            return
+            return runtime
         self.skipTest("TypeScript callbacks require Bun or Node >=22.6")
 
     def test_omp(self):
