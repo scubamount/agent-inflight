@@ -39,7 +39,7 @@ SID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")  # same charset as c
 
 
 def valid_sid(sid: Any) -> bool:
-    return isinstance(sid, str) and bool(SID_RE.match(sid)) and ".." not in sid
+    return isinstance(sid, str) and bool(SID_RE.fullmatch(sid)) and ".." not in sid
 
 
 def state_dir() -> Path:
@@ -68,7 +68,8 @@ def update(sid: str, **changes: Any) -> Dict[str, Any]:
     """Read-modify-write one session's state under its lock. `repo=` adds to
     the touched-repo set; `writes=` (file paths) adds to the written-file set
     that audit attributes dirty files by, keeping the newest WRITES_MAX;
-    `warned=` adds to the warned-collision set; any other key is set as-is."""
+    `warned=` adds to the warned-collision set; `reset_warned` clears it on
+    a fresh start or resume. Any other key is set as-is."""
     p = session_path(sid)
     safety.ensure_private_dir(state_dir())
     safety.ensure_private_dir(p.parent)
@@ -89,6 +90,8 @@ def update(sid: str, **changes: Any) -> Dict[str, Any]:
                 w[f] = now
             if len(w) > WRITES_MAX:
                 data["writes"] = dict(sorted(w.items(), key=lambda kv: kv[1])[-WRITES_MAX:])
+        if changes.pop("reset_warned", False):
+            data.pop("warned", None)
         warned = changes.pop("warned", None)
         if warned:
             w = data.setdefault("warned", [])

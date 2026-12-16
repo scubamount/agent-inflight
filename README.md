@@ -1,190 +1,108 @@
 # agent-inflight
 
-**A shared handoff file for AI coding agents.** It records what is still
-owed across every agent session on your machine (unpushed commits, services
-not yet restarted, decisions waiting on you), which session owns each item,
-and whether that session is still running.
+**Keep unfinished work across coding sessions.** A commit still needs a push, a service needs a restart, or someone needs to check a deployment. Record it once. A different session can pick it up under the same ID, even in another agent harness.
 
-When a session ends, crashes, runs `/clear`, or gets compacted, its unfinished
-work is not lost. The next session (in the same harness or a different one)
-reads the file, sees the open work, and picks it up.
-
-- **One Markdown file.** Agents and humans read and edit it directly.
-- **Small CLI** (`inflight`). It writes correctly dated, session-tagged entries,
-  reports whether each owning session is ACTIVE, IDLE or ENDED, and trims the
-  file so it stays cheap to load into context.
-- **Works with any harness.** Built-in wiring for Claude Code and Hermes. Any
-  other harness (Codex, OpenCode, Cursor, and so on) works through a pasted
-  instruction snippet or a small hook protocol.
-- **Stdlib Python 3.9+.** No dependencies, no network, no daemon. Linux and
-  macOS.
-
-## The problem it solves
-
-Agents keep no memory between sessions, and you often run several at once.
-State that is *in flight* (done locally but not landed) lives nowhere:
-
-| Without it | With it |
-|---|---|
-| A session commits, gets closed, and the push never happens. Nobody notices for days. | The session's last act is `inflight add "...: committed, NOT pushed"`. If it dies first and hooks are wired, the catch-up audit finds the unpushed commits and writes the entry for it. |
-| Two sessions edit the same repo and one sweeps the other's changes into its commit. | Before an edit, the second session gets a warning: another live session touched this repo in the last 15 minutes. |
-| Every new session starts with "where were we?" | With hooks wired, each session starts with a brief: its own open entries in full, one line per other session's entry. The same brief comes back after a compaction. |
-| The notes file that fixes all this grows until it costs thousands of tokens per turn. | Sessions get the brief, capped at 6 KB, not the file. `inflight trim` keeps every open entry's headline inside that cap. It archives text and never deletes it. |
-
-The failures this was built from, with what each one cost:
-[docs/why.md](docs/why.md).
-
-## What it looks like
-
-The tracker (`inflight.md`) holds one paragraph per piece of open work, newest
-first:
-
-```markdown
-## Right now
-
-**2026-10-01 17:28 [session cc-91be #fe96e6] — staging gateway: config changed, NOT restarted.** Restart after 18:00 (traffic window): systemctl restart gw
-
-**2026-10-01 17:28 [session cc-7f3a #d536ef] — billing-api retry fix: committed, NOT pushed.** Branch fix/retry-backoff at 3f2a9c1. Tests pass locally; CI not run. Next: push, open PR.
-```
-
-`inflight sessions` resolves each tag to a live status:
+## Copy this prompt into your agent to install
 
 ```text
-$ inflight sessions
-ENDED      cc-91be @claude-code  last 0m ago  ended: prompt_input_exit
-           entry : 2026-10-01 17:28 [session cc-91be #fe96e6] — staging gateway: config changed, NOT restarted. Restart after 18:
-ACTIVE     cc-7f3a @claude-code (this session)  last 0m ago
-           entry : 2026-10-01 17:28 [session cc-7f3a #d536ef] — billing-api retry fix: committed, NOT pushed. Branch fix/retry-ba
-
-2 tagged entries, 0 untagged
+Set up https://github.com/scubamount/agent-inflight for the coding agents
+I use on this machine. Reuse an existing checkout or clone to ~/agent-inflight.
+Read the README and installer first. Preserve my tracker and settings.
+Run ./install.sh --no-skill --no-plugin and make ~/.local/bin available.
+From the checkout, use npx skills add . --skill inflight-tracker -g
+for my installed agents. Don't duplicate a skill I already manage elsewhere.
+Follow “Connect an agent” for each host. Show me proposed hook or config
+changes before applying them. For hosts without hooks, use the skill alone.
+Verify inflight check, path, me and brief inside each available agent.
+Confirm a shared tracker and distinct session IDs. Report any hosts you
+couldn't verify, which hooks are enabled and what needs a restart.
 ```
-
-The ENDED entry is orphaned work: its session has exited, and the restart is
-still owed. Any later session can take it over. The ACTIVE entry belongs to a
-live session, so other sessions leave its files alone.
-
-## How it works
-
-Each session follows the same loop, enforced by the skill, the hooks or the
-instruction snippet:
-
-1. **Start: read.** Read the brief (injected by the hooks, or `inflight brief`)
-   and run `inflight sessions`.
-   - ACTIVE owner on the same files: coordinate, don't edit them.
-   - IDLE or ENDED owner with open work: verify it on disk, then take it over.
-2. **End: write.** For anything not landed, run
-   `inflight add "<thing>: <state>" "<what is not done; next step>"`.
-   The CLI adds the date, the real session id and a stable entry id.
-3. **Finish: close.** `inflight done <id>` marks the entry done. `trim`
-   archives it after a day.
-4. **Background: bound.** `inflight trim --apply` runs on a schedule. It pauses
-   stale entries and archives done ones, keeping the brief under budget.
-
-With hooks wired (Claude Code, Hermes, or any harness that follows
-[the hook protocol](docs/hook-protocol.md)), these also happen automatically:
-
-| Event | What inflight does |
-|---|---|
-| An edit or shell tool call | Records which repo the session touched. Warns the agent once if another live session touched the same repo in the last 15 minutes. |
-| Session start, compaction, resume | Gives the agent the brief: its own open entries in full, one line per other open entry, at most 6 KB. |
-| New session start (or the daily cron job on Hermes) | Catch-up audit: owed git work that ENDED sessions left behind becomes entries, tagged with the dead session. |
-| Session end | Marks the session ENDED. |
 
 ## Install
 
-```bash
-git clone https://github.com/scubamount/agent-inflight.git ~/agent-inflight
-~/agent-inflight/install.sh
-inflight check          # expect: OK
+**Skill only** (Node.js 22.20+). Pick from the [supported agents](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) for this project:
+
+```sh
+npx skills add scubamount/agent-inflight --skill inflight-tracker
 ```
 
-`install.sh` works offline. It creates:
+For **all user-wide targets** without a picker, use the command below. It can create directories for agents you don't use. To limit it, replace `--agent '*'` with e.g. `--agent codex claude-code opencode hermes-agent pi`.
 
-- a private stdlib venv;
-- the `inflight` command, as a link at `~/.local/bin/inflight`;
-- the tracker, if it doesn't exist yet.
+```sh
+npx skills add scubamount/agent-inflight --skill inflight-tracker -g --agent '*' -y
+```
 
-When it finds Hermes, it also adds the Hermes skill and plugin. Flags:
-`--no-skill`, `--no-plugin`, `--hermes-cron`.
+Omit `-g` for project scope, where `skills` can skip agents whose project directories don't exist. OMP can read the shared `.agents/skills` directory with its Agents provider enabled. To install a local revision, substitute the checkout path for `scubamount/agent-inflight`.
 
-| | Command |
+**CLI and tracker** (Python 3.9+, Linux or macOS). The skill supplies instructions, not the executable or automatic hooks. Install the CLI once per machine:
+
+```sh
+git clone https://github.com/scubamount/agent-inflight.git ~/agent-inflight
+~/agent-inflight/install.sh --no-skill --no-plugin
+export PATH="$HOME/.local/bin:$PATH"
+inflight check
+inflight path
+```
+
+Keep the checkout. The offline installer creates a private environment and a launcher in `~/.local/bin`. The CLI uses one editable Markdown file, no server, network or model API. [Connect an agent](#connect-an-agent) for automatic briefs and activity tracking. For [Hermes](adapters/hermes/README.md), omit `--no-plugin` to link the plugin; omit `--no-skill` only if you want the offline skill copy instead of `npx skills`.
+
+**Upgrading from 1.x:** update the checkout and rerun `install.sh` in every harness sharing this tracker. Existing IDs, notes and archives stay in place. There is no database migration. An old tag starts as both creator and owner. `claim` or `update` adds the new metadata when you need it. Don't mix 1.x and 2.x writers: old clients don't understand ownership transfers.
+
+## Hand off a release
+
+Inside a Git checkout, check `inflight me` first. The examples set a different ID in each shell to illustrate what a connected harness normally does.
+
+```sh
+# Session A
+export INFLIGHT_SESSION_ID=build-7
+inflight add 'Billing retry fix' 'Tests passed locally' --next 'Push the branch' --evidence branch=fix/retry
+# Use the returned ID in place of a1b2c3.
+inflight handoff a1b2c3 --to review-3
+```
+
+```sh
+# Session B
+export INFLIGHT_SESSION_ID=review-3
+inflight brief
+inflight show a1b2c3 --json
+# Verify the branch and the remote before acting. Record what actually happened.
+inflight update a1b2c3 --state 'Pushed' --next 'Review CI' --evidence pr=42
+inflight wait a1b2c3 'CI'
+# After checking the result:
+inflight done a1b2c3
+```
+
+The original creator stays `build-7`. `review-3` owns the same work, including its notes and evidence. An old session cannot finish it after handing it off. For automation, `add --json` returns the ID and revision; pass `--if-revision N` to `update`, `handoff`, `release` or `claim` to reject stale decisions.
+
+**No receiving session yet?** `inflight release ID` leaves work open. A later session runs `inflight claim ID`. A confirmed ended owner's work can also be claimed after checking disk. Idle does not mean abandoned: check `inflight sessions` and verify first. An active owner must hand off or release the work.
+
+## What a session sees
+
+- `inflight brief` shows your work first, then the current project and older unscoped entries. Linked worktrees share project context. Other projects are counted, not detailed. Outside a checkout the default is global.
+- `brief --repo PATH` selects one project. `--all`, `--mine` and `--orphaned` offer other views. Use `--json` for automation. Text is limited to 6,000 bytes; use `show ID` for details that didn't fit.
+- `sessions` resolves **current** owners and live status. Hooks can warn about overlapping activity. Warnings are advisory, not file locks.
+- `audit` checks local Git state, including dirty files, unpushed branches and stashes. `audit --apply` records attributable work left behind. It does not push, fetch, commit or restart anything. An ambiguous finding is not a claim of ownership.
+- `trim` previews stale and completed work. `trim --apply` archives completed items after a grace period. Open 2.0 work can pause but stays available until closed. `log` and `show` search the archive too.
+
+## Connect an agent
+
+| Harness | Setup |
 |---|---|
-| Update | `git -C ~/agent-inflight pull --ff-only && ~/agent-inflight/install.sh` |
-| Uninstall | `inflight adapter uninstall claude-code --apply` (if you installed the hooks), then `~/agent-inflight/uninstall.sh`. Your tracker file is kept. |
+| Claude Code | Preview `inflight adapter install claude-code`; add `--apply` to write. [Details](adapters/claude-code/README.md) |
+| Hermes | [Plugin, skill and optional cron job](adapters/hermes/README.md) |
+| OMP, Codex CLI, OpenCode | [Opt-in integrations](docs/integrations.md) |
+| Other harnesses | [Instruction snippet](adapters/generic/AGENTS-snippet.md) or [hook protocol](docs/hook-protocol.md) |
 
-## Connect your agent
+## Boundaries
 
-| Harness | Setup | You get |
-|---|---|---|
-| **Claude Code** | `inflight adapter install claude-code` prints the exact diff; add `--apply` to write it. Details: [adapters/claude-code](adapters/claude-code/README.md). | Session tags, heartbeats, collision warnings, the brief at start and after `/compact` and resume, catch-up audit |
-| **Hermes** | `install.sh` installs the skill and plugin. Enable the plugin with `plugins.enabled: [agent-inflight]`. For trimming and catch-up, use `install.sh --hermes-cron`. Details: [adapters/hermes](adapters/hermes/README.md). | Session tags, collision warnings, the brief at start and after compaction and resume, catch-up from the cron job, and status read from Hermes' own session database, which follows compression lineage |
-| **Codex, OpenCode, Cursor, others** | Paste [the instruction snippet](adapters/generic/AGENTS-snippet.md) into your user-level `AGENTS.md` or rules file. Add the crontab line for trimming. | The read, write and close loop, driven by the agent |
-| **Any harness that can run hook commands** | Wire [hook protocol v1](docs/hook-protocol.md); see [docs/extending.md](docs/extending.md). | Everything the Claude Code adapter gives you |
+This is a local handoff tool, not a project planner, remote sync service or access-control system. The session ID is supplied by the caller. Check the actual files, service or PR before acting on a note. Git comparisons are only as current as your last fetch.
 
-## Commands
+The tracker is private plaintext that can appear in model context. Keep secrets, customer information and personnel data out. Credential checks catch common patterns, not every sensitive value. Report vulnerabilities through [SECURITY.md](SECURITY.md).
 
-| Command | Purpose |
-|---|---|
-| `inflight add "<head>" [body]` | Add a dated, session-tagged entry to `## Right now` |
-| `inflight brief` | Print the brief a session gets at start |
-| `inflight sessions` | Show each entry's owner, status (ACTIVE, IDLE, ENDED) and progress |
-| `inflight done <id>` | Mark an entry done (`--reopen` makes it active again) |
-| `inflight wait <id> "<who>"` | Say what an entry is waiting on; the brief shows it (`--clear` removes it) |
-| `inflight show <id>`, `inflight log [query]` | Read any entry, open or archived; list and search the history |
-| `inflight trim [--apply]` | Pause stale entries; archive done and over-budget ones (dry run by default) |
-| `inflight check` | Lint the file: shape, budgets, untagged entries, credential-like text, permissions |
-| `inflight audit [--apply]` | Find owed git work (uncommitted, unpushed, stashed) for each session |
-| `inflight adapter …`, `hook …`, `plugin …` | Harness wiring, hook protocol, backend plugins |
-| `inflight init`, `path`, `me` | Create the file, print its path, print this session's tag |
+Remove configured hooks first. For an `npx skills` install, run `npx skills remove inflight-tracker` in the project (add `-g` for a user-wide install). Then run `~/agent-inflight/uninstall.sh`. The tracker is kept.
 
-Every flag, exit code and environment variable:
-[docs/reference.md](docs/reference.md).
+## Further reading
 
-## Guarantees
-
-- **Nothing is deleted.** Trimmed text moves to `inflight-archive/`.
-- **Unfinished work is never archived for age.** Age only pauses an entry.
-- **Hooks never block a tool.** They always exit 0 and never make a permission
-  decision.
-- **No forged entries.** One `add` call cannot write an entry tagged as
-  another session.
-- **No secrets.** `add` refuses text that looks like a credential, and never
-  echoes the value.
-- **Auditing can't run repo code.** Git runs read-only, with hooks,
-  fsmonitor and every repo-defined filter disabled.
-- **Private files and race-safe writes.** The tracker and archive files are
-  mode `0600`. Writers take a lock and write atomically.
-
-The exact behavior and how each guarantee is tested:
-[docs/reference.md § Guarantees](docs/reference.md#guarantees).
-
-## What it is not
-
-- **Not a task manager.** It has no priorities, assignees or due dates. Plan
-  work in your issue tracker; this file holds work that is already in flight.
-- **Not a log.** Resolved entries leave the file. Your history is git log plus
-  the archive.
-- **Not long-term memory.** It records what is owed now, not facts to keep
-  forever.
-
-## Security
-
-The tracker is plain text that gets pasted into model context. Never put
-credentials, customer data or personnel data in an entry; link to the system
-of record instead. To report a vulnerability, follow [SECURITY.md](SECURITY.md).
-
-## Documentation
-
-| Doc | Read it for |
-|---|---|
-| [docs/why.md](docs/why.md) | The observed failures, the design, and why it's a Markdown file |
-| [docs/reference.md](docs/reference.md) | Commands, exit codes, entry format, configuration, status backends, files, guarantees |
-| [docs/hook-protocol.md](docs/hook-protocol.md) | Hook protocol v1: events, payloads, outputs |
-| [docs/extending.md](docs/extending.md) | Adding a harness, writing a backend plugin, writing an adapter |
-| [adapters/](adapters/) | Per-harness setup: Claude Code, Hermes, generic |
-| [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md) | Development setup and rules, for humans and for coding agents |
-| [CHANGELOG.md](CHANGELOG.md) | What changed in each release |
-
-## License
-
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+- [CLI, format and guarantees](docs/reference.md) · [Why this exists](docs/why.md) · [Changelog](CHANGELOG.md)
+- [Backend and adapter development](docs/extending.md) · [Tests and effectiveness evaluation](CONTRIBUTING.md)
+- [Apache License 2.0](LICENSE) · [Notice](NOTICE)

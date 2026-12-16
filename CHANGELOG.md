@@ -2,6 +2,27 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.0.0
+
+- Keep one work ID across updates, claims, handoffs and releases. The
+  original creator remains visible. Record a next step and evidence, or
+  reject a stale update by revision. Open 2.0 items remain claimable even
+  when paused or over the old tracker budget.
+- Briefs prioritize the current owner and project. Choose `--repo`, `--mine`,
+  `--orphaned` or `--all`. Use JSON for the full selected set. Text stays
+  within 6,000 bytes even when the list of IDs alone is too long.
+- Add opt-in integrations for OMP, Codex CLI and OpenCode.
+- Install `inflight-tracker` across agents with `npx skills add`. The
+  offline installer leaves a separately installed Hermes skill in place.
+- Audit preserves notes, explicit ownership and ambiguous findings. It
+  recognizes local-only commits, distinguishes unpublished merge resolutions
+  and attributes new files individually. Startup scans rotate through repos.
+- Hermes checks the first edit after a read and keeps pre-compaction work
+  attributable. A continuation can update its own work; a subagent cannot.
+- Upgrade all writers together. Existing 1.x entries are read in place;
+  [ownership rules](docs/reference.md#ownership-and-updates) now apply to
+  session edits. Use `claim` instead of a hand-written takeover note.
+
 ## 1.6.1
 
 ### Fixed
@@ -37,6 +58,8 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
   state.db through the new rules leaves 4.
 
 
+## 1.5.0
+
 Fixes from a usage audit of one machine (5 days, 17 sessions).
 
 ### Fixed
@@ -60,6 +83,8 @@ Fixes from a usage audit of one machine (5 days, 17 sessions).
   (default 7, `--paused-days`, 0 = never) whose session has not been active
   since. Before, paused entries were archived only under budget pressure.
 
+
+## 1.4.0
 
 ### Added
 
@@ -149,6 +174,8 @@ update cycles.
   not as an open checkbox.
 
 
+## 1.2.0
+
 Read the history back, and say what an entry is waiting on.
 
 `trim` never deletes, but nothing read the archive: `inflight done` on an
@@ -173,6 +200,8 @@ could reach.
   file holds it.
 - `add` never gives a new entry an id that an archived entry already has.
 
+
+## 1.1.0
 
 Sessions get a brief instead of the whole tracker.
 

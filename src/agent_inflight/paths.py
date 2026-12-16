@@ -9,18 +9,19 @@ from pathlib import Path
 def home() -> Path:
     """Directory that holds inflight.md.
 
-    INFLIGHT_HOME wins. Otherwise a Hermes install ($HERMES_HOME, then
-    ~/.hermes) is used when present, so Hermes users need no config. Everyone
-    else gets ~/.agent-inflight.
+    Explicit homes win. Don't switch an existing standalone tracker to
+    an empty ~/.hermes just because a skill installer created that directory.
     """
     if os.environ.get("INFLIGHT_HOME"):
         return Path(os.environ["INFLIGHT_HOME"]).expanduser()
     if os.environ.get("HERMES_HOME"):
         return Path(os.environ["HERMES_HOME"]).expanduser()
-    hermes = Path.home() / ".hermes"
-    if hermes.is_dir():
+    user = Path.home()
+    hermes = user / ".hermes"
+    standalone = user / ".agent-inflight"
+    if hermes.is_dir() and ((hermes / "inflight.md").exists() or not (standalone / "inflight.md").exists()):
         return hermes
-    return Path.home() / ".agent-inflight"
+    return standalone
 
 
 def inflight_file() -> Path:
@@ -108,18 +109,20 @@ def _claude_is_innermost(claude_pid: str) -> bool:
 def session_id() -> str:
     """This session's id, if the harness exports one.
 
-    INFLIGHT_SESSION_ID is an explicit override. HERMES_SESSION_ID and
+    INFLIGHT_SESSION_ID overrides all harnesses. Codex exports its thread
+    id even when launched from another agent. HERMES_SESSION_ID and
     CLAUDE_CODE_SESSION_ID are inherited by child processes, so a Claude Code
     launched from a Hermes terminal sees both. If both are set, the harness
     that is the nearest ancestor wins."""
     # CLAUDE_CODE_SESSION_ID / CLAUDE_PID: set by Claude Code in Bash-tool,
     # hook and MCP subprocesses (https://code.claude.com/docs/en/env-vars).
-    override, hermes, claude = _env("INFLIGHT_SESSION_ID"), _env("HERMES_SESSION_ID"), _env("CLAUDE_CODE_SESSION_ID")
-    if override:
-        return override
+    sid = _env("INFLIGHT_SESSION_ID") or _env("CODEX_SESSION_ID") or _env("CODEX_THREAD_ID")
+    if sid:
+        return sid
+    hermes, claude = _env("HERMES_SESSION_ID"), _env("CLAUDE_CODE_SESSION_ID")
     if hermes and claude:
         return claude if _claude_is_innermost(_env("CLAUDE_PID")) else hermes
-    return hermes or claude
+    return hermes or claude or _env("PI_SESSION_ID")
 
 
 def env_int(name: str, default: int) -> int:

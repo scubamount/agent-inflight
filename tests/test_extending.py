@@ -35,7 +35,7 @@ import inflight_backend_example as ex  # noqa: E402
 
 SCRUB = ("HERMES_HOME", "HERMES_ROOT", "INFLIGHT_FILE", "HERMES_SESSION_ID", "INFLIGHT_SESSION_ID",
          "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "INFLIGHT_HOME", "INFLIGHT_BIN_DIR", "PYTHONPATH",
-         "EXAMPLE_HARNESS_SESSIONS", "PIP_REQUIRE_VIRTUALENV")
+         "EXAMPLE_HARNESS_SESSIONS", "PIP_REQUIRE_VIRTUALENV", "PI_SESSION_ID", "CODEX_SESSION_ID", "CODEX_THREAD_ID")
 
 
 def clean_env(home: Path, **extra: str) -> dict:
@@ -141,7 +141,7 @@ class ExampleOffline(unittest.TestCase):
         self.assertEqual((name, value), ("example", "inflight_backend_example:Backend"))
         with tempfile.TemporaryDirectory() as t:
             home = Path(t).resolve()
-            venv.EnvBuilder(with_pip=False).create(home / "venv")
+            venv.EnvBuilder(symlinks=True).create(home / "venv")
             py = str(home / "venv" / "bin" / "python")
             site = Path(subprocess.check_output(
                 [py, "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"], text=True).strip())

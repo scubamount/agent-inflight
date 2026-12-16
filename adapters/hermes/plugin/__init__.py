@@ -140,7 +140,6 @@ _RECORDED_MAX = 4096
 
 def _session_cwd(task_id: str) -> str:
     """The session's recorded terminal cwd (Hermes keeps it per task), or ''."""
-    cwd = ""
     try:
         from tools.terminal_tool import get_session_cwd  # Hermes internal; absent -> skip
         # Hermes writes the record under `get_current_session_key() or task_id`
@@ -158,12 +157,12 @@ def _session_cwd(task_id: str) -> str:
         if task_id and task_id not in keys:
             keys.append(task_id)
         for k in keys or [""]:
-            cwd = get_session_cwd(k or None) or ""
-            if cwd:
-                break
+            cwd = get_session_cwd(k or None)
+            if isinstance(cwd, str) and os.path.isabs(cwd):
+                return cwd
     except Exception:
         pass
-    return cwd
+    return ""
 
 
 def _call_dirs(cwd: str, args: Any) -> List[str]:
@@ -251,7 +250,7 @@ _written: Dict[Tuple[str, str], float] = {}
 
 
 def record_repos(session_id: str, task_id: str, args: Any, tool_name: str = "",
-                 result: Any = None) -> List[str]:
+                 result: Any = "") -> List[str]:
     """Record the repos this call touched (and the files a write tool wrote)
     in the session's hook state, so `inflight audit` can attribute owed work
     to Hermes sessions too. Returns the collision warnings (same text and
@@ -262,10 +261,13 @@ def record_repos(session_id: str, task_id: str, args: Any, tool_name: str = "",
     warnings: List[str] = []
     cwd = _session_cwd(task_id)
     files: List[str] = []
+    repos: Dict[str, None] = {}
     if not _failed(result):
         for f in written_files(tool_name, cwd, args):
-            if not state.repo_root(os.path.dirname(f)):
+            repo = state.repo_root(os.path.dirname(f))
+            if not repo:
                 continue
+            repos[repo] = None  # includes files named only inside a structured patch
             with _lock:
                 if now - _written.get((session_id, f), -WRITES_EVERY_S) < WRITES_EVERY_S:
                     continue
@@ -277,17 +279,21 @@ def record_repos(session_id: str, task_id: str, args: Any, tool_name: str = "",
         state.update(session_id, writes=files, harness="hermes")
     for d in _call_dirs(cwd, args):
         repo = state.repo_root(d)
-        if not repo:
-            continue
+        if repo:
+            repos[repo] = None
+    for repo in repos:
         key = (session_id, repo)
         with _lock:
-            if now - _recorded.get(key, -RECORD_EVERY_S) < RECORD_EVERY_S:
-                continue
-            if len(_recorded) >= _RECORDED_MAX:
-                _recorded.clear()
-            _recorded[key] = now
-        state.update(session_id, repo=repo, harness="hermes")
-        if tool_name not in _MUTATING_TOOLS:
+            record = now - _recorded.get(key, -RECORD_EVERY_S) >= RECORD_EVERY_S
+            if record:
+                if len(_recorded) >= _RECORDED_MAX:
+                    _recorded.clear()
+                _recorded[key] = now
+        if record:
+            state.update(session_id, repo=repo, harness="hermes")
+        # Throttle state writes, never collision checks. A read may have
+        # recorded the repo, or another writer may have arrived since then.
+        if tool_name not in _MUTATING_TOOLS or not isinstance(result, str):
             continue
         w = hook.collision_warning(session_id, repo, "hermes-tool")
         if w:
@@ -304,8 +310,8 @@ def on_transform_tool_result(tool_name: str = "", args: Any = None, result: Any 
     except Exception:
         logger.debug("agent-inflight repo record failed", exc_info=True)
     with _lock:
-        snap = _snapshots.pop(tool_call_id, None) if tool_call_id else None
-    if not isinstance(result, str):
+        snap = _snapshots.pop(tool_call_id, None) if isinstance(tool_call_id, str) else None
+    if not isinstance(result, str) or not state.valid_sid(session_id):
         return None
     # Hermes discards pre_tool_call's return, so the warning rides on this
     # call's result: after the tool ran, before the model reads it. Never blocks.
@@ -354,10 +360,12 @@ _NO_BRIEF_PLATFORMS = {"subagent", "cron"}  # delegated children and scheduled j
 
 
 def on_pre_llm_call(session_id: str = "", conversation_history: Any = None,
-                    is_first_turn: bool = False, platform: str = "", **_: Any) -> Optional[Dict[str, str]]:
-    if not session_id or os.environ.get("INFLIGHT_REINJECT", "1") == "0" or platform in _NO_BRIEF_PLATFORMS:
-        return None
+                    is_first_turn: bool = False, platform: str = "", task_id: str = "",
+                    cwd: str = "", **_: Any) -> Optional[Dict[str, str]]:
     try:
+        if (not state.valid_sid(session_id) or os.environ.get("INFLIGHT_REINJECT", "1") == "0"
+                or platform in _NO_BRIEF_PLATFORMS):
+            return None
         sig = reinject.compaction_signature(conversation_history)
         with _lock:
             prev = _seen_sig.get(session_id)
@@ -367,6 +375,8 @@ def on_pre_llm_call(session_id: str = "", conversation_history: Any = None,
         reason = reinject.decide(prev, sig, bool(is_first_turn), conversation_history)
         if reason is None:
             return None
+        if reason == "resume" and state.load(session_id).get("warned"):
+            state.update(session_id, reset_warned=True)
         try:
             text = _target().read_text(encoding="utf-8")
         except OSError:
@@ -375,7 +385,9 @@ def on_pre_llm_call(session_id: str = "", conversation_history: Any = None,
         # backend plugins are never imported into the Hermes process.
         be = backends.chain(plugins=False)
         chain = be.lineage(session_id) if be is not None else [session_id]
-        out = brief.build(text, session_id, chain, reason, be)
+        if not isinstance(cwd, str) or not os.path.isabs(cwd):
+            cwd = _session_cwd(task_id)
+        out = brief.build(text, session_id, chain, reason, be, cwd=cwd or None)
         return {"context": out} if out else None
     except Exception:
         logger.debug("agent-inflight pre_llm_call failed", exc_info=True)

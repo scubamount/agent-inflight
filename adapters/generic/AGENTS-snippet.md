@@ -1,10 +1,8 @@
 # Paste into your agent's instruction file
 
-For harnesses without a skill system (Claude Code `CLAUDE.md`, Codex/OpenCode
-`AGENTS.md`, Cursor rules, etc.). Put it in the user-level file so it applies
-to every project. Set `INFLIGHT_SESSION_ID` in the environment if your harness
-exposes a session id; without it entries are written untagged and
-`inflight sessions` can't tell you who owns them.
+For harnesses without [native integrations](../../docs/integrations.md), put
+this block in the user-level rules file. Export a unique, stable
+`INFLIGHT_SESSION_ID` per session. Without an ID, new work starts unowned.
 
 ```markdown
 ## In-flight work tracker
@@ -12,19 +10,14 @@ exposes a session id; without it entries are written untagged and
 A shared file lists what is open across all my agent sessions. Run
 `inflight path` to find it.
 
-- **Start of any repo/infra task:** read the brief (`[inflight brief]` block
-  from the hooks; without hooks, run `inflight brief`) and run
-  `inflight sessions`. Read the full file only when an entry's detail matters. An entry for the same repo from an ACTIVE session means
-  another agent is working there now: don't edit the same files. IDLE/ENDED
-  entries with unfinished work can be picked up; verify on disk first.
-- **Treat entries as hypotheses.** Confirm the named commit/file/service
-  exists before planning on it.
-- **End of task with anything not landed** (unpushed, unrestarted, unverified,
-  waiting on me): `inflight add "<thing>: <state>" "<what's not done; next step>"`.
-  Resolved work: `inflight done <entry-id>` (the `#a1b2c3` in its tag).
-  Waiting on someone: `inflight wait <entry-id> "<who>"`. Past work:
-  `inflight log <words>`, `inflight show <entry-id>`.
-  Taking over an entry: edit it and append `(took over <old-id>)`.
+- Start with `inflight brief` and `inflight sessions`. Confirm files, branches
+  and services before acting. A warning is not a lock.
+- Coordinate with an active owner. For unowned or ended work, verify first
+  and `inflight claim ID`. Idle or unknown is not consent to take over.
+- Record new unfinished work with `inflight add "thing" --next "action"`.
+  Update existing work with `inflight update ID --state "state" --next "action"`.
+  Use `inflight handoff ID --to SESSION` or `inflight release ID` for transfer.
+  `inflight wait ID "reason"` notes a blocker. `inflight done ID` closes it.
 - Never put secrets, customer data, or HR data in an entry.
 - Don't recite the tracker to me; use it.
 ```

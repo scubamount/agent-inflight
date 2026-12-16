@@ -12,7 +12,7 @@ inflight hook <event>   < one JSON object on stdin
 - **Unknown fields are ignored.** Fields may be added in later versions without bumping the protocol version. Removing or changing a field bumps it.
 - **stdout is plain text for the model, or nothing.** Only `session-start` (the brief, when anything is open) and `pre-tool` (on a collision) print anything.
 - **`args` (tool arguments) is accepted and never read, stored or logged.**
-- **`session_id`** falls back to `$INFLIGHT_SESSION_ID`, `$HERMES_SESSION_ID`, then `$CLAUDE_CODE_SESSION_ID`. It must match `^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`, with no `..`. Anything else is refused (logged as `hook-refused`), and the id is never used as a file name.
+- **`session_id`** should be the actual harness session. If omitted, the CLI uses its [environment lookup](reference.md#configuration). It must match `^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`, with no `..`. Invalid IDs are refused and never used as file names.
 
 ## Harness flag
 
@@ -26,7 +26,7 @@ inflight hook <event>   < one JSON object on stdin
 
 | Event | Payload | Effect | stdout |
 |---|---|---|---|
-| `session-start` | `session_id, cwd, source` (`new`, `startup`, `resume`, `compact` or `clear`), optional `harness` | Records the session and clears any ended flag. Does **not** record `cwd`'s repo: opening a session in a repo is not touching it, and recording it would make the new session a recorder of that repo, so the dead session's work there would have two candidate owners. Tools and `cwd-changed` record repos. On `new`/`startup`: runs the audit catch-up (recorded repos of ENDED sessions only, built-in backends only, about 3 s budget, at most every 10 min unless a session ended since the last run; writes `## Right now` entries tagged with the dead session that made the work). | The brief: the session's own open entries in full, one line per other open entry, at most 6 KB (the same text the Hermes plugin injects; `inflight brief` prints it). Nothing when no entry is open |
+| `session-start` | `session_id, cwd, source` (`new`, `startup`, `resume`, `compact` or `clear`), optional `harness` | Clears the ended flag. Uses `cwd` to select the project without attributing any writes. `new`, `startup` and `clear` also request bounded audit catch-up for recorded repos. | Project-aware brief (6,000 bytes maximum before wrapping). No checkout means global scope. Nothing when no work is open. |
 | `pre-tool` | `session_id, cwd, tool, call_id` | Heartbeat | A collision warning, once per (session, repo), when another session with a heartbeat in the last 15 min touched the same repo. A Hermes session's own subagents, its parent, and its siblings under the same root are not "another session", and neither is a Hermes session that recorded no file written in the repo (it only read there). The Hermes plugin warns only on tools that can change files (`write_file`, `patch`, `terminal`, `execute_code`). |
 | `post-tool` | `session_id, cwd, tool, call_id` | Heartbeat. Records `cwd`'s repo as touched | none |
 | `cwd-changed` | `session_id, cwd` | Heartbeat. Records the repo | none |

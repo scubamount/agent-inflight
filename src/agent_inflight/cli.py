@@ -10,7 +10,11 @@ USAGE = f"""inflight {__version__} — shared work tracker for agent sessions
 
   inflight init                 create the file if missing
   inflight add "<head>" [body]  prepend a dated, session-tagged entry
-  inflight brief                what a session gets at start: own entries + headlines
+  inflight claim <id> [--from OWNER]   take unowned or verified abandoned work
+  inflight update <id> --state TEXT [--next TEXT] [--evidence NAME=VALUE]
+  inflight handoff <id> --to SESSION   transfer ownership without replacing the id
+  inflight release <id>                leave the work open and unowned
+  inflight brief [--all|--mine|--repo PATH|--orphaned] [--json]
   inflight sessions [--json] [--children]
                                 who owns each entry; ACTIVE / IDLE / ENDED; progress
   inflight me                   print this session's tag
@@ -18,7 +22,7 @@ USAGE = f"""inflight {__version__} — shared work tracker for agent sessions
                                 mark an entry done (trim archives it after a day)
   inflight wait <match> "<who or what>" | --clear
                                 say what an entry is waiting on (shown in the brief)
-  inflight show <match>         one entry in full, open or archived
+  inflight show <match> [--json] one entry in full, open or archived
   inflight log [query] [-n N]   list entries, open and archived, newest first
   inflight trim [--apply]       pause stale entries; archive done + over-budget ones
   inflight check                lint (exit 1 on findings)
@@ -57,6 +61,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         from . import history
         return (history.show_main if cmd == "show" else history.log_main)(argv)
     from . import entries, sessions, trim
+    if cmd in ("claim", "handoff", "release", "update"):
+        return entries.work_main(cmd, argv)
     table = {
         "init": entries.init_main,
         "add": entries.add_main,

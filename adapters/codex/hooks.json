@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "python3 -I \"$HOME/.codex/hooks/inflight.py\"", "timeout": 6 }] }
+    ],
+    "PreToolUse": [
+      { "matcher": "^(Bash|apply_patch)$", "hooks": [{ "type": "command", "command": "python3 -I \"$HOME/.codex/hooks/inflight.py\"", "timeout": 3 }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "^(Bash|apply_patch)$", "hooks": [{ "type": "command", "command": "python3 -I \"$HOME/.codex/hooks/inflight.py\"", "timeout": 3 }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "python3 -I \"$HOME/.codex/hooks/inflight.py\"", "timeout": 3 }] }
+    ]
+  }
+}

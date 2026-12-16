@@ -36,7 +36,9 @@ session that stays open, so use interactive `claude` there.
    push. Record H's session id.
 7. [human] New `claude` in R (session C). Expect: `inflight sessions` shows H ENDED with owed
    work and the audit entry (unpushed / no upstream).
-8. [human] In C: edit the entry to add `(took over <H-id>)`, then `inflight done <entry-id>`.
+8. [human] In C: verify the branch and run `inflight claim <entry-id>`.
+   `inflight show <entry-id> --json` must still show H as creator, C as
+   owner. Resolve the outstanding work before `inflight done <entry-id>`.
 9. [agent] Hermes session H2: `inflight sessions` shows the entry done; `inflight trim --apply`
    archives it after the grace period (`--dry-run` shows what is pending).
 10. [human + agent] Keep an interactive C open and have it touch R (any edit). The agent runs

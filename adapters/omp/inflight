@@ -1,0 +1,6 @@
+#!/bin/sh
+# OMP supplies PI_SESSION_ID anew for every command, including after a switch.
+if [ "${1-}" != hook ] && [ -n "${PI_SESSION_ID:-}" ]; then
+    export INFLIGHT_SESSION_ID="$PI_SESSION_ID"
+fi
+exec "${INFLIGHT_BIN_DIR:-$HOME/.local/bin}/inflight" "$@"

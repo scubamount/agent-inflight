@@ -1,19 +1,12 @@
 # In-flight work
 
-What is open right now, across every agent session on this machine. Each
-session starts with a brief built from `## Right now` (`inflight brief`) and
-updates it at session end. Keep
-entries short: state a future session needs, not a log of what happened.
-`inflight trim --apply` archives old entries to `inflight-archive/`.
+Keep one entry per unfinished obligation. Start with `inflight brief`.
+Use `inflight add "thing" --next "action"` and save the ID. `inflight update ID`
+changes the same work; `inflight handoff ID --to SESSION` transfers it.
+Close verified work with `inflight done ID`.
 
-Entry format (newest first, one paragraph each):
-
-    **YYYY-MM-DD HH:MM [session <id> #<entry-id>] — <thing>: <state>.** What is
-    NOT done (unpushed, unrestarted, unverified), the next step, and who must decide.
-
-Write one with `inflight add "<thing>: <state>" "<detail>"`; close it with
-`inflight done <entry-id>`. Parked items
-are entries too (`inflight add "parked: <thing>" "<trigger to revisit>"`);
-other `## ` sections survive `trim` only while their header carries a recent date.
+The heading records the creator. The `inflight:` line below it holds the
+current owner, revision and project. Leave that line in place when editing
+notes. Keep secrets out. `inflight log` searches the archive too.
 
 ## Right now

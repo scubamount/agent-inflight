@@ -31,8 +31,8 @@ machine over several months of daily multi-session agent work:
 
 One file, one section that matters (`## Right now`), and three rules:
 
-1. **Read at start.** Each session gets a brief: its own entries in full and
-   one line per other entry. Before touching a repo or service, check whether
+1. **Read at start.** Each session gets its own work first, followed by
+   project and unscoped notes. Before touching a repo or service, check whether
    the sessions that wrote its entries are still alive.
 2. **Write at end.** Anything not landed gets one dated, session-tagged
    paragraph: what state it's in, what is NOT done, the next step, the handle
@@ -77,6 +77,6 @@ Signals worth watching after adoption:
 
 - Sessions that start by reading the tracker instead of asking "what are we
   working on?".
-- ENDED entries with owed work getting picked up (the `(took over <id>)` suffix).
+- Work from ended sessions getting claimed and finished under the original ID.
 - `inflight check` staying clean; file size staying under budget.
 - Fewer "I thought that was pushed" moments.

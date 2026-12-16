@@ -26,6 +26,21 @@ python3 -m pip install --require-hashes --no-deps -r requirements-lint.txt
 make lint PY=python3           # ruff + mypy, same as CI
 ```
 
+`make eval` (included in `make check`) runs a synthetic handoff against the
+real CLI in two throwaway Git repositories with the same basename. The
+global brief is the control. The scoped view must retain every relevant ID,
+exclude every unrelated ID and use fewer bytes. The run fails on a lost
+next step after compaction or resume, a stale or unauthorized mutation,
+a missing or repeated collision warning, or a lost Git handoff. It prints
+the observations as JSON. No real trackers, model calls or remote Git
+operations are involved.
+
+This measures what reaches an agent, not whether a model follows the advice.
+For real harness delivery use the [two-session exercise](tests/e2e/two_harness.md).
+Compare the first proposed action to the recorded next step before giving
+the new session any hints. Record missing obligations, attempts to redo
+finished work and edits made against a live owner.
+
 CI runs `make check` on Linux and macOS for Python 3.9 to 3.13, plus
 `make lint`. Lint tool versions are pinned with hashes in
 `requirements-lint.txt`; regenerate it from `requirements-lint.in` with the

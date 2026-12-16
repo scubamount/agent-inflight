@@ -31,7 +31,8 @@ the marker `uninstall` uses to find inflight's handlers.
   JSON. Plain stdout is delivered to the model only on `SessionStart`.
 - `SessionStart` with `startup` or `clear` also runs the audit catch-up: owed
   git work of ended sessions becomes tracker entries tagged with the ended
-  session. It has a 3 s budget and runs at most once every 10 minutes.
+  session. The scan targets 200 ms and rotates across repos. It normally
+  runs at most once every 10 minutes, unless another session has ended.
 
 Facts verified against code.claude.com/docs/en/hooks (Claude Code 2.1.284).
 
