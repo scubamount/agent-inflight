@@ -141,7 +141,7 @@ class ExampleOffline(unittest.TestCase):
         self.assertEqual((name, value), ("example", "inflight_backend_example:Backend"))
         with tempfile.TemporaryDirectory() as t:
             home = Path(t).resolve()
-            venv.EnvBuilder(with_pip=False).create(home / "venv")
+            venv.EnvBuilder(symlinks=True).create(home / "venv")
             py = str(home / "venv" / "bin" / "python")
             site = Path(subprocess.check_output(
                 [py, "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"], text=True).strip())

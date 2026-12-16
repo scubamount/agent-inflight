@@ -298,7 +298,9 @@ class PluginsEndToEnd(Home):
     def setUp(self):
         super().setUp()
         self.venv = self.home / "venv"
-        venv.EnvBuilder(with_pip=False, system_site_packages=False).create(self.venv)
+        # Match `python -m venv` on POSIX. Standalone CPython 3.9 locates
+        # its standard library relative to the real executable.
+        venv.EnvBuilder(symlinks=True).create(self.venv)
         self.py = str(self.venv / "bin" / "python")
         site = Path(subprocess.check_output(
             [self.py, "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"], text=True).strip())
