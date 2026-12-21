@@ -48,7 +48,7 @@ command in that file.
 
 ## Handoff page
 
-Open `docs/index.html` directly. It needs no server or build step. The page replays a CLI capture, not a live tracker. Run `python3 tests/test_site.py` to check the recorded transition and stale-write refusal. Check the controls with a keyboard and a narrow viewport.
+Open `docs/index.html` directly. It needs no server or build step. The page replays a CLI capture, not a live tracker. Run `python3 tests/test_site.py` to check the recorded transition and stale-write refusal. Run `node tests/site-motion.cjs` with Playwright to check forward and reverse scrolling, keyboard controls, small screens, reduced motion and the no-script view. The manual controls remain available when the replay cannot fit in the viewport.
 
 The illustration lives in the page. With Node, Playwright and a Chromium browser available, `node scripts/render-art.cjs` renders the README banner, link preview and touch icon. Set `CHROME` to use an existing browser executable. These are optional artwork tools, not CLI dependencies. The metadata assumes GitHub Pages serves `docs/` under `/agent-inflight/`.
 

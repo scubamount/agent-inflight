@@ -36,7 +36,6 @@ header{height:86px;border-bottom:1px solid var(--line)}nav,footer{font-size:15px
 h1,h2,h3,p,pre,dl,figure{margin:0}h1,h2,h3{font-weight:550;line-height:1.01;letter-spacing:-.065em}h1{font-size:clamp(54px,6.7vw,102px);margin:24px 0}h1 span,.hot{color:var(--hot)}h2{font-size:clamp(40px,4.5vw,68px)}h3{font-size:27px;letter-spacing:-.035em}
 p{color:var(--dim);max-width:57ch}.intro{font-size:clamp(18px,1.47vw,22px);max-width:38ch;letter-spacing:-.015em}.actions{margin-top:30px;flex-wrap:wrap;gap:20px}.button{font-weight:600;justify-content:center;gap:24px;border-radius:6px;padding:13px 20px;background:var(--hot);color:#121617;line-height:1.3}.button:hover{background:#ff906a;color:#111}.button:active{transform:translateY(1px)}.actions a:not(.button){display:inline-flex;align-items:center}
 #flight{display:block;width:100%;overflow:visible}#wing,#middle{transform-box:fill-box;transform-origin:center}#flight.sent #owner{fill:#ff9264}
-@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}.sent #wing{animation:lift .8s cubic-bezier(.2,.8,.2,1) both}.sent #middle{animation:lift .8s .05s cubic-bezier(.2,.8,.2,1) both}@keyframes lift{0%{translate:0 0}30%{translate:-10px 17px}70%{translate:38px -20px}100%{translate:12px -7px}}}
 #demo{border-block:1px solid var(--line);padding:22px 0 26px;scroll-margin:20px}.tag{color:var(--hot);font:14px var(--mono);letter-spacing:0;margin-right:12px}.meta{display:flex;align-items:center;gap:9px}.meta:before{content:"";width:8px;height:8px;border:1px solid var(--hot);border-radius:50%}.record{display:flex;align-items:center;gap:20px}.record dl{flex:1}dl{display:grid;grid-template-columns:1fr .8fr 1.1fr 1.3fr;gap:12px;align-items:center;margin:26px 0 18px}dd{margin:4px 0 0;font-size:18px}dd,code,pre,.step{font-family:var(--mono)}dd:last-child{overflow-wrap:anywhere}.step{font-size:14px;line-height:1.5;text-align:left;padding:12px 18px;border:1px solid #808b8d;border-radius:6px}.step:hover{border-color:var(--hot)}#feedback{font-size:16px;max-width:none}details{border-bottom:1px solid var(--line)}summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:20px;padding:22px 0;font-size:21px;line-height:1.3;letter-spacing:-.02em}summary::-webkit-details-marker{display:none}summary:after{content:"+";color:var(--hot);font:23px var(--mono)}details[open] summary:after{content:"−"}details p{padding-bottom:26px}#demo details{border:none}#demo summary{font-size:15px;width:fit-content;padding:10px 0 0;gap:9px}#demo summary:after{font-size:18px}
 .split{display:grid;grid-template-columns:38% 1fr;gap:5%;padding:88px 0;border-bottom:1px solid var(--line)}.split>div{min-width:0}.split h2+p{margin:20px 0;max-width:34ch}code{font-size:.92em;color:var(--fg);overflow-wrap:anywhere}pre{background:#080c0d;padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.65;border-radius:6px;margin:14px 0}
 #choices{display:flex;gap:24px;border-bottom:1px solid var(--line);flex-wrap:wrap}#choices button{border-bottom:2px solid transparent;font-weight:550;padding:0 0 8px}#choices [aria-pressed=true]{color:var(--hot);border-color:currentColor}.host{padding-top:24px}.host p{margin-top:15px}.host h3{font-size:22px;letter-spacing:-.02em}.host .line{margin-top:18px}.copy{font:14px var(--mono);text-decoration:underline;text-underline-offset:4px}.host pre{margin:0 0 18px}.host a,footer a{display:inline-flex;align-items:center}footer{padding:30px 0 50px;flex-wrap:wrap}footer nav{flex-wrap:wrap}.questions details:first-child summary{padding-top:5px}[hidden]{display:none!important}
@@ -44,7 +43,7 @@ p{color:var(--dim);max-width:57ch}.intro{font-size:clamp(18px,1.47vw,22px);max-w
 @media(max-width:780px){header{height:70px}nav,.actions{gap:16px}.hero,.split{grid-template-columns:100%;gap:28px}.hero{padding:46px 0 26px}h1{font-size:clamp(48px,11.7vw,84px);margin:18px 0}.intro{max-width:42ch}.hero figure{width:min(100%,530px);margin:auto}.split{padding:50px 0}.split h2+p{max-width:48ch;margin-bottom:0}dl{grid-template-columns:1fr 1fr;gap:20px}dd{font-size:16px}.line{flex-wrap:wrap;gap:10px}#demo>.line{flex-direction:column-reverse;align-items:start}#choices{gap:0;justify-content:space-between;font-size:15px}.brand{font-size:20px;gap:6px}.brand svg{width:29px}header nav a:first-child{display:none}h3{font-size:24px}.tag{display:block;margin-bottom:6px}footer{gap:12px}.hero svg text{font-size:20px}.step{width:100%;text-align:center}.actions{margin-top:22px}}
 html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:center}#install>div>a,#demo summary{display:inline-flex;align-items:center;min-height:44px}#demo summary{letter-spacing:0}
 @media(max-width:420px){body{font-size:16px}header nav{font-size:14px;gap:12px}.button{padding:13px 16px;gap:12px}.hero svg text{font-size:21px}#choices{font-size:14px}dd{font-size:14px}pre{font-size:13px;padding:16px}.hero{gap:16px;padding:16px 0}.brand{font-size:18px}.brand svg{width:24px}}
-@media(pointer:coarse) and (forced-colors:none){
+@media(pointer:coarse) and (forced-colors:none) and (prefers-reduced-motion:no-preference){
   @supports(animation-timeline:scroll()){
     html{scrollbar-width:none}
     [data-page-scrollbar]{position:fixed;right:2px;top:0;width:3px;height:12dvh;background:var(--hot);pointer-events:none;animation:track linear both;animation-timeline:scroll(root)}
@@ -55,6 +54,60 @@ html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:cent
 #checkout{min-width:0;margin-top:24px}#checkout pre{font-size:14px;margin:0 0 12px}
 #install .warning{margin-top:24px;font-size:16px}
 @media(max-width:1050px){#install{grid-template-columns:100%;gap:36px}#install h2+p,#install .warning{max-width:64ch}}
+#journey{position:relative;overflow-anchor:none}
+#demo{background:var(--bg);padding-block:24px}
+#demo .meta:before{background:var(--hot)}
+#route{display:block;width:min(100%,860px);margin:12px auto 0;overflow:visible}
+#route text,#landing text{font:17px var(--mono);fill:var(--fg)}
+#route .station{fill:var(--bg);stroke:#a3b4b9;stroke-width:1.5}
+#route .active{stroke:var(--hot);fill:#482619}
+#demo .phase{font-size:clamp(32px,3.6vw,54px);letter-spacing:-.052em;line-height:1.1;margin:8px 0 10px}
+#feedback{min-height:3.1em;max-width:68ch;font-size:18px}
+#demo .record{border-top:1px solid var(--line);margin-top:18px;padding-top:4px}
+#demo .step{min-width:210px;text-align:center}
+#demo [data-change]{color:var(--hot)}
+#scrub{height:2px;background:var(--line);margin-top:12px;overflow:hidden}
+#scrub div{height:100%;background:var(--hot);transform-origin:left;transform:scaleX(0)}
+#journey:not(.guided) #scrub,#journey:not(.guided) #hint{visibility:hidden}
+#hint{color:var(--dim);font-size:15px}
+.replay-log summary{font-size:17px}
+.replay-log{padding-bottom:2px}
+#landing{display:block;margin-top:32px;width:min(100%,390px);overflow:hidden}
+#landing .ink{stroke:var(--hot);stroke-width:3;stroke-linecap:round}
+#landing [data-sheet]{transform-box:fill-box;transform-origin:50% 95%}
+@media(max-width:1050px){
+  #demo .record{display:flex;flex-wrap:wrap;gap:0;margin-bottom:0}
+  #demo dl{flex-basis:100%;margin:14px 0}
+  #demo .record>div{width:100%}
+}
+@media(max-width:780px){
+  #demo{padding-block:16px}#demo>.line{flex-direction:row;align-items:center}
+  #demo .tag{display:none}#demo .meta{font-size:14px}#demo h2{font-size:21px}
+  #route text{font-size:24px}#route{margin-block:16px}
+  #demo .phase{font-size:clamp(26px,6vw,36px)}#feedback{font-size:16px;min-height:4.65em}
+  #demo dl{gap:10px 12px}#demo dd{margin:0}#demo .record{margin-top:10px}
+  #demo .step{width:100%}#demo #hint{font-size:14px}
+  #landing{width:min(70%,290px);margin:18px 0 0}
+}
+@media(max-width:470px){#demo #hint{display:none}#demo .meta{font-size:13px;gap:5px}#route text{font-size:27px}}
+@media(prefers-reduced-motion:no-preference){
+  html{scroll-behavior:smooth}
+  :root{--settle:cubic-bezier(.2,.84,.28,1);--enter:620ms;--swap:330ms}
+  #journey.guided:after{content:"";display:block;height:132svh}
+  .guided #demo{position:sticky;top:var(--pin);z-index:1}
+  #demo .line{gap:10px}
+  #blueprint{animation:unfold 1.15s var(--settle)}
+  @keyframes unfold{from{transform:translateY(-32px);opacity:.45}}
+  .arrive{animation:arrive var(--enter) var(--settle) var(--delay,0ms) backwards}
+  @keyframes arrive{from{opacity:.48;translate:0 19px}}
+  .host:not([hidden]) h3,.host:not([hidden]) pre,.questions details[open] p{animation:unpack var(--swap) var(--settle)}
+  @keyframes unpack{from{opacity:.55;translate:0 9px}}
+  #choices button,.step,.button,summary:after{transition:color .15s,background-color .15s,border-color .15s,transform .15s}
+  button:active{transform:translateY(1px)}
+  .button svg{transition:translate .18s var(--settle)}
+  @media(hover:hover){.button:hover svg{translate:3px 0}summary:hover:after{transform:scale(1.18)}}
+}
+@media print{#journey.guided:after{display:none}.guided #demo{position:static}}
 </style>
 </head>
 <body id="top">
@@ -85,10 +138,12 @@ html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:cent
 </defs>
 <rect x="12" y="10" width="612" height="464" fill="url(#dots)" opacity=".65"/>
 <g fill="none" stroke="#747f83"><path d="M12 18h14m-7-7v14m590-7h14m-7-7v14M12 470h14m-7-7v14m590-7h14m-7-7v14"/></g>
-<g stroke="#879699" stroke-dasharray="3 6" fill="none"><path d="M55 174v145m151-116v145m20-56v145m28-213v145m157-80v145M545 43v145"/></g>
+<g id="guides" stroke="#879699" stroke-dasharray="3 6" fill="none"><path d="M55 174v145m151-116v145m20-56v145m28-213v145m157-80v145M545 43v145"/></g>
+<g id="blueprint">
 <g id="bottom" transform="translate(0 145)"><use href="#paper" fill="#181f22" stroke="#7d959c"/><path d="M254 224 545 43 411 289Z" fill="url(#shade)" opacity=".6"/></g>
 <g id="middle" transform="translate(0 73)"><use href="#paper" fill="#243136" stroke="#a9bec4"/><path d="M55 174 545 43 206 203Z" fill="url(#shade)"/><path d="M206 203 545 43 226 292Z" fill="#101718" stroke="#a9bec4"/></g>
-<g id="wing" stroke-linejoin="round" stroke-width="1.5">
+</g>
+<g id="airframe"><g id="wing" stroke-linejoin="round" stroke-width="1.5">
   <path fill="#ff7037" stroke="#ffb787" d="M55 174 545 43 206 203Z"/>
   <path fill="url(#etch)" d="M55 174 545 43 206 203Z"/>
   <path fill="#c73a0d" stroke="#fc783f" d="M206 203 545 43 226 292Z"/>
@@ -96,20 +151,51 @@ html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:cent
   <path fill="#ff5724" stroke="#ff9061" d="M254 224 545 43 411 289Z"/>
   <path fill="none" stroke="#ffba86" d="M254 224 545 43 55 174"/>
   <path d="M349 248 426 180l-45 82m-17-8 33-35-21 40" fill="none" stroke="#ffb78c" opacity=".85"/>
-</g>
-<g stroke="#e4e5da" fill="none"><path d="M194 156 141 81H52M469 255l43 31h97M333 407l-39 50h-93"/><circle cx="194" cy="156" r="4"/><circle cx="469" cy="255" r="4"/><circle cx="333" cy="407" r="4"/></g>
+</g></g>
+<g id="labels"><g stroke="#e4e5da" fill="none"><path d="M194 156 141 81H52M469 255l43 31h97M333 407l-39 50h-93"/><circle cx="194" cy="156" r="4"/><circle cx="469" cy="255" r="4"/><circle cx="333" cy="407" r="4"/></g>
 <g font-family="ui-monospace, Menlo, monospace" font-size="16" fill="#f6f3e8"><text id="owner" x="52" y="70">build-7</text><text x="609" y="309" text-anchor="end">fix/rounding</text><text x="201" y="446" text-anchor="end">Review the diff</text></g>
-</svg></figure>
+</g></svg></figure>
 </section>
+<div id="journey" data-moment="handoff">
 <section id="demo" aria-label="Example handoff">
-<div class="line"><h2><span class="tag">#4e0028</span>Fix invoice rounding</h2><span class="meta">CLI replay · <span id="count">1 / 3</span></span></div>
-<div class="record"><dl><div><dt>Owner</dt><dd id="who">build-7</dd></div><div><dt>Revision</dt><dd id="rev">1</dd></div><div><dt>Branch</dt><dd>fix/rounding</dd></div><div><dt>Next step</dt><dd>Review the diff</dd></div></dl></div>
+<div class="line"><h2><span class="tag">#4e0028</span>Fix invoice rounding</h2><span id="hint">Scroll to follow the task</span><span class="meta">CLI replay · <span id="count">1 / 3</span></span></div>
+<div id="scrub" aria-hidden="true"><div></div></div>
+<svg id="route" viewBox="0 0 720 205" aria-hidden="true">
+  <defs>
+    <path id="arc" d="M76 121 C215 2 505 2 644 121"/>
+    <pattern id="plot" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1" fill="#364347"/></pattern>
+  </defs>
+  <rect width="720" height="154" fill="url(#plot)"/>
+  <g fill="none" stroke="#73888e" stroke-width="1.6" stroke-dasharray="4 7">
+    <use href="#arc"/><path d="M76 121H644" opacity=".5"/>
+  </g>
+  <use id="trail" href="#arc" stroke-dasharray="0 1000" fill="none" stroke="#ff703e" stroke-width="2"/>
+  <g id="attempt" opacity="0">
+    <path id="obsolete" stroke="#ff996a" stroke-width="2" stroke-dasharray="7 6" d="M76 121H336"/>
+    <g id="old-copy"><use href="#paper" fill="#283539" stroke="#ffab80" stroke-width="14" transform="rotate(27) scale(.096) translate(-300 -168)"/></g>
+  </g>
+  <g id="retry" opacity="0">
+    <g transform="translate(360 121)" fill="#111516" stroke="#ffa579" stroke-width="2.5"><circle r="17"/><path d="M-6-6 6 6M-6 6 6-6"/></g>
+    <text x="360" y="183" text-anchor="middle">rev 1 refused</text>
+  </g>
+  <circle class="station active" id="source" cx="76" cy="121" r="15"/>
+  <circle class="station" id="destination" cx="644" cy="121" r="15"/>
+  <g fill="#f4f3eb"><circle cx="76" cy="121" r="4"/><circle cx="644" cy="121" r="4"/></g>
+  <g text-anchor="middle"><text x="76" y="183">build-7</text><text x="644" y="183">review-3</text></g>
+  <g id="courier" transform="translate(76 121)"><use href="#wing" transform="scale(.143) translate(-300 -168)"/></g>
+</svg>
+<h3 class="phase" id="phase">Save the next step.</h3>
 <p id="feedback" aria-live="polite">Tests passed locally. The session that ran them still owns the review.</p>
-<details><summary>See the CLI commands</summary><pre id="commands">inflight handoff 4e0028 --to review-3 --if-revision 1
-handoff OK: #4e0028 revision 2, owner review-3</pre></details>
-<noscript>With revision 2 saved, an update guarded by revision 1 fails. The new owner keeps the task.</noscript>
+<div class="record"><dl><div><dt>Owner</dt><dd id="who">build-7</dd></div><div><dt>Revision</dt><dd id="rev">1</dd></div><div><dt>Branch</dt><dd>fix/rounding</dd></div><div><dt>Next step</dt><dd>Review the diff</dd></div></dl></div>
 </section>
-<section class="split" id="install">
+</div>
+<details class="replay-log"><summary>See all three CLI commands</summary><pre id="commands">inflight add 'Fix invoice rounding' 'Tests passed locally' --next 'Review the diff' --evidence branch=fix/rounding --json
+inflight handoff 4e0028 --to review-3 --if-revision 1
+handoff OK: #4e0028 revision 2, owner review-3
+inflight update 4e0028 --state Retrying --if-revision 1
+REFUSED: revision changed (now 2); inspect the entry again</pre></details>
+<noscript>With revision 2 saved, an update guarded by revision 1 fails. The new owner keeps the task.</noscript>
+<section class="split" id="install" data-moment="setup">
 <div><h2>Choose a host.</h2><p>The new installer and plugins are on the preview branch. Start with Git and Python 3.9+ on macOS or Linux.</p>
 <div id="checkout">
 <div class="line"><span class="tiny">1. Get the preview</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
@@ -162,7 +248,17 @@ hermes plugins show agent-inflight</pre>
 <p class="warning">Already using agent-inflight? Back up your tracker first. The preview refuses to overwrite an older installation it cannot verify.</p>
 </div></section>
 <section class="split" id="questions">
-<div><h2>What stays local?</h2></div>
+<div><h2>What stays local?</h2>
+<svg id="landing" data-moment="landing" aria-hidden="true" viewBox="0 0 390 234">
+  <rect width="390" height="215" fill="url(#plot)"/>
+  <path d="M8 95Q87 -20 191 67" fill="none" stroke="#849499" stroke-dasharray="4 6"/>
+  <g id="delivery" transform="translate(190 86)"><use href="#wing" transform="rotate(42) scale(.18) translate(-300 -168)"/></g>
+  <g data-sheet id="file-back" fill="#233033" stroke="#8ca6aa" stroke-width="1.5"><path d="M91 69H242L278 105V191H91Z"/></g>
+  <g data-sheet id="file-front" fill="#151b1c" stroke="#afbdc1" stroke-width="1.5"><path d="M103 56H254L290 92V191H103Z"/><path d="M254 56V92H290" fill="#39494c"/>
+    <path class="ink" d="M127 92H168M127 113H249M127 133H228M127 153H194"/>
+  </g>
+  <text x="195" y="223" text-anchor="middle">inflight.md</text>
+</svg></div>
 <div class="questions">
 <details open><summary>Can I recover work from an offline Mac?</summary><p>Only if you already have a copy. The tracker records a task, not a chat transcript or a working tree. Back up the tracker and code separately. Compare both copies before you resume. Revision checks only protect writers using the same file.</p></details>
 <details><summary>What does my agent see?</summary><p>A brief lists your work first, then relevant work in the project. Hooks can record session activity and warn about overlapping edits. The CLI has no network client, but your agent can send the brief to its model. Keep private data out of the file.</p></details>
@@ -213,33 +309,122 @@ hermes plugins show agent-inflight</pre>
 <script>
 const byId = id => document.getElementById(id);
 const steps = JSON.parse(byId('replay').textContent);
+const phases = ['Save the next step.', 'Pass the review on.', 'Block a stale edit.'];
 const messages = [byId('feedback').textContent,
   'review-3 now owns revision 2. The branch and next step stayed with the task.',
-  'The old session tried to update revision 1. The CLI refused the edit. review-3 still owns revision 2.'];
+  'build-7 tried to change revision 1. The CLI refused the edit. Revision 2 is intact.'];
 const actions = ['Hand off to review-3', 'Try a stale edit', 'Replay from start'];
 const stepButton = document.createElement('button');
 stepButton.className = 'step';
 const control = document.createElement('div');
 control.append(stepButton);
 document.querySelector('dl').after(control);
-let current = 0;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const journey = byId('journey');
+const stage = byId('demo');
+const arc = byId('arc');
+const lengthOfArc = arc.getTotalLength();
+const landing = byId('landing');
+const portion = (value, start, end) => Math.min(1, Math.max(0, (value - start) / (end - start)));
+const stops = [0, .54, .96];
+let current = -1;
+let pinned = false;
+let pin = 0;
+let queued = false;
+let lastProgress, lastFold, lastDrop;
+byId('commands').textContent = steps.map(s => `$ ${s.command}\n${s.result}`).join('\n\n');
+
 function render(index) {
+  if (index === current) return;
   current = index;
   const step = steps[index];
   byId('owner').textContent = byId('who').textContent = step.owner;
   byId('rev').textContent = step.revision;
+  byId('phase').textContent = phases[index];
   byId('count').textContent = `${index + 1} / ${steps.length}`;
   byId('feedback').textContent = messages[index];
   byId('flight').classList.toggle('sent', index !== 0);
-  byId('commands').textContent = steps.slice(0,index + 1).map(s => `$ ${s.command}\n${s.result}`).join('\n\n');
+  byId('source').classList.toggle('active', index === 0);
+  byId('destination').classList.toggle('active', index !== 0);
+  for (const id of ['who','rev']) byId(id).toggleAttribute('data-change', index !== 0);
   stepButton.textContent = actions[index];
   byId('fly').firstChild.textContent = index ? 'View the task ' : 'Try a handoff ';
 }
-stepButton.addEventListener('click', () => render((current + 1) % steps.length));
+
+function travel(progress) {
+  if (progress === lastProgress) return;
+  lastProgress = progress;
+  const distance = portion(progress, .09, .42) * lengthOfArc;
+  const point = arc.getPointAtLength(distance);
+  const attempt = portion(progress, .61, .79);
+  const reject = portion(progress, .76, .79);
+  render(progress >= .79 ? 2 : progress >= .42 ? 1 : 0);
+  byId('courier').setAttribute('transform', `translate(${point.x} ${point.y}) rotate(${distance / lengthOfArc * 54 - 10})`);
+  byId('trail').setAttribute('stroke-dasharray', `${distance} 1000`);
+  byId('attempt').style.opacity = portion(attempt, 0, .18);
+  byId('obsolete').setAttribute('transform', `translate(76 0) scale(${attempt} 1) translate(-76 0)`);
+  byId('old-copy').setAttribute('transform', `translate(${76 + 232 * attempt} 121)`);
+  byId('retry').style.opacity = reject;
+  byId('scrub').firstElementChild.style.transform = `scaleX(${portion(progress, 0, .79)})`;
+}
+
+function paint() {
+  queued = false;
+  const height = document.documentElement.clientHeight;
+  const track = journey.getBoundingClientRect();
+  const stageHeight = stage.offsetHeight;
+  const plane = byId('flight').getBoundingClientRect();
+  const file = landing.getBoundingClientRect();
+  const end = document.documentElement.scrollHeight - height - scrollY;
+  const progress = pinned ? portion(pin - track.top, 0, track.height - stageHeight) : stops[current];
+  const fold = reduced.matches ? 0 : portion(-plane.top, -Math.min(plane.top + scrollY, plane.height * .3), plane.height * .42);
+  // Finish even when the footer prevents the file from reaching the viewport centre.
+  const room = Math.max(1, Math.min(height * .32, end + height - file.bottom));
+  const drop = reduced.matches ? 1 : portion(height - file.bottom, 0, room);
+
+  travel(progress);
+  if (fold !== lastFold) {
+    lastFold = fold;
+    byId('bottom').setAttribute('transform', `translate(0 ${145 - 72 * fold})`);
+    byId('airframe').setAttribute('transform', `translate(0 ${73 * fold})`);
+    byId('labels').style.opacity = byId('guides').style.opacity = 1 - portion(fold, 0, .45);
+  }
+  if (drop === lastDrop) return;
+  lastDrop = drop;
+  byId('delivery').setAttribute('transform', `translate(${46 + 154 * drop} ${83 - 44 * Math.sin(Math.PI * drop) + 23 * drop})`);
+  byId('file-front').style.transform = `translateX(${(1 - drop) * 42}px) rotate(${(1 - drop) * 9}deg)`;
+  byId('file-back').style.transform = `translateX(${(drop - 1) * 28}px) rotate(${(drop - 1) * 8}deg)`;
+  landing.dataset.landed = String(drop >= .99);
+}
+
+function schedule() {
+  if (!queued) requestAnimationFrame(paint);
+  queued = true;
+}
+
+function measure() {
+  const available = document.documentElement.clientHeight - stage.offsetHeight;
+  pinned = !reduced.matches && available >= 48 && CSS.supports('height','1svh');
+  pin = Math.round(Math.min(available / 2, innerHeight * .14));
+  journey.style.setProperty('--pin', `${pin}px`);
+  journey.classList.toggle('guided', pinned);
+  schedule();
+}
+
+function go(index) {
+  if (pinned) {
+    const track = journey.getBoundingClientRect();
+    const start = track.top + scrollY - pin;
+    scrollTo({top:start + (track.height - stage.offsetHeight) * stops[index], behavior:'smooth'});
+  } else {
+    travel(stops[index]);
+    stage.scrollIntoView({block:'nearest'});
+  }
+}
+stepButton.addEventListener('click', () => go((current + 1) % steps.length));
 byId('fly').addEventListener('click', () => {
-  if (!current) render(1);
   stepButton.focus({preventScroll:true});
-  byId('demo').scrollIntoView({block:'nearest'});
+  go(current || 1);
 });
 render(0);
 byId('fly').hidden = false;
@@ -272,6 +457,26 @@ for (const host of [byId('checkout'), ...hosts]) {
 }
 choices.hidden = false;
 choices.firstElementChild.click();
+measure();
+addEventListener('scroll', schedule, {passive:true});
+addEventListener('resize', measure);
+reduced.addEventListener('change', measure);
+if ('ResizeObserver' in window) new ResizeObserver(schedule).observe(document.body);
+if ('IntersectionObserver' in window) {
+  const entrance = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entrance.unobserve(entry.target);
+      if (!reduced.matches) entry.target.classList.add('arrive');
+    }
+  }, {threshold:.12,rootMargin:'0px 0px -6% 0px'});
+  for (const group of ['#install h2, #install h2 + p, #checkout', '#choices, #install .warning', '#questions h2, .questions details']) {
+    document.querySelectorAll(group).forEach((el,index) => {
+      el.style.setProperty('--delay', `${Math.min(index,3) * 70}ms`);
+      entrance.observe(el);
+    });
+  }
+}
 </script>
 </body>
 </html>

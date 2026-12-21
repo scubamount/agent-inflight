@@ -1,0 +1,130 @@
+// Optional browser check. Uses the same Playwright installation as scripts/render-art.cjs.
+const {strict: assert} = require('node:assert');
+const {pathToFileURL} = require('node:url');
+const {resolve} = require('node:path');
+const {chromium} = require('playwright');
+
+const url = pathToFileURL(resolve('docs/index.html')).href;
+async function at(page, progress) {
+  return page.evaluate(async p => {
+    const track = document.querySelector('#journey');
+    const stage = document.querySelector('#demo');
+    const top = parseFloat(getComputedStyle(stage).top);
+    const start = track.getBoundingClientRect().top + scrollY - top;
+    window.scrollTo({top:start + (track.offsetHeight - stage.offsetHeight) * p, behavior:'instant'});
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const box = stage.getBoundingClientRect();
+    return {
+      visible: box.top >= -1 && box.bottom <= innerHeight + 1,
+      owner: document.querySelector('#who').textContent,
+      rev: document.querySelector('#rev').textContent,
+      count: document.querySelector('#count').textContent,
+      x: document.querySelector('#courier').getBoundingClientRect().x,
+      overflow: document.documentElement.scrollWidth > innerWidth,
+    };
+  }, progress);
+}
+
+async function check(browser, width, height) {
+  const page = await browser.newPage({viewport:{width,height}, reducedMotion:'no-preference'});
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  await page.goto(url);
+  assert.equal(await page.locator('#journey').count(), 1, 'missing scroll-driven handoff');
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#demo')).position === 'sticky', null, {timeout:2500});
+  const folded = await page.evaluate(async () => {
+    const wing = document.querySelector('#airframe');
+    const y = () => wing.transform.baseVal.consolidate()?.matrix.f || 0;
+    const before = y();
+    window.scrollTo({top:document.querySelector('#flight').getBoundingClientRect().top, behavior:'instant'});
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return y() > before;
+  });
+  assert.ok(folded, 'the hero folds as it leaves');
+  const start = await at(page, 0);
+  const moving = await at(page, .25);
+  const sent = await at(page, .55);
+  await at(page, .7);
+  const retry = await page.locator('#old-copy').boundingBox();
+  const refused = await at(page, .95);
+  const blocked = await page.locator('#old-copy').boundingBox();
+  assert.ok(retry.x < blocked.x && blocked.x + blocked.width < sent.x);
+  assert.ok([start,moving,sent,refused].every(frame => frame.visible && !frame.overflow));
+  assert.ok(start.x < moving.x && moving.x < sent.x);
+  assert.deepEqual([start.owner, sent.owner, refused.owner], ['build-7','review-3','review-3']);
+  assert.deepEqual([start.rev, sent.rev, refused.rev], ['1','2','2']);
+  assert.match(await page.textContent('#feedback'), /refused/i);
+  assert.equal((await at(page,.55)).count, '2 / 3');
+  assert.equal((await at(page,0)).count, '1 / 3');
+  assert.equal((await at(page,1)).count, '3 / 3');
+  await page.locator('.step').press('Enter');
+  await page.waitForFunction(() => document.querySelector('#count').textContent === '1 / 3');
+  await page.locator('#install').scrollIntoViewIfNeeded();
+  await page.getByRole('button', {name:'Codex',exact:true}).click();
+  await page.evaluate(() => window.scrollTo({top:document.body.scrollHeight,behavior:'instant'}));
+  await page.waitForFunction(() => document.querySelector('#landing').dataset.landed === 'true', null, {timeout:2500});
+  assert.equal(await page.locator('.host:visible').getAttribute('data-name'), 'Codex');
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log(`PASS ${width}x${height}: forward, reverse, fast jump, keyboard, setup, landing`);
+}
+
+async function checkResize(browser) {
+  const width = 1440;
+  const page = await browser.newPage({viewport:{width,height:900}, reducedMotion:'no-preference'});
+  await page.goto(url);
+  const height = await page.locator('#journey.guided #demo').evaluate(stage => stage.offsetHeight);
+  for (const extra of [50,42,50]) {
+    await page.setViewportSize({width,height:height + extra});
+    const states = await page.evaluate(async () => {
+      await new Promise(done => requestAnimationFrame(done));
+      const track = document.querySelector('#journey');
+      return Array.from({length:4}, () => {
+        window.dispatchEvent(new Event('resize'));
+        return track.classList.contains('guided');
+      });
+    });
+    assert.deepEqual(states, Array(4).fill(extra === 50), `resize with ${extra}px spare`);
+    if (extra === 50) assert.ok((await at(page,.5)).visible, 'fitting stage stays fully visible');
+  }
+  await page.close();
+  console.log('PASS stable resize at +42px and visible guided stage at +50px');
+}
+
+async function main() {
+  const browser = await chromium.launch({executablePath:process.env.CHROME});
+  try {
+    await checkResize(browser);
+    for (const size of [[1440,900],[390,844],[320,640]]) await check(browser,...size);
+    const manual = await browser.newPage({viewport:{width:1280,height:800}});
+    await manual.goto(url);
+    await manual.click('#fly');
+    await manual.waitForFunction(() => document.querySelector('#count').textContent === '2 / 3', null, {timeout:3000});
+    await manual.click('.step');
+    await manual.waitForFunction(() => document.querySelector('#count').textContent === '3 / 3', null, {timeout:3000});
+    await manual.setViewportSize({width:844,height:390});
+    await manual.waitForFunction(() => !document.querySelector('#journey').classList.contains('guided'));
+    await manual.click('.step');
+    assert.equal(await manual.textContent('#count'), '1 / 3');
+    await manual.close();
+    console.log('PASS manual navigation and short viewport');
+    for (const javaScriptEnabled of [false,true]) {
+      const page = await browser.newPage({javaScriptEnabled,reducedMotion:'reduce'});
+      await page.goto(url);
+      assert.notEqual(await page.locator('#demo').evaluate(el => getComputedStyle(el).position), 'sticky');
+      assert.equal(await page.locator('.host:visible').count(), javaScriptEnabled ? 1 : 4);
+      if (javaScriptEnabled) {
+        await page.click('#fly');
+        assert.equal(await page.textContent('#rev'), '2');
+        await page.click('.step');
+        assert.equal(await page.textContent('#count'), '3 / 3');
+        assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+      }
+      await page.click('summary');
+      assert.match(await page.innerText('#commands'), /REFUSED/);
+      await page.close();
+    }
+    console.log('PASS reduced motion and no JavaScript');
+  } finally { await browser.close(); }
+}
+main().catch(error => {console.error(error);process.exitCode = 1;});
