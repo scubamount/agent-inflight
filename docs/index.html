@@ -33,16 +33,16 @@ button,summary{cursor:pointer}button{font:inherit;background:none;color:inherit;
 main,header,footer{width:min(89%,1320px);margin:auto}header,nav,.brand,.actions,.line,footer,.button{display:flex;align-items:center;gap:26px}header,footer,.line{justify-content:space-between}
 header{height:86px;border-bottom:1px solid var(--line)}nav,footer{font-size:15px}nav a,.brand,.button{display:inline-flex;align-items:center;text-decoration:none}.brand{gap:10px;font-size:23px;letter-spacing:-1px;font-weight:650}.brand svg{width:36px}
 .hero{display:grid;grid-template-columns:48% 52%;align-items:center;padding:clamp(36px,4vw,72px) 0 34px}.hero>div{z-index:1}dt,.meta,.tiny{font-size:15px;color:var(--dim)}
-h1,h2,h3,p,pre,dl,figure{margin:0}h1,h2,h3{font-weight:550;line-height:1.01;letter-spacing:-.065em}h1{font-size:clamp(54px,6.7vw,102px);margin:24px 0}h1 span,.hot{color:var(--hot)}h2{font-size:clamp(40px,4.5vw,68px)}h3{font-size:27px;letter-spacing:-.035em}
+h1,h2,h3,p,pre,dl,figure{margin:0}h1,h2,h3{font-weight:550;line-height:1.01;letter-spacing:-.045em;word-spacing:.04em}h1{font-size:clamp(54px,6.7vw,102px);margin:24px 0}h1 span,.hot{color:var(--hot)}h2{font-size:clamp(40px,4.5vw,68px)}h3{font-size:27px;letter-spacing:-.035em}
 p{color:var(--dim);max-width:57ch}.intro{font-size:clamp(18px,1.47vw,22px);max-width:38ch;letter-spacing:-.015em}.actions{margin-top:30px;flex-wrap:wrap;gap:20px}.button{font-weight:600;justify-content:center;gap:24px;border-radius:6px;padding:13px 20px;background:var(--hot);color:#121617;line-height:1.3}.button:hover{background:#ff906a;color:#111}.button:active{transform:translateY(1px)}.actions a:not(.button){display:inline-flex;align-items:center}
 #flight{display:block;width:100%;overflow:visible}#wing,#middle{transform-box:fill-box;transform-origin:center}#flight.sent #owner{fill:#ff9264}
 #demo{border-block:1px solid var(--line);padding:22px 0 26px;scroll-margin:20px}.tag{color:var(--hot);font:14px var(--mono);letter-spacing:0;margin-right:12px}.meta{display:flex;align-items:center;gap:9px}.meta:before{content:"";width:8px;height:8px;border:1px solid var(--hot);border-radius:50%}.record{display:flex;align-items:center;gap:20px}.record dl{flex:1}dl{display:grid;grid-template-columns:1fr .8fr 1.1fr 1.3fr;gap:12px;align-items:center;margin:26px 0 18px}dd{margin:4px 0 0;font-size:18px}dd,code,pre,.step{font-family:var(--mono)}dd:last-child{overflow-wrap:anywhere}.step{font-size:14px;line-height:1.5;text-align:left;padding:12px 18px;border:1px solid #808b8d;border-radius:6px}.step:hover{border-color:var(--hot)}#feedback{font-size:16px;max-width:none}details{border-bottom:1px solid var(--line)}summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:20px;padding:22px 0;font-size:21px;line-height:1.3;letter-spacing:-.02em}summary::-webkit-details-marker{display:none}summary:after{content:"+";color:var(--hot);font:23px var(--mono)}details[open] summary:after{content:"−"}details p{padding-bottom:26px}#demo details{border:none}#demo summary{font-size:15px;width:fit-content;padding:10px 0 0;gap:9px}#demo summary:after{font-size:18px}
 .split{display:grid;grid-template-columns:38% 1fr;gap:5%;padding:88px 0;border-bottom:1px solid var(--line)}.split>div{min-width:0}.split h2+p{margin:20px 0;max-width:34ch}code{font-size:.92em;color:var(--fg);overflow-wrap:anywhere}pre{background:#080c0d;padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.65;border-radius:6px;margin:14px 0}
 #choices{display:flex;gap:24px;border-bottom:1px solid var(--line);flex-wrap:wrap}#choices button{border-bottom:2px solid transparent;font-weight:550;padding:0 0 8px}#choices [aria-pressed=true]{color:var(--hot);border-color:currentColor}.host{padding-top:24px}.host p{margin-top:15px}.host h3{font-size:22px;letter-spacing:-.02em}.host .line{margin-top:18px}.copy{font:14px var(--mono);text-decoration:underline;text-underline-offset:4px}.host pre{margin:0 0 18px}.host a,footer a{display:inline-flex;align-items:center}footer{padding:30px 0 50px;flex-wrap:wrap}footer nav{flex-wrap:wrap}.questions details:first-child summary{padding-top:5px}[hidden]{display:none!important}
 @media(max-width:1050px){dl{grid-template-columns:1fr .7fr 1fr 1.3fr}.record{display:block;margin-bottom:14px}.split{grid-template-columns:33% 1fr}.intro{max-width:34ch}#choices{gap:18px}.hero{grid-template-columns:50% 50%}}
-@media(max-width:780px){header{height:70px}nav,.actions{gap:16px}.hero,.split{grid-template-columns:100%;gap:28px}.hero{padding:46px 0 26px}h1{font-size:clamp(48px,11.7vw,84px);margin:18px 0}.intro{max-width:42ch}.hero figure{width:min(100%,530px);margin:auto}.split{padding:50px 0}.split h2+p{max-width:48ch;margin-bottom:0}dl{grid-template-columns:1fr 1fr;gap:20px}dd{font-size:16px}.line{flex-wrap:wrap;gap:10px}#demo>.line{flex-direction:column-reverse;align-items:start}#choices{gap:0;justify-content:space-between;font-size:15px}.brand{font-size:20px;gap:6px}.brand svg{width:29px}header nav a:first-child{display:none}h3{font-size:24px}.tag{display:block;margin-bottom:6px}footer{gap:12px}.hero svg text{font-size:20px}.step{width:100%;text-align:center}.actions{margin-top:22px}}
-html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:center}#install>div>a,#demo summary{display:inline-flex;align-items:center;min-height:44px}#demo summary{letter-spacing:0}
-@media(max-width:420px){body{font-size:16px}header nav{font-size:14px;gap:12px}.button{padding:13px 16px;gap:12px}.hero svg text{font-size:21px}#choices{font-size:14px}dd{font-size:14px}pre{font-size:13px;padding:16px}.hero{gap:16px;padding:16px 0}.brand{font-size:18px}.brand svg{width:24px}}
+@media(max-width:780px){header{height:70px}.actions{gap:16px}.hero,.split{grid-template-columns:100%;gap:28px}.hero{padding:46px 0 26px}h1{font-size:clamp(48px,11.7vw,84px);margin:18px 0}.intro{max-width:42ch}.hero figure{width:min(100%,530px);margin:auto}.split{padding:50px 0}.split h2+p{max-width:48ch;margin-bottom:0}dl{grid-template-columns:1fr 1fr;gap:20px}dd{font-size:16px}.line{flex-wrap:wrap;gap:10px}#demo>.line{flex-direction:column-reverse;align-items:start}#choices{gap:0;justify-content:space-between;font-size:15px}.brand{font-size:20px;gap:6px}footer nav{margin-inline:-10px}.brand svg{width:29px}header nav a:first-child{display:none}h3{font-size:24px}.tag{display:block;margin-bottom:6px}footer{gap:12px}.hero svg text{font-size:20px}.step{width:100%;text-align:center}.actions{margin-top:22px}}
+html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:center}nav{gap:4px}nav a{padding-inline:10px}header nav,footer nav{margin-right:-10px}.manual>a,#demo summary{display:inline-flex;align-items:center;min-height:44px}#demo summary{letter-spacing:0}
+@media(max-width:420px){body{font-size:16px}header nav{font-size:14px}.button{padding:13px 16px;gap:12px}.hero svg text{font-size:21px}#choices{font-size:14px}dd{font-size:14px}pre{font-size:13px;padding:16px}.hero{gap:16px;padding:16px 0}.brand{font-size:18px}.brand svg{width:24px}}
 @media(pointer:coarse) and (forced-colors:none) and (prefers-reduced-motion:no-preference){
   @supports(animation-timeline:scroll()){
     html{scrollbar-width:none}
@@ -51,6 +51,8 @@ html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:cent
   }
 }
 #demo h2{font-size:clamp(24px,2.2vw,30px);letter-spacing:-.035em}
+.manual h3+p{margin-top:10px}.manual .next{margin:34px 0 16px;font-size:15px}.manual #checkout+p{margin-bottom:6px}
+@media(min-width:1051px){#install>div:first-child{position:sticky;top:32px;align-self:start}}
 #checkout{min-width:0;margin-top:24px}#checkout pre{font-size:14px;margin:0 0 12px}
 #install .warning{margin-top:24px;font-size:16px}
 @media(max-width:1050px){#install{grid-template-columns:100%;gap:36px}#install h2+p,#install .warning{max-width:64ch}}
@@ -58,23 +60,24 @@ html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:cent
 #demo{background:var(--bg);padding-block:24px}
 #demo .meta:before{background:var(--hot)}
 #route{display:block;width:min(100%,860px);margin:12px auto 0;overflow:visible}
+#labels text{paint-order:stroke;stroke:var(--bg);stroke-width:7px;stroke-linejoin:round}
 #route text,#landing text{font:17px var(--mono);fill:var(--fg)}
 #route .station{fill:var(--bg);stroke:#a3b4b9;stroke-width:1.5}
 #route .active{stroke:var(--hot);fill:#482619}
-#demo .phase{font-size:clamp(32px,3.6vw,54px);letter-spacing:-.052em;line-height:1.1;margin:8px 0 10px}
+#demo .phase{font-size:clamp(32px,3.6vw,54px);letter-spacing:-.04em;line-height:1.1;margin:8px 0 10px}
 #feedback{min-height:3.1em;max-width:68ch;font-size:18px}
 #demo .record{border-top:1px solid var(--line);margin-top:18px;padding-top:4px}
 #demo .step{min-width:210px;text-align:center}
 #demo [data-change]{color:var(--hot)}
 #pickup{border-top:1px solid var(--line);border-bottom:0;padding-block:clamp(35px,5vw,72px)}
-#pickup h2{font-size:clamp(34px,4vw,56px)}#pickup p{margin:12px 0 0}
-#pickup figure{border-left:2px solid var(--hot);padding-left:clamp(16px,3vw,40px)}
+#pickup h2{font-size:clamp(34px,4vw,56px)}#pickup p{margin:14px 0 0}#pickup h2+p{margin-top:22px;max-width:44ch}
+#pickup figure{border:1px solid var(--line);border-radius:6px;padding:clamp(18px,2.2vw,32px)}
 #pickup figcaption,#setup-prompt .tiny{color:var(--hot);font:14px var(--mono)}
 #pickup blockquote{margin:14px 0;font-size:clamp(22px,2.1vw,32px);line-height:1.22;letter-spacing:-.03em}
-#pickup code{font-size:.9em}#setup-prompt{margin:24px 0}#setup-prompt pre{font:inherit;color:var(--fg);line-height:1.5;border-left:2px solid var(--hot)}
+#pickup code{font-size:.9em}#setup-prompt{margin:24px 0}#setup-prompt pre{font:inherit;color:var(--fg);line-height:1.5}
 #verify{margin:26px 0 12px;padding:20px 0;border-block:1px solid var(--line)}#verify p{margin-top:10px}
 #fly{margin-top:12px;text-decoration:underline;text-underline-offset:.22em;text-align:left}
-#pickup .evidence{font-size:15px;margin-top:20px}#pickup .evidence code{display:block;color:var(--dim)}
+#pickup .evidence{font-size:15px;margin-top:22px;padding-top:18px;border-top:1px solid var(--line);max-width:none}#pickup .evidence code{display:block;color:var(--fg)}#pickup .evidence code:first-of-type{margin-top:8px}
 #scrub{height:2px;background:var(--line);margin-top:12px;overflow:hidden}
 #scrub div{height:100%;background:var(--hot);transform-origin:left;transform:scaleX(0)}
 #journey:not(.guided) #scrub,#journey:not(.guided) #hint{visibility:hidden}
@@ -218,15 +221,16 @@ REFUSED: revision changed (now 2); inspect the entry again</pre></details>
 <div><h2>Connect your agent.</h2><p>Set up the plugin once in each agent you use. You can ask your agent to install it or follow the steps here.</p>
 <div id="setup-prompt"><div class="line"><span class="tiny">Ask your agent</span><button hidden class="copy" aria-live="polite">Copy prompt</button></div>
 <pre>Set up agent-inflight for this agent from https://github.com/scubamount/agent-inflight on branch feat/native-integrations-site. Check for an existing tracker and hooks first. Show me the changes before installing the CLI and native plugin. Preserve existing settings and avoid duplicate hooks. Tell me what to enable or trust and how to test the next session.</pre></div>
-<p>For manual setup, use Git and Python 3.9+ on macOS or Linux.</p>
+</div>
+<div class="manual"><h3>Or set it up yourself</h3><p>Use Git and Python 3.9+ on macOS or Linux.</p>
 <div id="checkout">
 <div class="line"><span class="tiny">1. Get the preview</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
 <pre>git clone --branch feat/native-integrations-site --single-branch https://github.com/scubamount/agent-inflight.git agent-inflight-preview &amp;&amp;
 cd agent-inflight-preview</pre>
 </div>
 <p>Keep this checkout. Put <code>~/.local/bin</code> on your PATH in each host. Disconnect manual hooks before adding a plugin.</p>
-<a href="https://github.com/scubamount/agent-inflight/tree/feat/native-integrations-site">Inspect the preview source</a></div>
-<div><p style="margin-bottom:16px">2. Install from the checkout</p><div id="choices" aria-label="Installation target" role="group" hidden></div>
+<a href="https://github.com/scubamount/agent-inflight/tree/feat/native-integrations-site">Inspect the preview source</a>
+<p class="next">2. Install from the checkout</p><div id="choices" aria-label="Installation target" role="group" hidden></div>
 <article class="host" data-name="Claude Code">
 <h3>Claude Code</h3><p>Start a fresh session after installation. Claude gets open work at startup and after compaction. It can flag unfinished Git work and warn about overlapping edits. Use <code>/agent-inflight:handoff</code> for a deliberate transfer.</p>
 <div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
