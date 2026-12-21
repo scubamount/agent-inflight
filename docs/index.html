@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-inflight | Hand off unfinished work between coding agents</title>
+<meta name="description" content="Keep the owner, branch and next step in one local Markdown file. Hand off a task between Claude Code, Codex, Hermes or a shell.">
+<meta name="theme-color" content="#111516">
+<link rel="icon" href="flight.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="touch.png">
+<link rel="canonical" href="https://scubamount.github.io/agent-inflight/">
+<meta property="og:url" content="https://scubamount.github.io/agent-inflight/">
+<meta property="og:title" content="agent-inflight | New session. Same task.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="agent-inflight">
+<meta property="og:description" content="Hand off unfinished work between coding agents with a local Markdown file.">
+<meta property="og:image" content="https://scubamount.github.io/agent-inflight/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A paper plane carries a task, its branch and its next step.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="agent-inflight | New session. Same task.">
+<meta name="twitter:description" content="Hand off unfinished work between coding agents with a local Markdown file.">
+<meta name="twitter:image" content="https://scubamount.github.io/agent-inflight/share.png">
+<meta name="twitter:image:alt" content="A paper plane carries a task, its branch and its next step.">
+<style>
+html{background:var(--bg)}
+:root{color-scheme:dark;--bg:#111516;--line:#394244;--fg:#f4f3eb;--dim:#b2babc;--hot:#ff703e;--mono:ui-monospace,Menlo,Consolas,monospace;scrollbar-color:#728183 var(--bg)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.55 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+::selection{background:#ffbc8e;color:#111}a{color:inherit;text-underline-offset:.22em}a:hover,summary:hover,button:hover{color:var(--hot)}
+button,summary{cursor:pointer}button{font:inherit;background:none;color:inherit;border:0;padding:0}button,a,summary{touch-action:manipulation}button,a{min-height:44px} :focus-visible{outline:3px solid #99deff;outline-offset:4px}
+.skip{position:absolute;top:-10rem;left:1rem;background:#111;padding:1rem;z-index:3}.skip:focus{top:1rem}
+main,header,footer{width:min(89%,1320px);margin:auto}header,nav,.brand,.actions,.line,footer,.button{display:flex;align-items:center;gap:26px}header,footer,.line{justify-content:space-between}
+header{height:86px;border-bottom:1px solid var(--line)}nav,footer{font-size:15px}nav a,.brand,.button{display:inline-flex;align-items:center;text-decoration:none}.brand{gap:10px;font-size:23px;letter-spacing:-1px;font-weight:650}.brand svg{width:36px}
+.hero{display:grid;grid-template-columns:48% 52%;align-items:center;padding:clamp(36px,4vw,72px) 0 34px}.hero>div{z-index:1}dt,.meta,.tiny{font-size:15px;color:var(--dim)}
+h1,h2,h3,p,pre,dl,figure{margin:0}h1,h2,h3{font-weight:550;line-height:1.01;letter-spacing:-.065em}h1{font-size:clamp(54px,6.7vw,102px);margin:24px 0}h1 span,.hot{color:var(--hot)}h2{font-size:clamp(40px,4.5vw,68px)}h3{font-size:27px;letter-spacing:-.035em}
+p{color:var(--dim);max-width:57ch}.intro{font-size:clamp(18px,1.47vw,22px);max-width:38ch;letter-spacing:-.015em}.actions{margin-top:30px;flex-wrap:wrap;gap:20px}.button{font-weight:600;justify-content:center;gap:24px;border-radius:6px;padding:13px 20px;background:var(--hot);color:#121617;line-height:1.3}.button:hover{background:#ff906a;color:#111}.button:active{transform:translateY(1px)}.actions a:not(.button){display:inline-flex;align-items:center}
+#flight{display:block;width:100%;overflow:visible}#wing,#middle{transform-box:fill-box;transform-origin:center}#flight.sent #owner{fill:#ff9264}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}.sent #wing{animation:lift .8s cubic-bezier(.2,.8,.2,1) both}.sent #middle{animation:lift .8s .05s cubic-bezier(.2,.8,.2,1) both}@keyframes lift{0%{translate:0 0}30%{translate:-10px 17px}70%{translate:38px -20px}100%{translate:12px -7px}}}
+#demo{border-block:1px solid var(--line);padding:22px 0 26px;scroll-margin:20px}.tag{color:var(--hot);font:14px var(--mono);letter-spacing:0;margin-right:12px}.meta{display:flex;align-items:center;gap:9px}.meta:before{content:"";width:8px;height:8px;border:1px solid var(--hot);border-radius:50%}.record{display:flex;align-items:center;gap:20px}.record dl{flex:1}dl{display:grid;grid-template-columns:1fr .8fr 1.1fr 1.3fr;gap:12px;align-items:center;margin:26px 0 18px}dd{margin:4px 0 0;font-size:18px}dd,code,pre,.step{font-family:var(--mono)}dd:last-child{overflow-wrap:anywhere}.step{font-size:14px;line-height:1.5;text-align:left;padding:12px 18px;border:1px solid #808b8d;border-radius:6px}.step:hover{border-color:var(--hot)}#feedback{font-size:16px;max-width:none}details{border-bottom:1px solid var(--line)}summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:20px;padding:22px 0;font-size:21px;line-height:1.3;letter-spacing:-.02em}summary::-webkit-details-marker{display:none}summary:after{content:"+";color:var(--hot);font:23px var(--mono)}details[open] summary:after{content:"−"}details p{padding-bottom:26px}#demo details{border:none}#demo summary{font-size:15px;width:fit-content;padding:10px 0 0;gap:9px}#demo summary:after{font-size:18px}
+.split{display:grid;grid-template-columns:38% 1fr;gap:5%;padding:88px 0;border-bottom:1px solid var(--line)}.split>div{min-width:0}.split h2+p{margin:20px 0;max-width:34ch}code{font-size:.92em;color:var(--fg);overflow-wrap:anywhere}pre{background:#080c0d;padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.65;border-radius:6px;margin:14px 0}
+#choices{display:flex;gap:24px;border-bottom:1px solid var(--line);flex-wrap:wrap}#choices button{border-bottom:2px solid transparent;font-weight:550;padding:0 0 8px}#choices [aria-pressed=true]{color:var(--hot);border-color:currentColor}.host{padding-top:24px}.host p{margin-top:15px}.host h3{font-size:22px;letter-spacing:-.02em}.host .line{margin-top:18px}.copy{font:14px var(--mono);text-decoration:underline;text-underline-offset:4px}.host pre{margin:0 0 18px}.host a,footer a{display:inline-flex;align-items:center}footer{padding:30px 0 50px;flex-wrap:wrap}footer nav{flex-wrap:wrap}.questions details:first-child summary{padding-top:5px}[hidden]{display:none!important}
+@media(max-width:1050px){dl{grid-template-columns:1fr .7fr 1fr 1.3fr}.record{display:block;margin-bottom:14px}.split{grid-template-columns:33% 1fr}.intro{max-width:34ch}#choices{gap:18px}.hero{grid-template-columns:50% 50%}}
+@media(max-width:780px){header{height:70px}nav,.actions{gap:16px}.hero,.split{grid-template-columns:100%;gap:28px}.hero{padding:46px 0 26px}h1{font-size:clamp(48px,11.7vw,84px);margin:18px 0}.intro{max-width:42ch}.hero figure{width:min(100%,530px);margin:auto}.split{padding:50px 0}.split h2+p{max-width:48ch;margin-bottom:0}dl{grid-template-columns:1fr 1fr;gap:20px}dd{font-size:16px}.line{flex-wrap:wrap;gap:10px}#demo>.line{flex-direction:column-reverse;align-items:start}#choices{gap:0;justify-content:space-between;font-size:15px}.brand{font-size:20px;gap:6px}.brand svg{width:29px}header nav a:first-child{display:none}h3{font-size:24px}.tag{display:block;margin-bottom:6px}footer{gap:12px}.hero svg text{font-size:20px}.step{width:100%;text-align:center}.actions{margin-top:22px}}
+html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:center}#install>div>a,#demo summary{display:inline-flex;align-items:center;min-height:44px}#demo summary{letter-spacing:0}
+@media(max-width:420px){body{font-size:16px}header nav{font-size:14px;gap:12px}.button{padding:13px 16px;gap:12px}.hero svg text{font-size:21px}#choices{font-size:14px}dd{font-size:14px}pre{font-size:13px;padding:16px}.hero{gap:16px;padding:16px 0}.brand{font-size:18px}.brand svg{width:24px}}
+@media(pointer:coarse) and (forced-colors:none){
+  @supports(animation-timeline:scroll()){
+    html{scrollbar-width:none}
+    [data-page-scrollbar]{position:fixed;right:2px;top:0;width:3px;height:12dvh;background:var(--hot);pointer-events:none;animation:track linear both;animation-timeline:scroll(root)}
+    @keyframes track{to{transform:translateY(88dvh)}}
+  }
+}
+#demo h2{font-size:clamp(24px,2.2vw,30px);letter-spacing:-.035em}
+#checkout{min-width:0;margin-top:24px}#checkout pre{font-size:14px;margin:0 0 12px}
+#install .warning{margin-top:24px;font-size:16px}
+@media(max-width:1050px){#install{grid-template-columns:100%;gap:36px}#install h2+p,#install .warning{max-width:64ch}}
+</style>
+</head>
+<body id="top">
+<span data-page-scrollbar aria-hidden="true"></span>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+<a class="brand" href="#top"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 32"><path fill="#ff6535" d="M1 15 35 2 17 17 17 27 12 18Z"/><path fill="#ff9762" d="M19 18 35 2 29 30Z"/></svg>agent-inflight</a>
+<nav aria-label="Main"><a href="#questions">FAQ</a><a href="#install">Install</a><a href="https://github.com/scubamount/agent-inflight/tree/feat/native-integrations-site">GitHub</a></nav>
+</header>
+<main id="main">
+<section class="hero" data-hero-short aria-labelledby="headline">
+<div>
+<h1 id="headline">New session.<br><span>Same task.</span></h1>
+<p class="intro">Hand off work between Claude Code, Codex and Hermes. One local Markdown file keeps the owner, branch and next step together.</p>
+<div class="actions"><button class="button" id="fly" hidden>Try a handoff <svg width="21" height="16" aria-hidden="true"><path d="M1 8h18m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><a href="#install">Get the CLI</a></div></div>
+<figure><svg id="flight" viewBox="0 0 640 492" role="img" aria-labelledby="drawing" xmlns="http://www.w3.org/2000/svg">
+<title id="drawing">Exploded paper plane: a task carries its branch and next step to a new owner.</title>
+<defs>
+  <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".9" fill="#485054"/></pattern>
+  <pattern id="etch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><path d="M0 0V5" stroke="#ffb885" stroke-width="1.6"/></pattern>
+  <pattern id="shade" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)"><path d="M0 0V5" stroke="#7a99a5" stroke-width="1.6"/></pattern>
+  <g id="paper" stroke-linejoin="round" stroke-width="1.35">
+    <path d="M55 174 545 43 206 203Z"/>
+    <path d="M206 203 545 43 226 292Z"/>
+    <path d="M226 292 545 43 254 224Z"/>
+    <path d="M254 224 545 43 411 289Z"/>
+  </g>
+</defs>
+<rect x="12" y="10" width="612" height="464" fill="url(#dots)" opacity=".65"/>
+<g fill="none" stroke="#747f83"><path d="M12 18h14m-7-7v14m590-7h14m-7-7v14M12 470h14m-7-7v14m590-7h14m-7-7v14"/></g>
+<g stroke="#879699" stroke-dasharray="3 6" fill="none"><path d="M55 174v145m151-116v145m20-56v145m28-213v145m157-80v145M545 43v145"/></g>
+<g id="bottom" transform="translate(0 145)"><use href="#paper" fill="#181f22" stroke="#7d959c"/><path d="M254 224 545 43 411 289Z" fill="url(#shade)" opacity=".6"/></g>
+<g id="middle" transform="translate(0 73)"><use href="#paper" fill="#243136" stroke="#a9bec4"/><path d="M55 174 545 43 206 203Z" fill="url(#shade)"/><path d="M206 203 545 43 226 292Z" fill="#101718" stroke="#a9bec4"/></g>
+<g id="wing" stroke-linejoin="round" stroke-width="1.5">
+  <path fill="#ff7037" stroke="#ffb787" d="M55 174 545 43 206 203Z"/>
+  <path fill="url(#etch)" d="M55 174 545 43 206 203Z"/>
+  <path fill="#c73a0d" stroke="#fc783f" d="M206 203 545 43 226 292Z"/>
+  <path fill="#85250e" stroke="#ff6227" d="M226 292 545 43 254 224Z"/>
+  <path fill="#ff5724" stroke="#ff9061" d="M254 224 545 43 411 289Z"/>
+  <path fill="none" stroke="#ffba86" d="M254 224 545 43 55 174"/>
+  <path d="M349 248 426 180l-45 82m-17-8 33-35-21 40" fill="none" stroke="#ffb78c" opacity=".85"/>
+</g>
+<g stroke="#e4e5da" fill="none"><path d="M194 156 141 81H52M469 255l43 31h97M333 407l-39 50h-93"/><circle cx="194" cy="156" r="4"/><circle cx="469" cy="255" r="4"/><circle cx="333" cy="407" r="4"/></g>
+<g font-family="ui-monospace, Menlo, monospace" font-size="16" fill="#f6f3e8"><text id="owner" x="52" y="70">build-7</text><text x="609" y="309" text-anchor="end">fix/rounding</text><text x="201" y="446" text-anchor="end">Review the diff</text></g>
+</svg></figure>
+</section>
+<section id="demo" aria-label="Example handoff">
+<div class="line"><h2><span class="tag">#4e0028</span>Fix invoice rounding</h2><span class="meta">CLI replay · <span id="count">1 / 3</span></span></div>
+<div class="record"><dl><div><dt>Owner</dt><dd id="who">build-7</dd></div><div><dt>Revision</dt><dd id="rev">1</dd></div><div><dt>Branch</dt><dd>fix/rounding</dd></div><div><dt>Next step</dt><dd>Review the diff</dd></div></dl></div>
+<p id="feedback" aria-live="polite">Tests passed locally. The session that ran them still owns the review.</p>
+<details><summary>See the CLI commands</summary><pre id="commands">inflight handoff 4e0028 --to review-3 --if-revision 1
+handoff OK: #4e0028 revision 2, owner review-3</pre></details>
+<noscript>With revision 2 saved, an update guarded by revision 1 fails. The new owner keeps the task.</noscript>
+</section>
+<section class="split" id="install">
+<div><h2>Choose a host.</h2><p>The new installer and plugins are on the preview branch. Start with Git and Python 3.9+ on macOS or Linux.</p>
+<div id="checkout">
+<div class="line"><span class="tiny">1. Get the preview</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
+<pre>git clone --branch feat/native-integrations-site --single-branch https://github.com/scubamount/agent-inflight.git agent-inflight-preview &amp;&amp;
+cd agent-inflight-preview</pre>
+</div>
+<p>Keep this checkout. Put <code>~/.local/bin</code> on your PATH in each host. Disconnect manual hooks before adding a plugin.</p>
+<a href="https://github.com/scubamount/agent-inflight/tree/feat/native-integrations-site">Inspect the preview source</a></div>
+<div><p style="margin-bottom:16px">2. Install from the checkout</p><div id="choices" aria-label="Installation target" role="group" hidden></div>
+<article class="host" data-name="CLI">
+<h3>Use the tracker without hooks</h3><p>The installer sets up the CLI and tracker. No agent settings change. Give each shell a distinct <code>INFLIGHT_SESSION_ID</code> before you add work.</p>
+<div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
+<pre>./install.sh &amp;&amp;
+export PATH="$HOME/.local/bin:$PATH" &amp;&amp;
+inflight doctor &amp;&amp;
+inflight check &amp;&amp;
+inflight path</pre>
+<p><strong>Remove:</strong> Preview <code>inflight uninstall</code>. Add <code>--apply</code> to remove unchanged files the installer owns. Older installs without a manifest require manual review.</p>
+<a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/install.md">Read the CLI guide</a>
+</article>
+<article class="host" data-name="Claude Code">
+<h3>Install the Claude Code plugin</h3><p>Five hooks supply briefs, track session activity and warn about overlapping edits. Start a new session to use <code>/agent-inflight:handoff</code>.</p>
+<div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
+<pre>./install.sh &amp;&amp;
+claude plugin marketplace add "$PWD" &amp;&amp;
+claude plugin install agent-inflight@inflight-local &amp;&amp;
+claude plugin details agent-inflight@inflight-local</pre>
+<p><strong>Disconnect:</strong> Run <code>claude plugin uninstall agent-inflight@inflight-local</code>, then <code>claude plugin marketplace remove inflight-local</code>.</p>
+<a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/adapters/claude-code/README.md">Read the Claude Code guide</a>
+</article>
+<article class="host" data-name="Codex">
+<h3>Install the Codex CLI plugin</h3><p>Review the four commands in <code>/hooks</code> before trusting them. Start a new session for the brief. Use <code>agent-inflight:inflight-handoff</code> to pass on a task.</p>
+<div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
+<pre>./install.sh &amp;&amp;
+codex plugin marketplace add "$PWD" &amp;&amp;
+codex plugin add agent-inflight@inflight-local --json &amp;&amp;
+codex plugin list --marketplace inflight-local --json</pre>
+<p><strong>Disconnect:</strong> Outside the checkout, run <code>codex plugin remove agent-inflight@inflight-local</code>, then <code>codex plugin marketplace remove inflight-local</code>.</p>
+<a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/adapters/codex/README.md">Read the Codex guide</a>
+</article>
+<article class="host" data-name="Hermes">
+<h3>Link the Hermes plugin</h3><p>Use the intended profile. The plugin adds session tags and restores a brief after context compression. Start a fresh Hermes process after enabling it.</p>
+<div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
+<pre>./install.sh --hermes &amp;&amp;
+hermes plugins enable agent-inflight --no-allow-tool-override &amp;&amp;
+hermes plugins show agent-inflight</pre>
+<p><strong>Disconnect:</strong> Run <code>hermes plugins disable agent-inflight</code> and start a fresh process. Removing the CLI also removes the unchanged plugin link.</p>
+<a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/adapters/hermes/README.md">Read the Hermes guide</a>
+</article>
+<p class="warning">Already using agent-inflight? Back up your tracker first. The preview refuses to overwrite an older installation it cannot verify.</p>
+</div></section>
+<section class="split" id="questions">
+<div><h2>What stays local?</h2></div>
+<div class="questions">
+<details open><summary>Can I recover work from an offline Mac?</summary><p>Only if you already have a copy. The tracker records a task, not a chat transcript or a working tree. Back up the tracker and code separately. Compare both copies before you resume. Revision checks only protect writers using the same file.</p></details>
+<details><summary>What does my agent see?</summary><p>A brief lists your work first, then relevant work in the project. Hooks can record session activity and warn about overlapping edits. The CLI has no network client, but your agent can send the brief to its model. Keep private data out of the file.</p></details>
+<details><summary>What if I don’t know the next owner?</summary><p>Run <code>inflight release ID</code>. Once the next session checks the files, it can run <code>inflight claim ID</code>. An idle owner might still be working. Warnings do not lock your files.</p></details>
+<details><summary>How do I check the connection?</summary><p>Run <code>inflight path</code> and <code>inflight me</code> in both agents. Look for the same tracker path and different session IDs. Then run <code>inflight brief</code> in the receiving session.</p></details>
+<details><summary>Can I keep my tracker after uninstalling?</summary><p>Yes. Disconnect each plugin first. Preview removal with <code>./uninstall.sh</code> in the checkout. Use <code>./uninstall.sh --apply</code> only after checking the plan. The tracker and archive stay on disk.</p></details>
+</div></section>
+</main>
+<footer><a class="brand" href="#top"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 32"><path fill="#ff6535" d="M1 15 35 2 17 17 17 27 12 18Z"/><path fill="#ff9762" d="M19 18 35 2 29 30Z"/></svg>agent-inflight</a><nav aria-label="Resources"><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/reference.md">CLI reference</a><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/hook-protocol.md">Hooks</a><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/LICENSE">Apache 2.0</a></nav></footer>
+<script id="replay" type="application/json">[
+  {
+    "command": "inflight add 'Fix invoice rounding' 'Tests passed locally' --next 'Review the diff' --evidence branch=fix/rounding --json",
+    "result": "{\"id\": \"4e0028\", \"creator\": \"build-7\", \"owner\": \"build-7\", \"revision\": 1}",
+    "id": "4e0028",
+    "owner": "build-7",
+    "creator": "build-7",
+    "revision": 1,
+    "next_step": "Review the diff",
+    "evidence": {
+      "branch": "fix/rounding"
+    }
+  },
+  {
+    "command": "inflight handoff 4e0028 --to review-3 --if-revision 1",
+    "result": "handoff OK: #4e0028 revision 2, owner review-3",
+    "id": "4e0028",
+    "owner": "review-3",
+    "creator": "build-7",
+    "revision": 2,
+    "next_step": "Review the diff",
+    "evidence": {
+      "branch": "fix/rounding"
+    }
+  },
+  {
+    "command": "inflight update 4e0028 --state Retrying --if-revision 1",
+    "result": "REFUSED: revision changed (now 2); inspect the entry again",
+    "id": "4e0028",
+    "owner": "review-3",
+    "creator": "build-7",
+    "revision": 2,
+    "next_step": "Review the diff",
+    "evidence": {
+      "branch": "fix/rounding"
+    }
+  }
+]</script>
+<script>
+const byId = id => document.getElementById(id);
+const steps = JSON.parse(byId('replay').textContent);
+const messages = [byId('feedback').textContent,
+  'review-3 now owns revision 2. The branch and next step stayed with the task.',
+  'The old session tried to update revision 1. The CLI refused the edit. review-3 still owns revision 2.'];
+const actions = ['Hand off to review-3', 'Try a stale edit', 'Replay from start'];
+const stepButton = document.createElement('button');
+stepButton.className = 'step';
+const control = document.createElement('div');
+control.append(stepButton);
+document.querySelector('dl').after(control);
+let current = 0;
+function render(index) {
+  current = index;
+  const step = steps[index];
+  byId('owner').textContent = byId('who').textContent = step.owner;
+  byId('rev').textContent = step.revision;
+  byId('count').textContent = `${index + 1} / ${steps.length}`;
+  byId('feedback').textContent = messages[index];
+  byId('flight').classList.toggle('sent', index !== 0);
+  byId('commands').textContent = steps.slice(0,index + 1).map(s => `$ ${s.command}\n${s.result}`).join('\n\n');
+  stepButton.textContent = actions[index];
+  byId('fly').firstChild.textContent = index ? 'View the task ' : 'Try a handoff ';
+}
+stepButton.addEventListener('click', () => render((current + 1) % steps.length));
+byId('fly').addEventListener('click', () => {
+  if (!current) render(1);
+  stepButton.focus({preventScroll:true});
+  byId('demo').scrollIntoView({block:'nearest'});
+});
+render(0);
+byId('fly').hidden = false;
+const choices = byId('choices');
+const hosts = [...document.querySelectorAll('.host')];
+for (const host of hosts) {
+  const select = document.createElement('button');
+  select.textContent = host.dataset.name;
+  select.addEventListener('click', () => {
+    for (const panel of hosts) panel.hidden = panel !== host;
+    for (const button of choices.children) button.setAttribute('aria-pressed', button === select);
+  });
+  choices.append(select);
+}
+for (const host of [byId('checkout'), ...hosts]) {
+  const copy = host.querySelector('.copy');
+  copy.hidden = false;
+  copy.addEventListener('click', async () => {
+    const pre = host.querySelector('pre');
+    try {
+      await navigator.clipboard.writeText(pre.textContent);
+      copy.textContent = 'Copied';
+    } catch {
+      const selection = window.getSelection();
+      selection.selectAllChildren(pre);
+      copy.textContent = 'Selected: copy manually';
+    }
+    setTimeout(() => {copy.textContent = 'Copy commands';}, 3000);
+  });
+}
+choices.hidden = false;
+choices.firstElementChild.click();
+</script>
+</body>
+</html>

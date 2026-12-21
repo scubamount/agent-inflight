@@ -4,6 +4,14 @@ agent-inflight 2.0: commands, exit codes, entry
 format, configuration, status backends, files and guarantees. For what it is
 and how to set it up, start with the [README](../README.md).
 
+## Installation and removal
+
+`./install.sh` installs the CLI without opting a host into hooks. [Host plugins](integrations.md) connect agent events to the tracker. `inflight plugin` instead manages Python status backends. Neither a skill nor a host plugin replaces the CLI.
+
+`inflight doctor` checks the local installation against its private manifest. It returns 1 for a missing or unhealthy installation. It does not test host activation. `inflight check` checks tracker contents instead.
+
+Disconnect each host and check for old manual hooks before removing the CLI. `inflight uninstall` or `./uninstall.sh` previews removal. Only `--apply` makes changes. The installed helper works even without the checkout. [Removal rules and legacy installs](install.md#preview-and-remove) explain which files stay on disk.
+
 ## Terms
 
 | Term | Meaning |
@@ -324,6 +332,8 @@ prints them when set, and the audit lists the ignored repos.
 `--dry-run` is accepted and wins over `--apply`.
 
 ### `inflight adapter install|uninstall|status claude-code [--apply]`
+
+Use this alternative only for a manual Claude Code installation. Do not combine it with the Claude Code plugin.
 
 Merges the hooks into the user-level `~/.claude/settings.json` (`--settings`
 selects another file). The dry run prints the exact diff. `--apply` writes a

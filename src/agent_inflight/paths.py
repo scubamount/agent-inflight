@@ -5,29 +5,8 @@ import os
 import sys
 from pathlib import Path
 
-
-def home() -> Path:
-    """Directory that holds inflight.md.
-
-    Explicit homes win. Don't switch an existing standalone tracker to
-    an empty ~/.hermes just because a skill installer created that directory.
-    """
-    if os.environ.get("INFLIGHT_HOME"):
-        return Path(os.environ["INFLIGHT_HOME"]).expanduser()
-    if os.environ.get("HERMES_HOME"):
-        return Path(os.environ["HERMES_HOME"]).expanduser()
-    user = Path.home()
-    hermes = user / ".hermes"
-    standalone = user / ".agent-inflight"
-    if hermes.is_dir() and ((hermes / "inflight.md").exists() or not (standalone / "inflight.md").exists()):
-        return hermes
-    return standalone
-
-
-def inflight_file() -> Path:
-    if os.environ.get("INFLIGHT_FILE"):
-        return Path(os.environ["INFLIGHT_FILE"]).expanduser()
-    return home() / "inflight.md"
+# The installed lifecycle helper must resolve the same tracker without a checkout.
+from .lifecycle import home as home, inflight_file as inflight_file
 
 
 def canonical(path: str) -> str:

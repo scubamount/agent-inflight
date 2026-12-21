@@ -1,0 +1,6 @@
+{
+  "name": "agent-inflight",
+  "author": {"name": "agent-inflight maintainers"},
+  "version": "2.0.0",
+  "description": "Session briefs, edit collision warnings and task handoffs using the local inflight CLI."
+}

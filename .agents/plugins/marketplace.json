@@ -1,0 +1,12 @@
+{
+  "name": "inflight-local",
+  "interface": { "displayName": "Inflight Local" },
+  "plugins": [
+    {
+      "name": "agent-inflight",
+      "source": { "source": "local", "path": "./plugins/codex" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

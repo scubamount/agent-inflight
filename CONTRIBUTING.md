@@ -46,6 +46,12 @@ CI runs `make check` on Linux and macOS for Python 3.9 to 3.13, plus
 `requirements-lint.txt`; regenerate it from `requirements-lint.in` with the
 command in that file.
 
+## Handoff page
+
+Open `docs/index.html` directly. It needs no server or build step. The page replays a CLI capture, not a live tracker. Run `python3 tests/test_site.py` to check the recorded transition and stale-write refusal. Check the controls with a keyboard and a narrow viewport.
+
+The illustration lives in the page. With Node, Playwright and a Chromium browser available, `node scripts/render-art.cjs` renders the README banner, link preview and touch icon. Set `CHROME` to use an existing browser executable. These are optional artwork tools, not CLI dependencies. The metadata assumes GitHub Pages serves `docs/` under `/agent-inflight/`.
+
 ## Pull requests
 
 - One change per PR, with a test that fails without it.

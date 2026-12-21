@@ -8,6 +8,10 @@ unexport PI_SESSION_ID CODEX_SESSION_ID CODEX_THREAD_ID INFLIGHT_SESSION_ID HERM
 test:
 	env -u PYTHONPATH $(PY) tests/test_inflight.py
 	env -u PYTHONPATH $(PY) tests/test_hermes_plugin.py
+	env -u PYTHONPATH $(PY) tests/test_site.py
+	env -u PYTHONPATH $(PY) tests/test_install.py
+	env -u PYTHONPATH $(PY) tests/test_claude_plugin.py
+	env -u PYTHONPATH $(PY) tests/test_codex_plugin.py
 	env -u PYTHONPATH $(PY) tests/test_derived.py
 	env -u PYTHONPATH $(PY) tests/test_work.py
 	env -u PYTHONPATH $(PY) tests/test_brief_v2.py
