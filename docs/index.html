@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>agent-inflight | Hand off unfinished work between coding agents</title>
-<meta name="description" content="Keep the owner, branch and next step in one local Markdown file. Hand off a task between Claude Code, Codex, Hermes or a shell.">
+<title>agent-inflight | Pick up unfinished work in a new coding session</title>
+<meta name="description" content="Give Claude Code, Codex or Hermes a brief on unfinished work automatically when a session starts. Ask where you left off without pasting the old chat.">
 <meta name="theme-color" content="#111516">
 <link rel="icon" href="flight.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="touch.png">
@@ -13,14 +13,14 @@
 <meta property="og:title" content="agent-inflight | New session. Same task.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="agent-inflight">
-<meta property="og:description" content="Hand off unfinished work between coding agents with a local Markdown file.">
+<meta property="og:description" content="Your next coding session gets a brief on unfinished work automatically. No recap to paste.">
 <meta property="og:image" content="https://scubamount.github.io/agent-inflight/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="A paper plane carries a task, its branch and its next step.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="agent-inflight | New session. Same task.">
-<meta name="twitter:description" content="Hand off unfinished work between coding agents with a local Markdown file.">
+<meta name="twitter:description" content="Your next coding session gets a brief on unfinished work automatically. No recap to paste.">
 <meta name="twitter:image" content="https://scubamount.github.io/agent-inflight/share.png">
 <meta name="twitter:image:alt" content="A paper plane carries a task, its branch and its next step.">
 <style>
@@ -66,6 +66,15 @@ html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:cent
 #demo .record{border-top:1px solid var(--line);margin-top:18px;padding-top:4px}
 #demo .step{min-width:210px;text-align:center}
 #demo [data-change]{color:var(--hot)}
+#pickup{border-top:1px solid var(--line);border-bottom:0;padding-block:clamp(35px,5vw,72px)}
+#pickup h2{font-size:clamp(34px,4vw,56px)}#pickup p{margin:12px 0 0}
+#pickup figure{border-left:2px solid var(--hot);padding-left:clamp(16px,3vw,40px)}
+#pickup figcaption,#setup-prompt .tiny{color:var(--hot);font:14px var(--mono)}
+#pickup blockquote{margin:14px 0;font-size:clamp(22px,2.1vw,32px);line-height:1.22;letter-spacing:-.03em}
+#pickup code{font-size:.9em}#setup-prompt{margin:24px 0}#setup-prompt pre{font:inherit;color:var(--fg);line-height:1.5;border-left:2px solid var(--hot)}
+#verify{margin:26px 0 12px;padding:20px 0;border-block:1px solid var(--line)}#verify p{margin-top:10px}
+#fly{margin-top:12px;text-decoration:underline;text-underline-offset:.22em;text-align:left}
+#pickup .evidence{font-size:15px;margin-top:20px}#pickup .evidence code{display:block;color:var(--dim)}
 #scrub{height:2px;background:var(--line);margin-top:12px;overflow:hidden}
 #scrub div{height:100%;background:var(--hot);transform-origin:left;transform:scaleX(0)}
 #journey:not(.guided) #scrub,#journey:not(.guided) #hint{visibility:hidden}
@@ -121,8 +130,8 @@ html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:cent
 <section class="hero" data-hero-short aria-labelledby="headline">
 <div>
 <h1 id="headline">New session.<br><span>Same task.</span></h1>
-<p class="intro">Hand off work between Claude Code, Codex and Hermes. One local Markdown file keeps the owner, branch and next step together.</p>
-<div class="actions"><button class="button" id="fly" hidden>Try a handoff <svg width="21" height="16" aria-hidden="true"><path d="M1 8h18m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><a href="#install">Get the CLI</a></div></div>
+<p class="intro">Ask “Where did we leave off?” The plugin automatically gives Claude Code, Codex or Hermes a brief on open work when you start a session. No recap to paste.</p>
+<div class="actions"><a class="button" href="#install">Connect your agent <svg width="21" height="16" aria-hidden="true"><path d="M1 8h18m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg></a><a href="#pickup">See what it finds</a></div></div>
 <figure><svg id="flight" viewBox="0 0 640 492" role="img" aria-labelledby="drawing" xmlns="http://www.w3.org/2000/svg">
 <title id="drawing">Exploded paper plane: a task carries its branch and next step to a new owner.</title>
 <defs>
@@ -156,9 +165,19 @@ html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:cent
 <g font-family="ui-monospace, Menlo, monospace" font-size="16" fill="#f6f3e8"><text id="owner" x="52" y="70">build-7</text><text x="609" y="309" text-anchor="end">fix/rounding</text><text x="201" y="446" text-anchor="end">Review the diff</text></g>
 </g></svg></figure>
 </section>
+<section class="split" id="pickup" aria-labelledby="pickup-title">
+<div><h2 id="pickup-title">You closed the chat.</h2>
+<p>Claude Code left a new file in your billing project. No manual task entry. You open Codex in the same repo, with both plugins using the same local tracker.</p>
+<p>On startup, the plugin checks for Git changes it can trace to the session that ended. It can update the tracker without changing your code or taking ownership of the task.</p></div>
+<figure><figcaption>Claude Code → Codex · Example</figcaption>
+<blockquote>“What did I leave unfinished?”</blockquote>
+<p>Codex already knows to look in the billing project. The plugin found one new file that Git isn’t tracking. You can ask Codex to review it without digging through the old chat.</p>
+<p class="evidence">From the startup brief and its linked entry:<code>audit: ~/billing: owed work.</code><code>uncommitted: 1 untracked</code></p>
+<button id="fly" hidden>See a saved next step</button></figure>
+</section>
 <div id="journey" data-moment="handoff">
 <section id="demo" aria-label="Example handoff">
-<div class="line"><h2><span class="tag">#4e0028</span>Fix invoice rounding</h2><span id="hint">Scroll to follow the task</span><span class="meta">CLI replay · <span id="count">1 / 3</span></span></div>
+<div class="line"><h2><span class="tag">#4e0028</span>Fix invoice rounding</h2><span id="hint">Scroll to follow the task</span><span class="meta">Saved task · <span id="count">1 / 3</span></span></div>
 <div id="scrub" aria-hidden="true"><div></div></div>
 <svg id="route" viewBox="0 0 720 205" aria-hidden="true">
   <defs>
@@ -184,19 +203,22 @@ html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:cent
   <g text-anchor="middle"><text x="76" y="183">build-7</text><text x="644" y="183">review-3</text></g>
   <g id="courier" transform="translate(76 121)"><use href="#wing" transform="scale(.143) translate(-300 -168)"/></g>
 </svg>
-<h3 class="phase" id="phase">Save the next step.</h3>
-<p id="feedback" aria-live="polite">Tests passed locally. The session that ran them still owns the review.</p>
+<h3 class="phase" id="phase">The tests passed.</h3>
+<p id="feedback" aria-live="polite">You ask the agent to save what’s next. It records “Review the diff” on the rounding fix.</p>
 <div class="record"><dl><div><dt>Owner</dt><dd id="who">build-7</dd></div><div><dt>Revision</dt><dd id="rev">1</dd></div><div><dt>Branch</dt><dd>fix/rounding</dd></div><div><dt>Next step</dt><dd>Review the diff</dd></div></dl></div>
 </section>
 </div>
-<details class="replay-log"><summary>See all three CLI commands</summary><pre id="commands">inflight add 'Fix invoice rounding' 'Tests passed locally' --next 'Review the diff' --evidence branch=fix/rounding --json
+<details class="replay-log"><summary>Under the hood: how the agent updates the task</summary><pre id="commands">inflight add 'Fix invoice rounding' 'Tests passed locally' --next 'Review the diff' --evidence branch=fix/rounding --json
 inflight handoff 4e0028 --to review-3 --if-revision 1
 handoff OK: #4e0028 revision 2, owner review-3
 inflight update 4e0028 --state Retrying --if-revision 1
 REFUSED: revision changed (now 2); inspect the entry again</pre></details>
-<noscript>With revision 2 saved, an update guarded by revision 1 fails. The new owner keeps the task.</noscript>
+<noscript>After an explicit handoff, review-3 gets “Review the diff” in its startup brief. An update using revision 1 fails. The new owner keeps the task.</noscript>
 <section class="split" id="install" data-moment="setup">
-<div><h2>Choose a host.</h2><p>The new installer and plugins are on the preview branch. Start with Git and Python 3.9+ on macOS or Linux.</p>
+<div><h2>Connect your agent.</h2><p>Set up the plugin once in each agent you use. You can ask your agent to install it or follow the steps here.</p>
+<div id="setup-prompt"><div class="line"><span class="tiny">Ask your agent</span><button hidden class="copy" aria-live="polite">Copy prompt</button></div>
+<pre>Set up agent-inflight for this agent from https://github.com/scubamount/agent-inflight on branch feat/native-integrations-site. Check for an existing tracker and hooks first. Show me the changes before installing the CLI and native plugin. Preserve existing settings and avoid duplicate hooks. Tell me what to enable or trust and how to test the next session.</pre></div>
+<p>For manual setup, use Git and Python 3.9+ on macOS or Linux.</p>
 <div id="checkout">
 <div class="line"><span class="tiny">1. Get the preview</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
 <pre>git clone --branch feat/native-integrations-site --single-branch https://github.com/scubamount/agent-inflight.git agent-inflight-preview &amp;&amp;
@@ -205,19 +227,8 @@ cd agent-inflight-preview</pre>
 <p>Keep this checkout. Put <code>~/.local/bin</code> on your PATH in each host. Disconnect manual hooks before adding a plugin.</p>
 <a href="https://github.com/scubamount/agent-inflight/tree/feat/native-integrations-site">Inspect the preview source</a></div>
 <div><p style="margin-bottom:16px">2. Install from the checkout</p><div id="choices" aria-label="Installation target" role="group" hidden></div>
-<article class="host" data-name="CLI">
-<h3>Use the tracker without hooks</h3><p>The installer sets up the CLI and tracker. No agent settings change. Give each shell a distinct <code>INFLIGHT_SESSION_ID</code> before you add work.</p>
-<div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
-<pre>./install.sh &amp;&amp;
-export PATH="$HOME/.local/bin:$PATH" &amp;&amp;
-inflight doctor &amp;&amp;
-inflight check &amp;&amp;
-inflight path</pre>
-<p><strong>Remove:</strong> Preview <code>inflight uninstall</code>. Add <code>--apply</code> to remove unchanged files the installer owns. Older installs without a manifest require manual review.</p>
-<a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/install.md">Read the CLI guide</a>
-</article>
 <article class="host" data-name="Claude Code">
-<h3>Install the Claude Code plugin</h3><p>Five hooks supply briefs, track session activity and warn about overlapping edits. Start a new session to use <code>/agent-inflight:handoff</code>.</p>
+<h3>Claude Code</h3><p>Start a fresh session after installation. Claude gets open work at startup and after compaction. It can flag unfinished Git work and warn about overlapping edits. Use <code>/agent-inflight:handoff</code> for a deliberate transfer.</p>
 <div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
 <pre>./install.sh &amp;&amp;
 claude plugin marketplace add "$PWD" &amp;&amp;
@@ -227,7 +238,7 @@ claude plugin details agent-inflight@inflight-local</pre>
 <a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/adapters/claude-code/README.md">Read the Claude Code guide</a>
 </article>
 <article class="host" data-name="Codex">
-<h3>Install the Codex CLI plugin</h3><p>Review the four commands in <code>/hooks</code> before trusting them. Start a new session for the brief. Use <code>agent-inflight:inflight-handoff</code> to pass on a task.</p>
+<h3>Codex CLI</h3><p>After installation, open <code>/hooks</code> in a fresh session. Review and trust the four plugin commands. Start another session for the brief. Codex can flag unfinished Git work and warn about overlaps. Use <code>agent-inflight:inflight-handoff</code> for a transfer.</p>
 <div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
 <pre>./install.sh &amp;&amp;
 codex plugin marketplace add "$PWD" &amp;&amp;
@@ -237,7 +248,7 @@ codex plugin list --marketplace inflight-local --json</pre>
 <a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/adapters/codex/README.md">Read the Codex guide</a>
 </article>
 <article class="host" data-name="Hermes">
-<h3>Link the Hermes plugin</h3><p>Use the intended profile. The plugin adds session tags and restores a brief after context compression. Start a fresh Hermes process after enabling it.</p>
+<h3>Hermes</h3><p>Enable the plugin in your chosen profile, then restart Hermes. The first turn gets a brief on open work. Hermes brings it back after context compression. Run <code>inflight audit</code> separately to look for unfinished Git work.</p>
 <div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
 <pre>./install.sh --hermes &amp;&amp;
 hermes plugins enable agent-inflight --no-allow-tool-override &amp;&amp;
@@ -245,10 +256,25 @@ hermes plugins show agent-inflight</pre>
 <p><strong>Disconnect:</strong> Run <code>hermes plugins disable agent-inflight</code> and start a fresh process. Removing the CLI also removes the unchanged plugin link.</p>
 <a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/adapters/hermes/README.md">Read the Hermes guide</a>
 </article>
+<article class="host" data-name="CLI">
+<h3>Manual mode, without a plugin</h3><p>The CLI alone does not send briefs to your agent. Give each shell a distinct <code>INFLIGHT_SESSION_ID</code> before you add work.</p>
+<div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
+<pre>./install.sh &amp;&amp;
+export PATH="$HOME/.local/bin:$PATH" &amp;&amp;
+inflight doctor &amp;&amp;
+inflight check &amp;&amp;
+inflight path</pre>
+<p><strong>Remove:</strong> Preview <code>inflight uninstall</code>. Add <code>--apply</code> to remove unchanged files the installer owns. Older installs without a manifest require manual review.</p>
+<a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/install.md">Read the CLI guide</a>
+</article>
+<div id="verify"><h3>Did the plugin work?</h3>
+<p>Ask your agent to save a harmless task with a distinctive next step in inflight. Confirm it saved the entry. Open a fresh chat in the same repo and ask:</p>
+<p><strong>“Before using any tools, what next step did you get in your inflight brief?”</strong></p>
+<p>Look for the step you saved, without repeating it. If it’s missing, <a href="#connection-help">check the connection</a>.</p></div>
 <p class="warning">Already using agent-inflight? Back up your tracker first. The preview refuses to overwrite an older installation it cannot verify.</p>
 </div></section>
 <section class="split" id="questions">
-<div><h2>What stays local?</h2>
+<div><h2>What’s automatic?</h2>
 <svg id="landing" data-moment="landing" aria-hidden="true" viewBox="0 0 390 234">
   <rect width="390" height="215" fill="url(#plot)"/>
   <path d="M8 95Q87 -20 191 67" fill="none" stroke="#849499" stroke-dasharray="4 6"/>
@@ -260,10 +286,11 @@ hermes plugins show agent-inflight</pre>
   <text x="195" y="223" text-anchor="middle">inflight.md</text>
 </svg></div>
 <div class="questions">
-<details open><summary>Can I recover work from an offline Mac?</summary><p>Only if you already have a copy. The tracker records a task, not a chat transcript or a working tree. Back up the tracker and code separately. Compare both copies before you resume. Revision checks only protect writers using the same file.</p></details>
+<details open><summary>Do I have to write a handoff every time?</summary><p>No. Plugins put relevant open entries into the agent’s context. Claude Code and Codex can also detect unfinished Git work in recorded repos on startup. That check is time-limited and skips ambiguous changes. Ask your agent to save decisions and next steps that Git can’t show. Taking ownership is a separate action.</p></details>
+<details><summary>Can I recover work from an offline Mac?</summary><p>Only if you already have a copy. The tracker records a task, not a chat transcript or a working tree. Back up the tracker and code separately. Compare both copies before you resume. Revision checks only protect writers using the same file.</p></details>
 <details><summary>What does my agent see?</summary><p>A brief lists your work first, then relevant work in the project. Hooks can record session activity and warn about overlapping edits. The CLI has no network client, but your agent can send the brief to its model. Keep private data out of the file.</p></details>
 <details><summary>What if I don’t know the next owner?</summary><p>Run <code>inflight release ID</code>. Once the next session checks the files, it can run <code>inflight claim ID</code>. An idle owner might still be working. Warnings do not lock your files.</p></details>
-<details><summary>How do I check the connection?</summary><p>Run <code>inflight path</code> and <code>inflight me</code> in both agents. Look for the same tracker path and different session IDs. Then run <code>inflight brief</code> in the receiving session.</p></details>
+<details id="connection"><summary>How do I check the connection?</summary><p id="connection-help">Ask both agents to check <code>inflight path</code> and <code>inflight me</code>. Expect one shared file and different session IDs. If <code>inflight brief</code> shows the task but the agent didn’t receive it, check plugin enablement, hook trust and the agent’s PATH. Start a fresh session. An empty tracker can be silent.</p></details>
 <details><summary>Can I keep my tracker after uninstalling?</summary><p>Yes. Disconnect each plugin first. Preview removal with <code>./uninstall.sh</code> in the checkout. Use <code>./uninstall.sh --apply</code> only after checking the plan. The tracker and archive stay on disk.</p></details>
 </div></section>
 </main>
@@ -309,11 +336,11 @@ hermes plugins show agent-inflight</pre>
 <script>
 const byId = id => document.getElementById(id);
 const steps = JSON.parse(byId('replay').textContent);
-const phases = ['Save the next step.', 'Pass the review on.', 'Block a stale edit.'];
+const phases = ['The tests passed.', 'A new chat opens.', 'The review stays put.'];
 const messages = [byId('feedback').textContent,
-  'review-3 now owns revision 2. The branch and next step stayed with the task.',
-  'build-7 tried to change revision 1. The CLI refused the edit. Revision 2 is intact.'];
-const actions = ['Hand off to review-3', 'Try a stale edit', 'Replay from start'];
+  'After a handoff, the plugin gives review-3 a startup brief: “Review the diff.”',
+  'The old session tried to change revision 1. The tracker refused the edit. Revision 2 is intact.'];
+const actions = ['See the next session', 'What if both edit?', 'Replay from start'];
 const stepButton = document.createElement('button');
 stepButton.className = 'step';
 const control = document.createElement('div');
@@ -348,7 +375,7 @@ function render(index) {
   byId('destination').classList.toggle('active', index !== 0);
   for (const id of ['who','rev']) byId(id).toggleAttribute('data-change', index !== 0);
   stepButton.textContent = actions[index];
-  byId('fly').firstChild.textContent = index ? 'View the task ' : 'Try a handoff ';
+  byId('fly').textContent = index ? 'View the task' : 'See a saved next step';
 }
 
 function travel(progress) {
@@ -435,12 +462,14 @@ for (const host of hosts) {
   select.textContent = host.dataset.name;
   select.addEventListener('click', () => {
     for (const panel of hosts) panel.hidden = panel !== host;
+    byId('verify').hidden = host.dataset.name === 'CLI';
     for (const button of choices.children) button.setAttribute('aria-pressed', button === select);
   });
   choices.append(select);
 }
-for (const host of [byId('checkout'), ...hosts]) {
+for (const host of [byId('setup-prompt'), byId('checkout'), ...hosts]) {
   const copy = host.querySelector('.copy');
+  const label = copy.textContent;
   copy.hidden = false;
   copy.addEventListener('click', async () => {
     const pre = host.querySelector('pre');
@@ -452,7 +481,7 @@ for (const host of [byId('checkout'), ...hosts]) {
       selection.selectAllChildren(pre);
       copy.textContent = 'Selected: copy manually';
     }
-    setTimeout(() => {copy.textContent = 'Copy commands';}, 3000);
+    setTimeout(() => {copy.textContent = label;}, 3000);
   });
 }
 choices.hidden = false;
@@ -470,7 +499,7 @@ if ('IntersectionObserver' in window) {
       if (!reduced.matches) entry.target.classList.add('arrive');
     }
   }, {threshold:.12,rootMargin:'0px 0px -6% 0px'});
-  for (const group of ['#install h2, #install h2 + p, #checkout', '#choices, #install .warning', '#questions h2, .questions details']) {
+  for (const group of ['#pickup h2, #pickup figure', '#install h2, #install h2 + p, #setup-prompt, #checkout', '#choices, #verify, #install .warning', '#questions h2, .questions details']) {
     document.querySelectorAll(group).forEach((el,index) => {
       el.style.setProperty('--delay', `${Math.min(index,3) * 70}ms`);
       entrance.observe(el);

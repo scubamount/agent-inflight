@@ -51,7 +51,7 @@ class Site(unittest.TestCase):
             self.assertIn(clone, source)
             self.assertIn("cd agent-inflight-preview", source)
         self.assertEqual(re.findall(r'<article class="host" data-name="([^"]+)"', self.page),
-                         ["CLI", "Claude Code", "Codex", "Hermes"])
+                         ["Claude Code", "Codex", "Hermes", "CLI"])
         self.assertNotIn("/blob/main/", self.page)
         self.assertIn(f"/blob/{branch}/docs/install.md", self.page)
 

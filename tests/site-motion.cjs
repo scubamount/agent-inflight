@@ -31,6 +31,10 @@ async function check(browser, width, height) {
   page.on('pageerror', err => errors.push(err.message));
   await page.goto(url);
   assert.equal(await page.locator('#journey').count(), 1, 'missing scroll-driven handoff');
+  assert.match(await page.innerText('.intro'), /automatically/i);
+  assert.equal(await page.locator('.hero .button').getAttribute('href'), '#install');
+  assert.match(await page.innerText('#pickup'), /uncommitted: 1 untracked/);
+  assert.match(await page.innerText('#pickup'), /no .*task entry/i);
   await page.waitForFunction(() => getComputedStyle(document.querySelector('#demo')).position === 'sticky', null, {timeout:2500});
   const folded = await page.evaluate(async () => {
     const wing = document.querySelector('#airframe');
@@ -55,11 +59,17 @@ async function check(browser, width, height) {
   assert.deepEqual([start.rev, sent.rev, refused.rev], ['1','2','2']);
   assert.match(await page.textContent('#feedback'), /refused/i);
   assert.equal((await at(page,.55)).count, '2 / 3');
+  assert.match(await page.innerText('#feedback'), /brief.*Review the diff/);
   assert.equal((await at(page,0)).count, '1 / 3');
   assert.equal((await at(page,1)).count, '3 / 3');
   await page.locator('.step').press('Enter');
   await page.waitForFunction(() => document.querySelector('#count').textContent === '1 / 3');
   await page.locator('#install').scrollIntoViewIfNeeded();
+  assert.equal(await page.locator('.host:visible').getAttribute('data-name'), 'Claude Code');
+  assert.ok(await page.locator('#setup-prompt .copy').isVisible());
+  assert.match(await page.innerText('#verify'), /before .*tools/i);
+  await page.locator('#verify a').click();
+  await page.locator('#connection p').waitFor({state:'visible',timeout:2500});
   await page.getByRole('button', {name:'Codex',exact:true}).click();
   await page.evaluate(() => window.scrollTo({top:document.body.scrollHeight,behavior:'instant'}));
   await page.waitForFunction(() => document.querySelector('#landing').dataset.landed === 'true', null, {timeout:2500});
