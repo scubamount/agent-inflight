@@ -14,14 +14,14 @@
 <meta property="og:title" content="agent-inflight | New session. Same task.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="agent-inflight">
-<meta property="og:description" content="Your next coding session gets a brief on unfinished work automatically. No recap to paste.">
+<meta property="og:description" content="Your next coding session gets a brief on unfinished work automatically.">
 <meta property="og:image" content="https://scubamount.github.io/agent-inflight/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="A paper plane carries a task, its branch and its next step.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="agent-inflight | New session. Same task.">
-<meta name="twitter:description" content="Your next coding session gets a brief on unfinished work automatically. No recap to paste.">
+<meta name="twitter:description" content="Your next coding session gets a brief on unfinished work automatically.">
 <meta name="twitter:image" content="https://scubamount.github.io/agent-inflight/share.png">
 <meta name="twitter:image:alt" content="A paper plane carries a task, its branch and its next step.">
 <style>
@@ -72,7 +72,7 @@ pre{padding:18px 20px;border:1px solid var(--sc-divider);background:var(--sc-sur
 .skip{position:absolute;top:-10rem;left:var(--gutter);z-index:3;padding:10px 16px;background:var(--sc-accent);color:var(--sc-on-accent);font-weight:600}
 .skip:hover{color:var(--sc-on-accent)}
 .skip:focus{top:12px}
-.tiny,.next,figcaption,dt,.tag,#hint,.meta{font:500 13px/1.5 var(--sc-font-mono);letter-spacing:.03em;font-variant-numeric:tabular-nums}
+.tiny,.next,figcaption,dt,.tag,.meta{font:500 13px/1.5 var(--sc-font-mono);letter-spacing:.03em;font-variant-numeric:tabular-nums}
 .tiny,.next,figcaption,dt,.meta{text-transform:uppercase}
 
 /* Every band runs from edge to edge. Its content keeps the shared gutter. */
@@ -154,10 +154,9 @@ blockquote{margin:14px 0 0;font-size:clamp(23px,2.2vw,32px);font-weight:700;line
 #demo>.line{align-items:baseline;gap:0 14px;white-space:nowrap}
 .meta{color:var(--sc-muted)}
 .meta:before{content:"";display:inline-block;width:8px;height:8px;margin-right:10px;background:var(--sc-accent)}
-#hint{color:var(--sc-muted)}
 #scrub{height:2px;margin-top:12px;background:var(--sc-rule);overflow:hidden}
 #scrub div{height:100%;background:var(--sc-accent);transform:scaleX(0);transform-origin:left}
-#journey:not(.guided) :is(#scrub,#hint){visibility:hidden}
+#journey:not(.guided) #scrub{visibility:hidden}
 #route{width:min(100%,860px);margin:12px auto 0}
 #route text,#landing text{fill:var(--sc-text);font:500 15px var(--sc-font-mono);text-anchor:middle}
 #trail{fill:none;stroke:var(--sc-accent);stroke-width:2.2}
@@ -217,7 +216,7 @@ details p{padding-bottom:26px}
 #verify p{margin-top:10px}
 .warning{margin-top:24px;font-size:16px}
 
-/* What's automatic */
+/* The tracker is a file */
 .questions details:first-child summary{padding-top:5px}
 #landing{width:min(100%,390px);margin-top:34px;overflow:hidden}
 #landing [data-sheet]{transform-box:fill-box;transform-origin:50% 95%}
@@ -242,12 +241,12 @@ footer nav{flex-wrap:wrap}
 @media(max-width:900px){
   .split{grid-template-columns:100%;gap:32px}
   .split h2+p{max-width:48ch}
-  #hint,.meta{font:14px/1.5 var(--sc-font-sans);letter-spacing:0}
+  .meta{font:14px/1.5 var(--sc-font-sans);letter-spacing:0}
 }
 @media(max-width:780px){
   header{min-height:70px}
   header nav a:first-child{display:none}
-  /* The longest line of each headline fills the column: 6.3 em and 10.4 em. */
+  /* The longest line of each headline fills the column: 6.3 em and 9.4 em. */
   h1{font-size:min(84px,calc(var(--column)/6.35))}
   h3{font-size:24px}
   .hero{grid-template-columns:100%;gap:26px;padding-block:44px 30px}
@@ -261,7 +260,7 @@ footer nav{flex-wrap:wrap}
   .tag{display:none}
   #route{margin-block:16px}
   #route text{font-size:18px}
-  .phase{font-size:min(64px,calc(var(--column)/10.65));letter-spacing:-.038em}
+  .phase{font-size:min(64px,calc(var(--column)/9.6));letter-spacing:-.038em}
   #feedback{min-height:4.65em;font-size:16px}
   .record{margin-top:10px}
   dl{grid-template-columns:.9fr 1.1fr;gap:10px 12px}
@@ -273,7 +272,7 @@ footer nav{flex-wrap:wrap}
   #landing{width:min(70%,290px);margin-top:22px}
   #landing text{font-size:19px}
 }
-@media(max-width:600px){#hint{display:none}#route text{font-size:21px}}
+@media(max-width:600px){#route text{font-size:21px}}
 @media(max-width:470px){.meta{font-size:13px}.meta:before{margin-right:7px}.line .tiny{letter-spacing:0}#route text{font-size:25px}}
 @media(max-width:370px){
   header{gap:12px}
@@ -357,7 +356,7 @@ footer nav{flex-wrap:wrap}
 <section class="hero" data-hero-short aria-labelledby="headline">
 <div>
 <h1 id="headline"><span class="beat">New session.</span> <span class="beat">Same tas<span class="open">k</span>.</span></h1>
-<p class="intro">Ask “Where did we leave off?” The plugin automatically gives Claude Code, Codex or Hermes a brief on open work when you start a session. No recap to paste.</p>
+<p class="intro">Ask “Where did we leave off?” The plugin automatically gives Claude Code, Codex or Hermes a brief on open work when you start a session.</p>
 <div class="actions"><a class="button" href="#install">Connect your agent <svg width="21" height="16" aria-hidden="true"><path d="M1 8h17M13 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></a><a href="#pickup">See what it finds</a></div></div>
 <figure><svg id="flight" viewBox="0 0 640 492" role="img" aria-labelledby="drawing" xmlns="http://www.w3.org/2000/svg">
 <title id="drawing">Exploded paper plane: a task carries its branch and next step to a new owner.</title>
@@ -391,7 +390,7 @@ footer nav{flex-wrap:wrap}
 </section>
 <section class="split" id="pickup" aria-labelledby="pickup-title">
 <div><h2 id="pickup-title">You closed the chat.</h2>
-<p>Claude Code left a new file in your billing project. No manual task entry. You open Codex in the same repo, with both plugins using the same local tracker.</p>
+<p>Claude Code left a new file in your billing project and no task entry. You open Codex in the same repo, with both plugins using the same local tracker.</p>
 <p>On startup, the plugin checks for Git changes it can trace to the session that ended. It can update the tracker without changing your code or taking ownership of the task.</p></div>
 <figure><figcaption>Claude Code <svg width="20" height="14" role="img" aria-label="to"><path d="M1 7h15M12 2l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg> Codex · Example</figcaption>
 <blockquote>“What did I leave unfinished?”</blockquote>
@@ -401,7 +400,7 @@ footer nav{flex-wrap:wrap}
 </section>
 <div id="journey" data-moment="handoff">
 <section id="demo" aria-label="Example handoff">
-<div class="line"><h2><span class="tag">#4e0028</span>Fix invoice rounding</h2><span id="hint">Scroll to follow the task</span><span class="meta">Saved task · <span id="count">1 / 3</span></span></div>
+<div class="line"><h2><span class="tag">#4e0028</span>Fix invoice rounding</h2><span class="meta">Saved task · <span id="count">1 / 3</span></span></div>
 <div id="scrub" aria-hidden="true"><div></div></div>
 <svg id="route" viewBox="0 0 720 205" aria-hidden="true">
   <defs><path id="arc" d="M76 121 C215 2 505 2 644 121"/></defs>
@@ -427,14 +426,14 @@ footer nav{flex-wrap:wrap}
 <div class="record"><dl><div><dt>Owner</dt><dd id="who">build-7</dd></div><div><dt>Revision</dt><dd id="rev">1</dd></div><div><dt>Branch</dt><dd>fix/rounding</dd></div><div><dt>Next step</dt><dd>Review the diff</dd></div></dl></div>
 </section>
 </div>
-<details class="replay-log"><summary>Under the hood: how the agent updates the task</summary><pre id="commands">inflight add 'Fix invoice rounding' 'Tests passed locally' --next 'Review the diff' --evidence branch=fix/rounding --json
+<details class="replay-log"><summary>The CLI commands behind this handoff</summary><pre id="commands">inflight add 'Fix invoice rounding' 'Tests passed locally' --next 'Review the diff' --evidence branch=fix/rounding --json
 inflight handoff 4e0028 --to review-3 --if-revision 1
 handoff OK: #4e0028 revision 2, owner review-3
 inflight update 4e0028 --state Retrying --if-revision 1
 REFUSED: revision changed (now 2); inspect the entry again</pre></details>
 <noscript>After an explicit handoff, review-3 gets “Review the diff” in its startup brief. An update using revision 1 fails. The new owner keeps the task.</noscript>
 <section class="split" id="install" data-moment="setup">
-<div><h2>Connect your agent.</h2><p>Set up the plugin once in each agent you use. You can ask your agent to install it or follow the steps here.</p>
+<div><h2>Connect your agent.</h2><p>Set up the plugin once in each agent you use.</p>
 <div id="setup-prompt"><div class="line"><span class="tiny">Ask your agent</span><button hidden class="copy" aria-live="polite">Copy prompt</button></div>
 <pre>Set up agent-inflight for this agent from https://github.com/scubamount/agent-inflight on branch feat/native-integrations-site. Check for an existing tracker and hooks first. Show me the changes before installing the CLI and native plugin. Preserve existing settings and avoid duplicate hooks. Tell me what to enable or trust and how to test the next session.</pre></div>
 </div>
@@ -445,10 +444,10 @@ REFUSED: revision changed (now 2); inspect the entry again</pre></details>
 cd agent-inflight-preview</pre>
 </div>
 <p>Keep this checkout. Put <code>~/.local/bin</code> on your PATH in each host. Disconnect manual hooks before adding a plugin.</p>
-<a href="https://github.com/scubamount/agent-inflight/tree/feat/native-integrations-site">Inspect the preview source</a>
+<a href="https://github.com/scubamount/agent-inflight/tree/feat/native-integrations-site">Read the source on GitHub</a>
 <p class="next">2. Install from the checkout</p><div id="choices" aria-label="Installation target" role="group" hidden></div>
 <article class="host" data-name="Claude Code">
-<h3>Claude Code</h3><p>Start a fresh session after installation. Claude gets open work at startup and after compaction. It can flag unfinished Git work and warn about overlapping edits. Use <code>/agent-inflight:handoff</code> for a deliberate transfer.</p>
+<h3>Claude Code</h3><p>Start a fresh session after installation. Claude gets open work at startup and after compaction. It can flag unfinished Git work and warn about overlapping edits. Use <code>/agent-inflight:handoff</code> to hand off a task.</p>
 <div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
 <pre>./install.sh &amp;&amp;
 claude plugin marketplace add "$PWD" &amp;&amp;
@@ -484,17 +483,17 @@ export PATH="$HOME/.local/bin:$PATH" &amp;&amp;
 inflight doctor &amp;&amp;
 inflight check &amp;&amp;
 inflight path</pre>
-<p><strong>Remove:</strong> Preview <code>inflight uninstall</code>. Add <code>--apply</code> to remove unchanged files the installer owns. Older installs without a manifest require manual review.</p>
+<p><strong>Remove:</strong> Preview <code>inflight uninstall</code>. Add <code>--apply</code> to remove unchanged files the installer owns. Installs without a manifest require manual review.</p>
 <a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/install.md">Read the CLI guide</a>
 </article>
 <div id="verify"><h3>Did the plugin work?</h3>
 <p>Ask your agent to save a harmless task with a distinctive next step in inflight. Confirm it saved the entry. Open a fresh chat in the same repo and ask:</p>
 <p><strong>“Before using any tools, what next step did you get in your inflight brief?”</strong></p>
 <p>Look for the step you saved, without repeating it. If it’s missing, <a href="#connection-help">check the connection</a>.</p></div>
-<p class="warning">Already using agent-inflight? Back up your tracker first. The preview refuses to overwrite an older installation it cannot verify.</p>
+<p class="warning">If agent-inflight is already installed, back up your tracker first. The preview won’t overwrite an installation it can’t verify.</p>
 </div></section>
 <section class="split" id="questions">
-<div><h2>What’s automati<span class="open">c</span>?</h2>
+<div><h2>The t<span class="open">r</span>acker is a file.</h2>
 <svg id="landing" data-moment="landing" aria-hidden="true" viewBox="0 0 390 234">
   <path class="dots" stroke-dasharray="1.6 16.4" d="M0 11h380M0 29h380M0 47h380M0 65h380M0 83h380M0 101h380M0 119h380M0 137h380M0 155h380M0 173h380M0 191h380"/>
   <path class="gap" d="M16.9 137Q108.5-62.2 200 106"/><path class="guide" d="M16.9 137Q108.5-62.2 200 106"/>
@@ -505,7 +504,7 @@ inflight path</pre>
 </svg></div>
 <div class="questions">
 <details open><summary>Do I have to write a handoff every time?</summary><p>No. Plugins put relevant open entries into the agent’s context. Claude Code and Codex can also detect unfinished Git work in recorded repos on startup. That check is time-limited and skips ambiguous changes. Ask your agent to save decisions and next steps that Git can’t show. Taking ownership is a separate action.</p></details>
-<details><summary>Can I recover work from an offline Mac?</summary><p>Only if you already have a copy. The tracker records a task, not a chat transcript or a working tree. Back up the tracker and code separately. Compare both copies before you resume. Revision checks only protect writers using the same file.</p></details>
+<details><summary>Can I recover work from an offline Mac?</summary><p>Only if you already have a copy. The tracker doesn’t store your code or the chat. Back up the tracker and code separately. Compare both copies before you resume. Revision checks only protect writers using the same file.</p></details>
 <details><summary>What does my agent see?</summary><p>A brief lists your work first, then relevant work in the project. Hooks can record session activity and warn about overlapping edits. The CLI has no network client, but your agent can send the brief to its model. Keep private data out of the file.</p></details>
 <details><summary>What if I don’t know the next owner?</summary><p>Run <code>inflight release ID</code>. Once the next session checks the files, it can run <code>inflight claim ID</code>. An idle owner might still be working. Warnings do not lock your files.</p></details>
 <details id="connection"><summary>How do I check the connection?</summary><p id="connection-help">Ask both agents to check <code>inflight path</code> and <code>inflight me</code>. Expect one shared file and different session IDs. If <code>inflight brief</code> shows the task but the agent didn’t receive it, check plugin enablement, hook trust and the agent’s PATH. Start a fresh session. An empty tracker can be silent.</p></details>
@@ -554,11 +553,11 @@ inflight path</pre>
 <script>
 const byId = id => document.getElementById(id);
 const steps = JSON.parse(byId('replay').textContent);
-const phases = ['The tests passed.', 'A new chat opens.', 'The review stays put.'];
+const phases = ['The tests passed.', 'A new chat opens.', 'The stale edit fails.'];
 const messages = [byId('feedback').textContent,
   'After a handoff, the plugin gives review-3 a startup brief: “Review the diff.”',
-  'The old session tried to change revision 1. The tracker refused the edit. Revision 2 is intact.'];
-const actions = ['See the next session', 'What if both edit?', 'Replay from start'];
+  'The old session tried to change revision 1. The tracker refused it and kept revision 2.'];
+const actions = ['See the next session', 'Try a stale edit', 'Replay from start'];
 const stepButton = document.createElement('button');
 stepButton.className = 'step';
 const control = document.createElement('div');
