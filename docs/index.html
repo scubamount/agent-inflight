@@ -40,8 +40,6 @@
   --flame-72:color-mix(in srgb,var(--sc-accent) 72%,var(--sc-canvas));
   --flame-45:color-mix(in srgb,var(--sc-accent) 45%,var(--sc-canvas));
   --flame-25:color-mix(in srgb,var(--sc-accent) 25%,var(--sc-canvas));
-  --surface-55:color-mix(in srgb,var(--sc-surface) 55%,var(--sc-canvas));
-  --tile-75:color-mix(in srgb,var(--sc-tile) 75%,var(--sc-divider));
 }
 *{box-sizing:border-box}
 html{background:var(--sc-canvas);overscroll-behavior-y:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -110,17 +108,17 @@ nav a{padding-inline:12px}
 /* Without a script, on paper and in high contrast the drawing itself stands here, in carbon under the words. The carbon ends along the right edges of the sheets.
    A script prints the drawing on a canvas. */
 .hero:after{content:"";grid-area:name;position:relative;width:calc(var(--sc-gutter) + var(--words,6.3)*var(--headline) + .27*var(--name));clip-path:polygon(0 0,100% 0,calc(100% - .54*var(--name)) 100%,0 100%);background:var(--sc-carbon);mix-blend-mode:darken}
-/* A canvas that is squeezed has uneven dots, so these have no limit on their width. Their box cuts them until the script knows the new size of a window. */
-.hero{overflow-x:clip}
-#picture,#drip{position:absolute;left:0;top:0;image-rendering:pixelated;pointer-events:none}
+/* A canvas that is squeezed has uneven dots, so these have no limit on their width. Their boxes cut them until the script knows the new size of a window. */
+.hero,.file{overflow-x:clip}
+#picture,#drip,#file{position:absolute;left:0;top:0;image-rendering:pixelated;pointer-events:none}
 #drip{z-index:2}
 .printed figure{z-index:3;clip-path:none}
-.printed :is(#blueprint,#airframe,#guides){visibility:hidden}
+.printed :is(#blueprint,#airframe,#guides,#delivery,[data-sheet]){visibility:hidden}
 .printed:after{display:none}
 @media print,(forced-colors:active){
-  #picture,#drip{display:none}
+  #picture,#drip,#file{display:none}
   .printed figure{z-index:auto;clip-path:inset(0 calc(-1*var(--air)) calc(-1*var(--name)) 0)}
-  .printed :is(#blueprint,#airframe,#guides){visibility:visible}
+  .printed :is(#blueprint,#airframe,#guides,#delivery,[data-sheet]){visibility:visible}
   .hero.printed:after{display:block}
 }
 /* White, ink, carbon and the Flame band itself. The disc of I stays ink. */
@@ -240,7 +238,8 @@ blockquote{margin:14px 0 0;font-size:clamp(23px,2.2vw,32px);font-weight:700;line
 /* The drawing and its headline take the room that a tall window leaves. */
 #route{width:min(100%,max(860px,calc((100svh - 556px)*3.2)));margin:12px auto 0}
 #route text,#landing text{fill:var(--sc-text);font:500 15px var(--sc-font-mono);text-anchor:middle}
-#trail{fill:none;stroke:var(--sc-accent);stroke-width:2.2}
+#landing text{font-size:13px}
+#trail{fill:none;stroke:var(--sc-accent);stroke-width:4.4}
 #old-copy{--weight:15;--crease:12}
 /* The same dashes as the route below it. */
 #obsolete{stroke:var(--sc-accent);stroke-width:2.4;stroke-dasharray:4.4 3.6;stroke-dashoffset:.7}
@@ -301,12 +300,15 @@ details p{padding-bottom:26px}
 .questions details:first-child summary{padding-top:5px}
 /* A link to this answer leaves room for its question. */
 #connection-help{scroll-margin-top:96px}
-#landing{width:min(100%,390px);margin-top:34px;overflow:hidden}
+/* The picture is as wide as its column. A script prints the paper and the plane on a canvas. */
+.file{position:relative;max-width:560px;margin-top:34px}
+#landing{width:100%;overflow:hidden}
 #landing [data-sheet]{transform-box:fill-box;transform-origin:50% 95%}
-#file-back{fill:var(--surface-55);stroke:var(--sc-divider);stroke-width:1.8}
-#file-front{fill:var(--sc-tile);stroke:var(--sc-divider);stroke-width:1.8}
-#file-front .corner{fill:var(--tile-75)}
-#file-front .ink{fill:none;stroke:var(--sc-accent);stroke-width:3}
+#file-back,#file-front{fill:url(#paper-2);stroke:var(--sc-text);stroke-width:2.4}
+#file-front{fill:url(#paper-1)}
+#file-front .corner{fill:var(--sc-canvas)}
+#file-front use{fill:none;stroke:var(--sc-canvas);stroke-width:16}
+#file-front use+use{stroke:var(--sc-accent);stroke-width:9.6}
 
 #questions{border:0}
 
@@ -321,6 +323,7 @@ footer nav{flex-wrap:wrap}
 
 @media(min-width:1051px){#install>div:first-child{position:sticky;top:32px;align-self:start}}
 @media(max-width:1050px){
+  #landing text{font-size:17px}
   .split{grid-template-columns:33% 1fr}
   #install{grid-template-columns:100%;gap:40px}
   #install h2+p,.warning{max-width:64ch}
@@ -328,6 +331,7 @@ footer nav{flex-wrap:wrap}
   dl{grid-template-columns:1fr .7fr 1fr 1.3fr;margin:14px 0}
 }
 @media(max-width:900px){
+  #landing text{font-size:12px}
   .split{grid-template-columns:100%;gap:32px}
   .split h2+p{max-width:48ch}
   .meta{font:14px/1.5 var(--sc-font-sans);letter-spacing:0}
@@ -353,10 +357,9 @@ footer nav{flex-wrap:wrap}
   .host>.line,#setup-prompt>.line,#checkout>.line,pre{padding-inline:16px}
   #choices button{flex:auto;padding:0 8px;font-size:15px}
   footer nav{margin-left:-12px}
-  #landing{width:min(70%,290px);margin-top:22px}
-  #landing text{font-size:19px}
+  .file{margin-top:26px}
 }
-@media(max-width:600px){#route text{font-size:21px}}
+@media(max-width:600px){#route text{font-size:21px}#landing text{font-size:14.5px}}
 @media(max-width:470px){.meta{font-size:13px}.meta:before{margin-right:7px}.line .tiny{letter-spacing:0}#route text{font-size:25px}}
 @media(max-width:370px){
   header{gap:12px}
@@ -368,7 +371,7 @@ footer nav{flex-wrap:wrap}
   .copy{font-size:14px}
   #demo h2{font-size:19px}
   #route text{font-size:27px}
-  #landing text{font-size:23px}
+  #landing text{font-size:17px}
 }
 @media(max-width:350px){
   .brand{font-size:18px}
@@ -525,11 +528,11 @@ footer nav{flex-wrap:wrap}
     <g class="stop" transform="translate(360 121)"><circle r="20"/><path d="M-6.5-6.5 6.5 6.5M-6.5 6.5 6.5-6.5"/></g>
     <text x="360" y="183">rev 1 refused</text>
   </g>
-  <circle class="station active" id="source" cx="76" cy="121" r="20"/>
-  <circle class="station" id="destination" cx="644" cy="121" r="20"/>
-  <circle class="pin" cx="76" cy="121" r="4"/><circle class="pin" cx="644" cy="121" r="4"/>
+  <circle class="station active" id="source" cx="76" cy="121" r="27"/>
+  <circle class="station" id="destination" cx="644" cy="121" r="27"/>
+  <circle class="pin" cx="76" cy="121" r="5"/><circle class="pin" cx="644" cy="121" r="5"/>
   <text x="76" y="183">build-7</text><text x="644" y="183">review-3</text>
-  <g id="courier" class="flame" transform="translate(76 121)"><use href="#plane" transform="scale(.143) translate(-300 -168)"/></g>
+  <g id="courier" class="flame" transform="translate(76 121)"><use href="#plane" transform="scale(.2) translate(-300 -168)"/></g>
 </svg>
 <h3 class="phase" id="phase">The tests passed.</h3>
 <p id="feedback" aria-live="polite">You ask the agent to save what’s next. It records “Review the diff” on the rounding fix.</p>
@@ -604,14 +607,15 @@ inflight path</pre>
 </div></section>
 <section class="split" id="questions">
 <div><h2>The t<span class="open">r</span>acker is a file.</h2>
-<svg id="landing" data-moment="landing" aria-hidden="true" viewBox="0 0 390 234">
-  <path class="dots" stroke-dasharray="1.6 16.4" d="M0 11h380M0 29h380M0 47h380M0 65h380M0 83h380M0 101h380M0 119h380M0 137h380M0 155h380M0 173h380M0 191h380"/>
+<div class="file"><svg id="landing" data-moment="landing" aria-hidden="true" viewBox="6 0 346 234">
+  <defs><path id="rows" d="M127 92H168M127 113H249M127 133H228M127 153H194"/></defs>
+  <path class="dots" stroke-dasharray="1.6 16.4" d="M6 11h346M6 29h346M6 47h346M6 65h346M6 83h346M6 101h346M6 119h346M6 137h346M6 155h346M6 173h346M6 191h346"/>
   <path class="gap" d="M16.9 137Q108.5-62.2 200 106"/><path class="guide" d="M16.9 137Q108.5-62.2 200 106"/>
   <g id="delivery" class="flame" transform="translate(200 106) rotate(88)"><use href="#plane" transform="scale(.18) translate(-300 -168)"/></g>
   <path data-sheet id="file-back" d="M91 69H242L278 105V191H91Z"/>
-  <g data-sheet id="file-front"><path d="M103 56H254L290 92V191H103Z"/><path class="corner" d="M254 56V92H290Z"/><path class="ink" d="M127 92H168M127 113H249M127 133H228M127 153H194"/></g>
+  <g data-sheet id="file-front"><path d="M103 56H254L290 92V191H103Z"/><path class="corner" d="M254 56V92H290Z"/><use href="#rows"/><use href="#rows"/></g>
   <text x="195" y="223">inflight.md</text>
-</svg></div>
+</svg><canvas id="file" aria-hidden="true"></canvas></div></div>
 <div class="questions">
 <details open><summary>Do I have to write a handoff every time?</summary><p>No. Plugins put relevant open entries into the agent’s context. Claude Code and Codex can also detect unfinished Git work in recorded repos on startup. That check is time-limited and skips ambiguous changes. Ask your agent to save decisions and next steps that Git can’t show. Taking ownership is a separate action.</p></details>
 <details><summary>Can I recover work from an offline Mac?</summary><p>Only if you already have a copy. The tracker doesn’t store your code or the chat. Back up the tracker and code separately. Compare both copies before you resume. Revision checks only protect writers using the same file.</p></details>
@@ -1027,6 +1031,62 @@ function trickle(now) {
   for (let x = 5; x < lines.width; x += 8 + ragged(x, 3, 9)) front.clearRect(x, 0, 1, lines.height);
   return running;
 }
+
+// The file that the plane lands in. This prints it like the first screen, once for each step of the scroll.
+const desk = byId('file');
+// The part of the drawing that shows, from its viewBox.
+const VIEW = landing.viewBox.baseVal;
+// The front sheet and the one behind it: its upper left corner, its height, how far it lies aside before the plane lands, and its light.
+const LEAVES = [{x:103, y:56, height:135, aside:42, turn:9, light:.66}, {x:91, y:69, height:122, aside:-28, turn:-8, light:.3}];
+const LEAF = 187;
+// The lines of text: how far each one lies down the sheet, and where it ends. The last one is written while the plane arrives.
+const ROWS = [[36,65],[57,146],[77,125],[97,91]];
+// Something that lies at x and y and has turned by some degrees.
+const turned = (x, y, degrees) => ({x, y, cos:Math.cos(degrees * Math.PI / 180), sin:Math.sin(degrees * Math.PI / 180)});
+function deliver(drop) {
+  const cell = cellSize();
+  const unit = cell * VIEW.width / landing.clientWidth;
+  if (!Number.isFinite(unit)) return;
+  const width = Math.ceil(VIEW.width / unit), height = Math.ceil(210 / unit);
+  const cells = new Uint32Array(width * height);
+  const open = 1 - drop;
+  const [front, back] = LEAVES.map(leaf => ({...leaf, ...turned(leaf.x + LEAF / 2 + leaf.aside * open, leaf.y + leaf.height * .95, leaf.turn * open)}));
+  const written = ROWS.map(([down, end], i) => [down, i < 3 ? end : 24 + (end - 24) * portion(drop, .7, 1)]);
+  const plane = turned(46 + 154 * drop, 83 + 23 * drop - 260 * drop * open, 116 * drop - 28);
+  // Each of these gives the colour of a cell, or 0 where nothing lies. This runs for some thousand cells in each step.
+  const onLeaf = (leaf, u, v, light) => {
+    const across = (u - leaf.x) * leaf.cos + (v - leaf.y) * leaf.sin + LEAF / 2;
+    const along = (v - leaf.y) * leaf.cos - (u - leaf.x) * leaf.sin + leaf.height * .95;
+    // The upper right corner is folded: 36 units of both sides.
+    const rim = Math.min(across, LEAF - across, along, leaf.height - along, (LEAF - 36 + along - across) * .7);
+    if (rim < 0) return 0;
+    const fold = Math.min(across - LEAF + 36, 36 - along);
+    if (rim < unit * 1.1 || fold >= 0 && fold < unit) return PAPER;
+    if (fold >= 0) return INK;
+    if (leaf === front && across > 24) for (const [down, end] of written) {
+      if (across < end && Math.abs(along - down) < 8) return Math.abs(along - down) < 4.8 ? FLAME : INK;
+    }
+    return leaf.light + .4 * across / LEAF - .12 * along / leaf.height > light ? PAPER : INK;
+  };
+  // The small plane is .18 of the drawing on the first screen. Its folds are one cell wide.
+  const onPlane = (u, v, light) => {
+    const [x, y] = [u - plane.x, v - plane.y];
+    const spot = onSheet((x * plane.cos + y * plane.sin) / .18 + 300, (y * plane.cos - x * plane.sin) / .18 + 168);
+    if (!spot) return 0;
+    const {face, weights} = spot;
+    if (face % 3) return light < .3 ? FLAME : INK;
+    const side = face ? 2 : 0;
+    return weights[side] * faces[face].heights[side] * .18 < unit * .9 ? INK : FLAME;
+  };
+  for (let row = 0; row < height; row++) for (let column = 0; column < width; column++) {
+    const u = VIEW.x + (column + .5) * unit, v = (row + .5) * unit, light = dot(column, row);
+    const close = Math.abs(u - plane.x) < 52 && Math.abs(v - plane.y) < 52;
+    cells[row * width + column] = onLeaf(front, u, v, light) || onLeaf(back, u, v, light) || close && onPlane(u, v, light);
+  }
+  fill(desk, cells, width, height).style.width = `${width * cell}px`;
+  desk.parentElement.classList.add('printed');
+}
+
 // A page from disk cannot load this part. Then the plane has no lines.
 import('./drip.js').then(({drip}) => {
   pour = drip();
@@ -1102,6 +1162,7 @@ function paint(now) {
   byId('delivery').setAttribute('transform', `translate(${46 + 154 * drop} ${83 + 23 * drop - 260 * drop * (1 - drop)}) rotate(${116 * drop - 28})`);
   byId('file-front').style.transform = `translateX(${(1 - drop) * 42}px) rotate(${(1 - drop) * 9}deg)`;
   byId('file-back').style.transform = `translateX(${(drop - 1) * 28}px) rotate(${(drop - 1) * 8}deg)`;
+  deliver(drop);
   landing.dataset.landed = String(drop >= .99);
 }
 
@@ -1117,6 +1178,7 @@ function measure() {
   journey.style.setProperty('--pin', `${pin}px`);
   journey.classList.toggle('guided', pinned);
   fit();
+  lastDrop = undefined;
   schedule();
 }
 

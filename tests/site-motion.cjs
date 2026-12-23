@@ -254,6 +254,33 @@ async function checkShort(browser) {
   console.log('PASS words and main action in short windows');
 }
 
+// The file that the plane lands in is a print. Its last line is written while the plane arrives.
+async function checkFile(browser) {
+  const page = await browser.newPage({viewport:{width:1440,height:900}, reducedMotion:'no-preference'});
+  await open(page);
+  const flame = () => page.evaluate(() => {
+    const canvas = document.querySelector('#file');
+    const cells = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    // The rows of the last line: 146 to 160 of the 234 units of the drawing.
+    const row = cells.length / 4 / canvas.width;
+    const unit = landing.getBoundingClientRect().height / 234 / (canvas.getBoundingClientRect().height / row);
+    let sum = 0;
+    for (let i = Math.round(146 * unit) * canvas.width; i < Math.round(160 * unit) * canvas.width; i++) sum += cells[i * 4] > 200 && cells[i * 4 + 2] < 100;
+    return sum;
+  });
+  const settle = share => page.evaluate(async share => {
+    window.scrollTo({top:scrollY + landing.getBoundingClientRect().bottom - innerHeight * share, behavior:'instant'});
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return landing.dataset.landed;
+  }, share);
+  assert.equal(await settle(.85), 'false');
+  const before = await flame();
+  assert.equal(await settle(.6), 'true');
+  assert.ok(await flame() > before + 50, 'the last line of the file');
+  await page.close();
+  console.log('PASS the task is written into the file');
+}
+
 // In high contrast the drawing itself stands there. The headline and the notes look the same without the sheets: nothing covers them or lies behind them.
 async function checkContrast(browser) {
   for (const [width,height] of [[1440,900],[768,1024],[390,844],[320,568]]) {
@@ -316,6 +343,7 @@ async function main() {
     await checkWidths(browser);
     await checkPicture(browser);
     await checkShort(browser);
+    await checkFile(browser);
     await checkContrast(browser);
     await checkName(browser);
     // 1280x653 and 320x568 leave the least room around the scene.
