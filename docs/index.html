@@ -351,7 +351,7 @@ footer nav{flex-wrap:wrap}
 <div>
 <h1 id="headline"><span class="beat">New session.</span> <span class="beat">Same tas<span class="open">k</span>.</span></h1>
 <p class="intro">Ask “Where did we leave off?” The plugin automatically gives Claude Code, Codex or Hermes a brief on open work when you start a session. No recap to paste.</p>
-<div class="actions"><a class="button" href="#install">Connect your agent <svg width="21" height="16" aria-hidden="true"><path d="M1 8h18M13 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></a><a href="#pickup">See what it finds</a></div></div>
+<div class="actions"><a class="button" href="#install">Connect your agent <svg width="21" height="16" aria-hidden="true"><path d="M1 8h17M13 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></a><a href="#pickup">See what it finds</a></div></div>
 <figure><svg id="flight" viewBox="0 0 640 492" role="img" aria-labelledby="drawing" xmlns="http://www.w3.org/2000/svg">
 <title id="drawing">Exploded paper plane: a task carries its branch and next step to a new owner.</title>
 <defs>
@@ -386,7 +386,7 @@ footer nav{flex-wrap:wrap}
 <div><h2 id="pickup-title">You closed the chat.</h2>
 <p>Claude Code left a new file in your billing project. No manual task entry. You open Codex in the same repo, with both plugins using the same local tracker.</p>
 <p>On startup, the plugin checks for Git changes it can trace to the session that ended. It can update the tracker without changing your code or taking ownership of the task.</p></div>
-<figure><figcaption>Claude Code <svg width="20" height="12" role="img" aria-label="to"><path d="M1 6h16M12 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg> Codex · Example</figcaption>
+<figure><figcaption>Claude Code <svg width="20" height="14" role="img" aria-label="to"><path d="M1 7h15M12 2l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg> Codex · Example</figcaption>
 <blockquote>“What did I leave unfinished?”</blockquote>
 <p>Codex already knows to look in the billing project. The plugin found one new file that Git isn’t tracking. You can ask Codex to review it without digging through the old chat.</p>
 <p class="evidence">From the startup brief and its linked entry:<code>audit: ~/billing: owed work.</code><code>uncommitted: 1 untracked</code></p>
@@ -490,8 +490,8 @@ inflight path</pre>
 <div><h2>What’s automati<span class="open">c</span>?</h2>
 <svg id="landing" data-moment="landing" aria-hidden="true" viewBox="0 0 390 234">
   <path class="dots" stroke-dasharray="1.6 16.4" d="M0 11h380M0 29h380M0 47h380M0 65h380M0 83h380M0 101h380M0 119h380M0 137h380M0 155h380M0 173h380M0 191h380"/>
-  <path class="gap" d="M0 111.6C22 103.2 44 83.4 66 68.5C88.1 53.6 110.2 45.7 132.2 52.7C154.8 59.8 177.4 82.4 200 106"/><path class="guide" d="M0 111.6C22 103.2 44 83.4 66 68.5C88.1 53.6 110.2 45.7 132.2 52.7C154.8 59.8 177.4 82.4 200 106"/>
-  <g id="delivery" class="flame" transform="translate(190 86)"><use href="#plane" transform="rotate(42) scale(.18) translate(-300 -168)"/></g>
+  <path class="gap" d="M16.9 137Q108.5-62.2 200 106"/><path class="guide" d="M16.9 137Q108.5-62.2 200 106"/>
+  <g id="delivery" class="flame" transform="translate(200 106) rotate(88)"><use href="#plane" transform="scale(.18) translate(-300 -168)"/></g>
   <path data-sheet id="file-back" d="M91 69H242L278 105V191H91Z"/>
   <g data-sheet id="file-front"><path d="M103 56H254L290 92V191H103Z"/><path class="corner" d="M254 56V92H290Z"/><path class="ink" d="M127 92H168M127 113H249M127 133H228M127 153H194"/></g>
   <text x="195" y="223">inflight.md</text>
@@ -631,7 +631,8 @@ function paint() {
   }
   if (drop === lastDrop) return;
   lastDrop = drop;
-  byId('delivery').setAttribute('transform', `translate(${46 + 154 * drop} ${83 - 44 * Math.sin(Math.PI * drop) + 23 * drop})`);
+  // The same parabola as the dashed line in the drawing. The plane climbs, levels off and dives into the file.
+  byId('delivery').setAttribute('transform', `translate(${46 + 154 * drop} ${83 + 23 * drop - 260 * drop * (1 - drop)}) rotate(${116 * drop - 28})`);
   byId('file-front').style.transform = `translateX(${(1 - drop) * 42}px) rotate(${(1 - drop) * 9}deg)`;
   byId('file-back').style.transform = `translateX(${(drop - 1) * 28}px) rotate(${(drop - 1) * 8}deg)`;
   landing.dataset.landed = String(drop >= .99);
