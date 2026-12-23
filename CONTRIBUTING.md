@@ -48,7 +48,7 @@ command in that file.
 
 ## Handoff page
 
-Open `docs/index.html` directly. It needs no server or build step. The page replays a CLI capture, not a live tracker. Run `python3 tests/test_site.py` to check the recorded transition and stale-write refusal. Run `node tests/site-motion.cjs` with Playwright to check the first screen, forward and reverse scrolling, keyboard controls, small screens, reduced motion and the no-script view. The manual controls remain available when the replay cannot fit in the viewport.
+Open `docs/index.html` directly. It needs no server or build step. The page replays a CLI capture, not a live tracker. Run `python3 tests/test_site.py` to check the recorded transition and stale-write refusal. Run `node tests/site-motion.cjs` with Playwright to check the first screen, forward and reverse scrolling, keyboard and touch controls, small and short screens, reduced motion, high contrast, paper and the no-script view. The manual controls remain available when the replay cannot fit in the viewport.
 
 A browser does not load modules from disk. There the plane has no lines and the divers on the last screen are a still print. To see both, run `python3 -m http.server --directory docs`.
 

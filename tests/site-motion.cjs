@@ -254,6 +254,22 @@ async function checkShort(browser) {
   console.log('PASS words and main action in short windows');
 }
 
+// A finger leaves nothing lit: a colour that a pointer gives does not stay after a tap.
+async function checkTap(browser) {
+  const page = await browser.newPage({viewport:{width:390,height:844}, hasTouch:true, isMobile:true, reducedMotion:'reduce'});
+  await open(page);
+  await page.addStyleTag({content:'*{transition:none!important}'});
+  for (const part of ['.hero .button','.actions a:not(.button)','#fly','.step','.replay-log summary','#setup-prompt .copy','.questions summary']) {
+    const control = page.locator(part).first();
+    const look = () => control.evaluate(el => { const {color, backgroundColor, borderColor} = getComputedStyle(el); return [color, backgroundColor, borderColor].join(); });
+    const before = await look();
+    await control.tap();
+    assert.equal(await look(), before, `${part} after a tap`);
+  }
+  await page.close();
+  console.log('PASS controls after a tap');
+}
+
 // The file that the plane lands in is a print. Its last line is written while the plane arrives.
 async function checkFile(browser) {
   const page = await browser.newPage({viewport:{width:1440,height:900}, reducedMotion:'no-preference'});
@@ -279,6 +295,19 @@ async function checkFile(browser) {
   assert.ok(await flame() > before + 50, 'the last line of the file');
   await page.close();
   console.log('PASS the task is written into the file');
+}
+
+// On paper the drawings and the still crew stand there, because a canvas keeps the size of the window.
+async function checkPaper(browser) {
+  const page = await browser.newPage({viewport:{width:1440,height:900}, reducedMotion:'reduce'});
+  await serve(page);
+  await page.locator('.sc-crew.live').waitFor({timeout:2500});
+  await page.emulateMedia({media:'print'});
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('canvas')].filter(canvas => canvas.getClientRects().length).length), 0);
+  assert.deepEqual(await page.evaluate(() => ['#airframe','#blueprint','#file-front'].map(id => getComputedStyle(document.querySelector(id)).visibility)), Array(3).fill('visible'));
+  assert.notEqual(await page.locator('.sc-crew').evaluate(crew => getComputedStyle(crew, '::before').display), 'none');
+  await page.close();
+  console.log('PASS drawings and still crew on paper');
 }
 
 // In high contrast the drawing itself stands there. The headline and the notes look the same without the sheets: nothing covers them or lies behind them.
@@ -343,7 +372,9 @@ async function main() {
     await checkWidths(browser);
     await checkPicture(browser);
     await checkShort(browser);
+    await checkTap(browser);
     await checkFile(browser);
+    await checkPaper(browser);
     await checkContrast(browser);
     await checkName(browser);
     // 1280x653 and 320x568 leave the least room around the scene.

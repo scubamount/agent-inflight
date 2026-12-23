@@ -24,7 +24,6 @@
 <meta name="twitter:description" content="Your next coding session gets a brief on unfinished work automatically.">
 <meta name="twitter:image" content="https://scubamount.github.io/agent-inflight/share.png">
 <meta name="twitter:image:alt" content="A paper plane carries a task, its branch and its next step.">
-<link rel="stylesheet" href="crew.css">
 <style>
 @font-face{font-family:"Host Grotesk";src:url("fonts/host-grotesk.woff2") format("woff2");font-weight:300 800;font-display:swap}
 @font-face{font-family:"Martian Mono";src:url("fonts/martian-mono.woff2") format("woff2");font-weight:100 800;font-display:swap}
@@ -55,7 +54,7 @@ button,summary{cursor:pointer}
 button,a,summary{touch-action:manipulation}
 button,a{min-height:44px}
 button,nav a{min-width:44px;justify-content:center}
-a:hover,summary:hover,button:hover{color:var(--sc-accent)}
+@media(hover:hover){a:hover,summary:hover,button:hover{color:var(--sc-accent)}}
 h1,h2,h3,p,pre,dl,dd,figure,blockquote{margin:0}
 h1,h2,.phase{font-weight:750;letter-spacing:-.045em;text-transform:uppercase}
 h2,h3,blockquote,summary{text-wrap:balance}
@@ -69,7 +68,7 @@ code,pre{font-family:var(--sc-font-mono);font-weight:500}
 code{color:var(--sc-text);font-size:.86em;overflow-wrap:anywhere}
 pre{padding:18px 20px;border:1px solid var(--sc-divider);background:var(--sc-surface);font-size:13px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
 .skip{position:absolute;top:-10rem;left:var(--sc-gutter);z-index:3;padding:10px 16px;background:var(--sc-accent);color:var(--sc-on-accent);font-weight:600}
-.skip:hover{color:var(--sc-on-accent)}
+@media(hover:hover){.skip:hover{color:var(--sc-on-accent)}}
 .skip:focus{top:12px}
 .tiny,.next,figcaption,dt,.tag,.meta{font:500 13px/1.5 var(--sc-font-mono);letter-spacing:.03em;font-variant-numeric:tabular-nums}
 .tiny,.next,figcaption,dt,.meta{text-transform:uppercase}
@@ -99,7 +98,7 @@ nav a{padding-inline:12px}
 .intro{font-size:var(--body);line-height:1.45;text-wrap:balance}
 .actions{flex-wrap:wrap;gap:10px 22px;margin-top:24px}
 .button{gap:22px;min-height:48px;padding:0 22px;background:var(--sc-accent);color:var(--sc-on-accent);font-weight:600}
-.button:hover{background:var(--sc-text);color:var(--sc-canvas)}
+@media(hover:hover){.button:hover{background:var(--sc-text);color:var(--sc-canvas)}}
 /* The row above the headline, and the drawing over it. --scale is one unit: the top sheet is 490 wide and 249 high.
    Its lower edge ends just above the headline. --nose keeps its upper edge under the small text. */
 .hero figure{grid-area:top;position:relative;margin-right:calc(var(--band) + var(--air));container-type:size;clip-path:inset(0 calc(-1*var(--air)) calc(-1*var(--name)) 0);pointer-events:none}
@@ -255,7 +254,7 @@ dt{color:var(--sc-muted)}
 dd{margin-top:4px;font:500 16px/1.5 var(--sc-font-mono);overflow-wrap:anywhere}
 [data-change]{color:var(--sc-accent)}
 .step{min-width:210px;min-height:48px;padding:0 20px;border:1px solid var(--sc-divider);font-size:16px;font-weight:600;text-align:center}
-.step:hover{border-color:var(--sc-accent)}
+@media(hover:hover){.step:hover{border-color:var(--sc-accent)}}
 noscript{display:block;padding-block:24px;color:var(--sc-muted)}
 
 /* Rows that open */
@@ -383,7 +382,7 @@ footer nav{flex-wrap:wrap}
   @supports(animation-timeline:scroll()){
     html{scrollbar-width:none}
     /* Half of it is ink, for the places where the page is Flame. */
-    [data-page-scrollbar]{position:fixed;z-index:5;right:2px;top:0;width:6px;height:12dvh;border-left:3px solid var(--sc-canvas);background:var(--sc-accent);pointer-events:none;animation:track linear both;animation-timeline:scroll(root)}
+    [data-page-scrollbar]{position:fixed;z-index:5;right:0;top:0;width:4px;height:12dvh;border-left:2px solid var(--sc-canvas);background:var(--sc-accent);pointer-events:none;animation:track linear both;animation-timeline:scroll(root)}
     @keyframes track{to{transform:translateY(88dvh)}}
   }
 }
@@ -432,8 +431,12 @@ footer nav{flex-wrap:wrap}
   #journey.guided:after{display:none}
   .guided #demo{position:static}
   .waiting{opacity:1}
-  .hero:after{background:#CAD0D3;mix-blend-mode:lighten;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .hero:after{background:#CAD0D3;mix-blend-mode:lighten}
+  .hero:after,.hoist{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .printed #labels{display:none}
+  /* A canvas keeps the size of the window, so paper gets the still print of the crew. */
+  .sc-end .sc-crew canvas,.sc-pour{display:none}
+  .sc-end .sc-crew.live:before{display:block}
   /* Chromium prints empty pages when a box contains its own size. */
   .hero figure{container-type:inline-size}
 }
@@ -605,6 +608,8 @@ inflight path</pre>
 <p>Look for the step you saved, without repeating it. If it’s missing, <a href="#connection-help">check the connection</a>.</p></div>
 <p class="warning">If agent-inflight is already installed, back up your tracker first. The preview won’t overwrite an installation it can’t verify.</p>
 </div></section>
+<!-- Only the last screen needs this file, so the first one does not wait for it. -->
+<link rel="stylesheet" href="crew.css">
 <section class="split" id="questions">
 <div><h2>The t<span class="open">r</span>acker is a file.</h2>
 <div class="file"><svg id="landing" data-moment="landing" aria-hidden="true" viewBox="6 0 346 234">
