@@ -83,13 +83,30 @@ class Site(unittest.TestCase):
             self.assertIn(family, notice)
 
         for target in re.findall(r'(?:src="|url\("?)([^")]+)', self.page):
-            self.assertTrue((ROOT / "docs" / target).is_file(), target)
+            if target.startswith("#"):
+                self.assertIn(f'id="{target[1:]}"', self.page)
+            else:
+                self.assertTrue((ROOT / "docs" / target).is_file(), target)
         style = re.search(r"<style>(.*?)</style>", self.page, re.S)
         self.assertIsNotNone(style)
-        tokens = {"#080B0D", "#22282D", "#282D32", "#FFFFFF", "#CAD0D3", "#FF7839", "#8E9194", "#525456"}
+        # The last one is carbon: a print has it under words, and a flag has it for blue.
+        tokens = {"#080B0D", "#22282D", "#282D32", "#FFFFFF", "#CAD0D3", "#FF7839", "#8E9194", "#525456", "#3A4147"}
         self.assertEqual(set(re.findall(r":\s*(#[0-9A-Fa-f]{3,8})\b", style[1])), tokens)
         self.assertNotRegex(self.page, r'(?:fill|stroke|color)="#')
         self.assertIn('<meta name="theme-color" content="#080B0D">', self.page)
+
+    def test_flags(self):
+        """The first screen spells the name once in signal flags, drawn with the paths of the shared alphabet."""
+        alphabet = json.loads((ROOT / "tests" / "flags.json").read_text(encoding="utf-8"))["flags"]
+        hoist = re.findall(r'<p class="hoist" aria-hidden="true">(.*?)</p>', self.page)
+        self.assertEqual(len(hoist), 1)
+        letters = re.findall(r'<use href="#flag-(\w)"/>', hoist[0])
+        self.assertEqual("".join(letters), "agentinflight")
+        for letter in set(letters):
+            symbol = re.search(rf'<symbol id="flag-{letter}" viewBox="0 0 8 8">(.*?)</symbol>', self.page)
+            self.assertIsNotNone(symbol, letter)
+            paths = [list(path) for path in re.findall(r'<path class="(\w)" d="([^"]+)"/>', symbol[1])]
+            self.assertEqual(paths, alphabet[letter.upper()], letter)
 
 
 if __name__ == "__main__":

@@ -1,14 +1,19 @@
 // Optional browser check. Uses the same Playwright installation as scripts/render-art.cjs.
 const {strict: assert} = require('node:assert');
 const {pathToFileURL} = require('node:url');
-const {resolve} = require('node:path');
+const {join, resolve} = require('node:path');
 const {chromium} = require('playwright');
 
 const url = pathToFileURL(resolve('docs/index.html')).href;
 // The page measures the scene again when its fonts arrive.
-async function open(page) {
-  await page.goto(url);
+async function open(page, address = url) {
+  await page.goto(address);
   await page.evaluate(() => document.fonts.ready.then(() => true));
+}
+// A page from disk cannot load modules. This address serves docs/ and needs no network.
+async function serve(page) {
+  await page.route('http://page.test/**', route => route.fulfill({path:join(resolve('docs'), new URL(route.request().url()).pathname)}));
+  await open(page, 'http://page.test/index.html');
 }
 async function at(page, progress) {
   return page.evaluate(async p => {
@@ -45,7 +50,7 @@ async function check(browser, width, height) {
     const wing = document.querySelector('#airframe');
     const y = () => wing.transform.baseVal.consolidate()?.matrix.f || 0;
     const before = y();
-    window.scrollTo({top:document.querySelector('#flight').getBoundingClientRect().top, behavior:'instant'});
+    window.scrollTo({top:innerHeight * .3, behavior:'instant'});
     await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
     return y() > before;
   });
@@ -88,9 +93,13 @@ async function checkResize(browser) {
   const width = 1440;
   const page = await browser.newPage({viewport:{width,height:900}, reducedMotion:'no-preference'});
   await open(page);
-  const height = await page.locator('#journey.guided #demo').evaluate(stage => stage.offsetHeight);
   for (const extra of [50,42,50]) {
-    await page.setViewportSize({width,height:height + extra});
+    // The scene grows with the window, so look for the window that leaves this room.
+    for (let height = 0, next = 700; next !== height;) {
+      height = next;
+      await page.setViewportSize({width,height});
+      next = extra + await page.locator('#demo').evaluate(stage => stage.offsetHeight);
+    }
     const states = await page.evaluate(async () => {
       await new Promise(done => requestAnimationFrame(done));
       const track = document.querySelector('#journey');
@@ -114,7 +123,7 @@ async function checkReveals(browser) {
       const seen = new Map();
       window.faded = [];
       requestAnimationFrame(function watch() {
-        for (const block of document.querySelectorAll('.split > div > *, .split > figure')) {
+        for (const block of document.querySelectorAll('.split > *, .split > div > *')) {
           const {top,bottom,height} = block.getBoundingClientRect();
           if (!height || top > innerHeight - 4 || bottom < 4) continue;
           const opacity = +getComputedStyle(block).opacity;
@@ -152,6 +161,98 @@ async function checkReveals(browser) {
   console.log('PASS reveals and keyboard focus');
 }
 
+// The lines of the plane, when they stand still: how many cells of them lie on each of these parts.
+async function lines(page, y) {
+  return page.evaluate(async top => {
+    window.scrollTo({top, behavior:'instant'});
+    for (let last, now = ''; now !== last;) {
+      last = now;
+      await new Promise(done => setTimeout(done, 150));
+      now = JSON.stringify(flow);
+    }
+    const canvas = document.querySelector('#drip');
+    const {left, top:start, width} = canvas.getBoundingClientRect();
+    const cell = width / canvas.width;
+    const covered = (parts, channel = 3, above = 0) => [...document.querySelectorAll(parts)].reduce((sum, part) => {
+      const box = part.getBoundingClientRect();
+      const cells = canvas.getContext('2d').getImageData((box.left - left) / cell, (box.top - start) / cell, box.width / cell, box.height / cell).data;
+      return sum + cells.filter((value, i) => i % 4 === channel && value > above).length;
+    }, 0);
+    return {all:covered('#drip'), small:covered('.intro, .actions a, #labels text'), bright:covered('.intro, .actions a', 0, 200), next:covered('#pickup-title'), rest:covered('#pickup > :not(h2)')};
+  }, y);
+}
+
+// The first screen: a print of the plane, lines that hang from it, and nothing on small words or in the way of the pointer.
+async function checkPicture(browser) {
+  for (const [width,height] of [[1440,900],[1024,768],[768,1024],[390,844],[320,568]]) {
+    const page = await browser.newPage({viewport:{width,height}, reducedMotion:'no-preference'});
+    const errors = [];
+    page.on('pageerror', err => errors.push(err.message));
+    await serve(page);
+    await page.waitForFunction(() => pour && !unfolding);
+    const hero = await page.locator('.hero').evaluate(el => el.offsetHeight);
+    const before = await lines(page, 0);
+    assert.ok(before.all > 100 && !before.small && !before.next, `lines at rest at ${width}x${height}: ${JSON.stringify(before)}`);
+    const hit = await page.locator('#engraving').evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2).closest('canvas, svg, figure');
+    });
+    assert.equal(hit, null, 'the pointer goes through the picture');
+    for (const link of await page.locator('.actions a').all()) await link.click({trial:true});
+    const middle = await lines(page, hero * .5);
+    assert.ok(middle.all > before.all && middle.next && !middle.rest, `lines over the next headline at ${width}x${height}: ${JSON.stringify(middle)}`);
+    // On a tall screen the lines cross the small text. They pass behind it, in carbon.
+    assert.equal(middle.bright, 0, `Flame on small text at ${width}x${height}`);
+    if (await page.evaluate(() => place.tall)) {
+      // The button looks the same without the lines. Its outer pixels do not count: they can be part of the page.
+      const box = await page.locator('.actions .button').boundingBox();
+      const clip = {x:Math.ceil(box.x) + 1, y:Math.ceil(box.y) + 1, width:Math.floor(box.width) - 3, height:Math.floor(box.height) - 3};
+      const show = value => page.locator('#drip').evaluate((canvas, value) => { canvas.style.visibility = value; }, value);
+      const over = await page.screenshot({clip});
+      await show('hidden');
+      assert.ok(over.equals(await page.screenshot({clip})), `a line in front of the button at ${width}x${height}`);
+      await show('');
+    }
+    assert.equal((await lines(page, hero)).all, 0, 'the lines let go');
+    assert.deepEqual(await lines(page, 0), before, 'and hang again');
+    assert.deepEqual(errors, []);
+    await page.close();
+  }
+  const page = await browser.newPage({viewport:{width:1440,height:900}, reducedMotion:'reduce'});
+  await serve(page);
+  await page.waitForFunction(() => pour);
+  const still = await lines(page, 0);
+  assert.ok(still.all && !still.small);
+  assert.deepEqual(await lines(page, 400), still, 'with less motion the lines stand still');
+  await open(page);
+  assert.deepEqual(await page.evaluate(() => [!!document.querySelector('.hero.printed'), !!pour]), [true,false], 'from disk the picture has no lines');
+  await page.close();
+  console.log('PASS picture, lines and pointer on the first screen, and the page from disk');
+}
+
+// In high contrast the drawing itself stands there. The headline and the notes look the same without the sheets: nothing covers them or lies behind them.
+async function checkContrast(browser) {
+  for (const [width,height] of [[1440,900],[768,1024],[390,844],[320,568]]) {
+    const page = await browser.newPage({viewport:{width,height}, forcedColors:'active', reducedMotion:'reduce'});
+    await open(page);
+    const parts = await page.evaluate(() => {
+      const {left, top} = hero.getBoundingClientRect();
+      const start = title.getBoundingClientRect().left;
+      return [
+        ...Array.from(document.querySelectorAll('#labels text'), note => [note.textContent, note.getBoundingClientRect().toJSON()]),
+        ...words.map(({right, middle, size}) => ['the headline', {x:start, y:top + middle - size * .36, width:left + right - start, height:size * .72}]),
+      ].map(([name, {x, y, width, height}]) => ({name, clip:{x, y, width, height}}));
+    });
+    assert.ok(parts.length > 4);
+    const seen = [];
+    for (const {clip} of parts) seen.push(await page.screenshot({clip}));
+    await page.addStyleTag({content:'.hero:after,#stack{display:none!important}'});
+    for (const [i, {name, clip}] of parts.entries()) assert.ok(seen[i].equals(await page.screenshot({clip})), `${name} in high contrast at ${width}x${height}`);
+    await page.close();
+  }
+  console.log('PASS headline and notes in high contrast');
+}
+
 async function checkWidths(browser) {
   const page = await browser.newPage({reducedMotion:'reduce'});
   await open(page);
@@ -171,6 +272,8 @@ async function main() {
     await checkResize(browser);
     await checkReveals(browser);
     await checkWidths(browser);
+    await checkPicture(browser);
+    await checkContrast(browser);
     // 1280x653 and 320x568 leave the least room around the scene.
     for (const size of [[1440,900],[1280,720],[1280,653],[390,844],[375,667],[320,640],[320,568]]) await check(browser,...size);
     const manual = await browser.newPage({viewport:{width:1280,height:800}});
