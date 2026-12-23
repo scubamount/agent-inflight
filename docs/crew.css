@@ -1,0 +1,29 @@
+/* Scuba Labs / Flame Carbon 1.1.0. The last screen of a site: a name whose letters run down to the crew. Needs tokens.css; crew.js draws it. */
+.sc-end{position:relative;overflow:hidden;background:var(--sc-accent);color:var(--sc-on-accent);font-family:var(--sc-font-sans)}
+.sc-end :focus-visible{outline-color:var(--sc-on-accent)}
+.sc-end.dark{background:var(--sc-canvas);color:var(--sc-accent)}
+.sc-end.dark :focus-visible{outline-color:var(--sc-focus)}
+.sc-pour{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none}
+.sc-name{position:relative;margin:0;padding:clamp(28px,3.4vw,56px) var(--sc-gutter) clamp(12px,1.6vw,28px);font-size:var(--size,13.4vw);font-weight:750;line-height:.82;letter-spacing:-.045em;text-transform:uppercase;white-space:nowrap}
+.sc-crew{overflow:clip;--strip:58px;--n:6;--bar:linear-gradient(var(--sc-canvas) 0 0);position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));background:var(--bar) 0 100%/100% calc(var(--strip) + 2px) no-repeat var(--sc-accent);color:var(--sc-text);font-family:var(--sc-font-sans)}
+.sc-crew.dark{background-color:var(--sc-canvas)}
+.sc-end .sc-crew{background-color:transparent}
+.sc-crew canvas{position:absolute;inset:0 0 var(--strip);width:100%;height:calc(100% - var(--strip));image-rendering:pixelated}
+.sc-crew a{position:relative;z-index:1;display:flex;align-items:flex-end;justify-content:center;height:calc(clamp(200px,162vw/var(--n),560px) + var(--strip));padding:0 4px 19px;color:inherit;font-weight:650;font-size:clamp(14px,1.35vw,20px);line-height:1.1;letter-spacing:-.02em;text-align:center;text-decoration:none;transition:color 140ms}
+.sc-crew a:hover,.sc-crew a[aria-current]{color:var(--sc-accent)}
+/* The ring goes around the name, because Flame does not show on Flame. */
+.sc-crew a:focus-visible{outline:0}
+.sc-crew a:focus-visible::after{content:"";position:absolute;inset:auto 6px 6px;height:calc(var(--strip) - 12px);outline:3px solid var(--sc-focus)}
+/* The still print: until crew.js draws, without scripts, and without WebGL */
+.sc-crew::before,.sc-crew::after{content:"";position:absolute;inset:0 0 var(--strip);background:url("crew.png") 50% 100%/100% auto no-repeat;image-rendering:pixelated}
+.sc-crew.dark::before,.sc-crew.dark::after{background-image:url("crew-dark.png")}
+.sc-crew::after,.sc-crew.live::before,.sc-crew.live::after{display:none}
+.sc-crew:not(.live) canvas{visibility:hidden}
+@media(max-width:699px){
+  .sc-crew{--strip:42px;--n:3;--row:calc(141vw/var(--n));background:var(--bar) 0 100%/100% calc(var(--strip) + 2px) no-repeat,var(--bar) 0 calc(50% - var(--strip)/2 - 1px)/100% calc(var(--strip) + 2px) no-repeat var(--sc-accent)}
+  .sc-crew canvas{inset:0;height:100%}
+  .sc-crew a{height:calc(var(--row) + var(--strip));padding-bottom:13px}
+  .sc-crew::before{inset:0 0 auto;height:var(--row);background-position:0 0;background-size:200% auto}
+  .sc-crew:not(.live)::after{display:block;inset:calc(var(--row) + var(--strip)) 0 auto;height:var(--row);background-position:100% 0;background-size:200% auto}
+}
+@media(forced-colors:active){.sc-crew a{color:LinkText;background:Canvas;height:auto;min-height:58px;padding-top:19px}.sc-crew::before,.sc-crew::after,.sc-crew canvas,.sc-pour{display:none!important}}

@@ -1,28 +1,40 @@
 {
-  "design": "Scuba Labs / Flame Carbon 1.0.1",
+  "design": "Scuba Labs / Flame Carbon 1.1.0",
   "source": "https://github.com/scubamount/scuba-labs",
-  "commit": "fdd66e97c8cfa94d568247c1e6241743dc2a1ea4",
+  "commit": "bc7e030f215661b07ba9200abdae567dae3f1c70",
   "project": "agent-inflight",
   "files": {
     "docs/badge.svg": "icons/agent-inflight/badge-dark.svg",
     "docs/banner.png": "templates/agent-inflight/github-header.png",
+    "docs/crew.css": "crew.css",
+    "docs/crew.js": "crew.js",
+    "docs/crew.png": "crew.png",
+    "docs/diver.js": "diver.js",
+    "docs/drip.js": "drip.js",
     "docs/favicon-32.png": "icons/agent-inflight/favicon-32.png",
     "docs/favicon.svg": "icons/agent-inflight/favicon.svg",
     "docs/fonts/HostGrotesk-OFL.txt": "fonts/HostGrotesk-OFL.txt",
     "docs/fonts/MartianMono-OFL.txt": "fonts/MartianMono-OFL.txt",
     "docs/fonts/host-grotesk.woff2": "fonts/host-grotesk.woff2",
     "docs/fonts/martian-mono.woff2": "fonts/martian-mono.woff2",
-    "docs/touch.png": "icons/agent-inflight/tile-512.png"
+    "docs/touch.png": "icons/agent-inflight/tile-512.png",
+    "tests/flags.json": "flags.json"
   },
   "sha256": {
-    "docs/badge.svg": "6925d3f66845fc1a43d05c9057b714ed5d5ecc4f2e1571de559a50234aea468b",
-    "docs/banner.png": "b8c515c22f552541e607cb3e606e95ea645055f160ea5f4594a0de99addf53b1",
-    "docs/favicon-32.png": "a7909e2ce238458f8aeced4a3d4d313c23ca726aaff86b53eea75a3fa813dcc3",
-    "docs/favicon.svg": "6239ab59b539d15160f4adadc2da9ecdebfcf8f586992ceddc323cb4409739fa",
+    "docs/badge.svg": "4a5de75602cb042fb96ca1d06c0feb5446e52226f9e93db4535336181bbc1d17",
+    "docs/banner.png": "15c816373020404d63c1603b3c89ea9ad838e7845e9c55cc66e078c2efa396f4",
+    "docs/crew.css": "81492d876c07863a26a26367c715ceb2241cc48906acc72785554e95e939ba7a",
+    "docs/crew.js": "6f86a06914d58094cf71c4f0780cf2873f78897b6659feef2989a68cd5fcc61c",
+    "docs/crew.png": "733efa0e895d30217fea5b80a3f0608a6baf418d540e3192b32b7624a20a9b5d",
+    "docs/diver.js": "af9464f3344886630138773582fa1fc9b2c9d09bd0e4fe71358385567b6f8d67",
+    "docs/drip.js": "f388c9fb0102ba977b72bd756582fa3f1f054cd11c14347d0262bae883a94a4a",
+    "docs/favicon-32.png": "263a5dfcb199091cd83dece8b2a0aad173ff71d3fa315d0486155acc96beb65a",
+    "docs/favicon.svg": "ef9853a43a57c42c84a0ed6c5e20e001900c8a9170d50e5590439156f73ceb33",
     "docs/fonts/HostGrotesk-OFL.txt": "552a7a934f1051e2375c395a77958cc25cc02bba1a66a0186c1e6f019f979d4e",
     "docs/fonts/MartianMono-OFL.txt": "bd7d799f6a67b704f9546422ee83d69b4dc5e4ae289d5eabc22581251dd7150a",
     "docs/fonts/host-grotesk.woff2": "ce9c9db8a488852eb7e4a52f51fd8ce0c93ef61a8d3bfa054b509ec92958dcfe",
     "docs/fonts/martian-mono.woff2": "d0be3a78a854bcea53a9dc26b6620ba322eaa515ccbd92bb4b6ec20a3c91b291",
-    "docs/touch.png": "05d908cd3267227b97d217a1faae382e4bd8863c0c0aa777dcaf5176ef1cef16"
+    "docs/touch.png": "7301ab5d06c70df7b4803726bfbe6d0440e1cd41e018164df0c711f52822f5eb",
+    "tests/flags.json": "db643d3c14d5ac3e6c20688edcd9d0f494baa0b241d8252b73762e2601655def"
   }
 }
