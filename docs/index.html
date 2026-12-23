@@ -122,12 +122,13 @@ nav a{padding-inline:12px}
   .wide{display:none}
   .narrow{display:inline}
   #labels text{font-size:18.5px}
+  .owner-pin{transform:translate(18px,0)}
   #owner{transform:translate(-36px,0)}
   .branch{transform:translate(-8px,180px)}
   .next-step{transform:translate(-36px,18px)}
 }
 @container (max-width:399px){#labels text{font-size:22.5px}}
-@container (max-width:319px){#labels text{font-size:26px}}
+@container (max-width:312px){#labels text{font-size:26px}}
 #flight.sent #owner{fill:var(--sc-accent)}
 
 /* You closed the chat */
@@ -150,7 +151,7 @@ blockquote{margin:14px 0 0;font-size:clamp(23px,2.2vw,32px);font-weight:700;line
 #demo{padding:24px var(--edge);border-block:1px solid var(--sc-rule);background:var(--sc-canvas);scroll-margin:20px}
 #demo h2{margin:0;font-size:clamp(24px,2.2vw,30px);font-weight:700;line-height:1.1;letter-spacing:-.03em;text-transform:none}
 .tag{margin-right:14px;color:var(--sc-accent)}
-#demo>.line{align-items:baseline;white-space:nowrap}
+#demo>.line{align-items:baseline;gap:0 14px;white-space:nowrap}
 .meta{color:var(--sc-muted)}
 .meta:before{content:"";display:inline-block;width:8px;height:8px;margin-right:10px;background:var(--sc-accent)}
 #hint{color:var(--sc-muted)}
@@ -192,7 +193,7 @@ details p{padding-bottom:26px}
 .replay-log pre{margin-bottom:20px}
 
 /* Setup */
-.host>.line,#setup-prompt>.line,#checkout>.line{gap:0 16px;min-height:48px;padding-inline:20px;border:1px solid var(--sc-divider);border-bottom:0;background:var(--sc-surface)}
+.host>.line,#setup-prompt>.line,#checkout>.line{gap:0 8px;min-height:48px;padding-inline:20px;border:1px solid var(--sc-divider);border-bottom:0;background:var(--sc-surface)}
 .line .tiny{padding-block:12px}
 .line+pre{border-top-color:var(--sc-rule)}
 #setup-prompt{margin-top:26px}
@@ -246,7 +247,7 @@ footer nav{flex-wrap:wrap}
 @media(max-width:780px){
   header{min-height:70px}
   header nav a:first-child{display:none}
-  /* The longest line of each headline fills the column: 6.3 em and 10.3 em. */
+  /* The longest line of each headline fills the column: 6.3 em and 10.4 em. */
   h1{font-size:min(84px,calc(var(--column)/6.35))}
   h3{font-size:24px}
   .hero{grid-template-columns:100%;gap:26px;padding-block:44px 30px}
@@ -260,7 +261,7 @@ footer nav{flex-wrap:wrap}
   .tag{display:none}
   #route{margin-block:16px}
   #route text{font-size:18px}
-  .phase{font-size:min(64px,calc(var(--column)/10.5))}
+  .phase{font-size:min(64px,calc(var(--column)/10.65));letter-spacing:-.038em}
   #feedback{min-height:4.65em;font-size:16px}
   .record{margin-top:10px}
   dl{grid-template-columns:.9fr 1.1fr;gap:10px 12px}
@@ -273,13 +274,23 @@ footer nav{flex-wrap:wrap}
   #landing text{font-size:19px}
 }
 @media(max-width:600px){#hint{display:none}#route text{font-size:21px}}
-@media(max-width:470px){.meta{font-size:13px}.meta:before{margin-right:7px}#route text{font-size:25px}}
-@media(max-width:350px){
-  .brand{gap:8px;font-size:18px}
-  nav{margin-right:-8px;font-size:14px}
+@media(max-width:470px){.meta{font-size:13px}.meta:before{margin-right:7px}.line .tiny{letter-spacing:0}#route text{font-size:25px}}
+@media(max-width:370px){
+  header{gap:12px}
+  .brand{gap:8px;font-size:20px}
+  nav{margin-right:-8px}
   nav a{padding-inline:8px}
-  #route text{font-size:29px}
+  footer nav{margin-left:-8px}
+  .host>.line,#setup-prompt>.line,#checkout>.line,pre{padding-inline:12px}
+  .copy{font-size:14px}
+  #demo h2{font-size:19px}
+  #route text{font-size:27px}
   #landing text{font-size:23px}
+}
+@media(max-width:350px){
+  .brand{font-size:18px}
+  nav{font-size:14px}
+  #route text{font-size:29px}
   dd{font-size:13px}
 }
 @media(pointer:coarse) and (forced-colors:none) and (prefers-reduced-motion:no-preference){
@@ -366,8 +377,8 @@ footer nav{flex-wrap:wrap}
 <path class="cross wide" d="M5 480h14m-7-7v14m605-7h14m-7-7v14"/>
 <g id="labels">
   <path class="gap wide" pathLength="1" d="M194 156 122 84H48M450 256 494 300H624M333 366 237 462H48"/><path class="lead wide" pathLength="1" d="M194 156 122 84H48M450 256 494 300H624M333 366 237 462H48"/>
-  <path class="gap narrow" pathLength="1" d="M194 156 122 84H12M450 256 624 430V480H400M333 366V480H12"/><path class="lead narrow" pathLength="1" d="M194 156 122 84H12M450 256 624 430V480H400M333 366V480H12"/>
-  <circle cx="194" cy="156" r="4.5"/><circle cx="450" cy="256" r="4.5"/><circle cx="333" cy="366" r="4.5"/>
+  <path class="gap narrow" pathLength="1" d="M212 156 140 84H12M450 256 624 430V480H400M333 366V480H12"/><path class="lead narrow" pathLength="1" d="M212 156 140 84H12M450 256 624 430V480H400M333 366V480H12"/>
+  <circle class="owner-pin" cx="194" cy="156" r="4.5"/><circle cx="450" cy="256" r="4.5"/><circle cx="333" cy="366" r="4.5"/>
   <text id="owner" x="48" y="74">build-7</text><text class="branch" x="624" y="290" text-anchor="end">fix/rounding</text><text class="next-step" x="48" y="452">Review the diff</text>
 </g></svg></figure>
 </section>

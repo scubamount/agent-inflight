@@ -152,11 +152,25 @@ async function checkReveals(browser) {
   console.log('PASS reveals and keyboard focus');
 }
 
+async function checkWidths(browser) {
+  const page = await browser.newPage({reducedMotion:'reduce'});
+  await open(page);
+  const wide = [];
+  for (let width = 320; width <= 430; width++) {
+    await page.setViewportSize({width,height:800});
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) wide.push(width);
+  }
+  assert.deepEqual(wide, [], 'widths that scroll sideways');
+  await page.close();
+  console.log('PASS every phone width from 320 to 430 px');
+}
+
 async function main() {
   const browser = await chromium.launch({executablePath:process.env.CHROME});
   try {
     await checkResize(browser);
     await checkReveals(browser);
+    await checkWidths(browser);
     // 1280x653 and 320x568 leave the least room around the scene.
     for (const size of [[1440,900],[1280,720],[1280,653],[390,844],[375,667],[320,640],[320,568]]) await check(browser,...size);
     const manual = await browser.newPage({viewport:{width:1280,height:800}});
