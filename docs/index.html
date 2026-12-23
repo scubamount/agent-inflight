@@ -24,6 +24,7 @@
 <meta name="twitter:description" content="Your next coding session gets a brief on unfinished work automatically.">
 <meta name="twitter:image" content="https://scubamount.github.io/agent-inflight/share.png">
 <meta name="twitter:image:alt" content="A paper plane carries a task, its branch and its next step.">
+<link rel="stylesheet" href="crew.css">
 <style>
 @font-face{font-family:"Host Grotesk";src:url("fonts/host-grotesk.woff2") format("woff2");font-weight:300 800;font-display:swap}
 @font-face{font-family:"Martian Mono";src:url("fonts/martian-mono.woff2") format("woff2");font-weight:100 800;font-display:swap}
@@ -275,12 +276,21 @@ details p{padding-bottom:26px}
 
 /* The tracker is a file */
 .questions details:first-child summary{padding-top:5px}
+/* A link to this answer leaves room for its question. */
+#connection-help{scroll-margin-top:96px}
 #landing{width:min(100%,390px);margin-top:34px;overflow:hidden}
 #landing [data-sheet]{transform-box:fill-box;transform-origin:50% 95%}
 #file-back{fill:var(--surface-55);stroke:var(--sc-divider);stroke-width:1.8}
 #file-front{fill:var(--sc-tile);stroke:var(--sc-divider);stroke-width:1.8}
 #file-front .corner{fill:var(--tile-75)}
 #file-front .ink{fill:none;stroke:var(--sc-accent);stroke-width:3}
+
+#questions{border:0}
+
+/* The last screen. crew.css has the rest. The name is 7.08 em wide and runs from margin to margin. */
+.sc-end{container-type:inline-size;padding:0}
+.sc-name{--size:calc((100cqw - 2*var(--sc-gutter))/7.08)}
+.sc-crew{gap:0;margin:0;align-items:stretch}
 
 footer{flex-wrap:wrap;gap:4px 28px;padding-block:22px}
 footer nav{flex-wrap:wrap}
@@ -587,6 +597,17 @@ inflight path</pre>
 <details id="connection"><summary>How do I check the connection?</summary><p id="connection-help">Ask both agents to check <code>inflight path</code> and <code>inflight me</code>. Expect one shared file and different session IDs. If <code>inflight brief</code> shows the task but the agent didn’t receive it, check plugin enablement, hook trust and the agent’s PATH. Start a fresh session. An empty tracker can be silent.</p></details>
 <details><summary>Can I keep my tracker after uninstalling?</summary><p>Yes. Disconnect each plugin first. Preview removal with <code>./uninstall.sh</code> in the checkout. Use <code>./uninstall.sh --apply</code> only after checking the plan. The tracker and archive stay on disk.</p></details>
 </div></section>
+<section class="sc-end" aria-labelledby="end-title">
+<h2 class="sc-name" id="end-title">Agent Inflight</h2>
+<nav class="sc-crew" aria-label="Scuba Labs projects"><canvas aria-hidden="true"></canvas>
+<a href="https://scubaos.pages.dev/" data-d="M4 6h24v17H4zM11 27h10M16 23v4M9 10.6l3.6 3.6L9 17.8M16.4 17.8h6.4">Scuba OS</a>
+<a href="https://scubamount.github.io/scubadive/" data-d="M8 4v23l6-6 5 8 4-3-5-7 9-3z">Scubadive</a>
+<a href="https://scubamount.github.io/agent-inflight/" data-d="M11 5H4v22h7M21 5h7v22h-7M9 16h13M18 11l5 5-5 5" aria-current="page">Agent Inflight</a>
+<a href="https://scuba-sc.github.io/sco-core/" data-d="M4 4h24v24H4zM11 11h10v10H11zM16 4v7M16 21v7M4 16h7M21 16h7">SCO Core</a>
+<a href="https://github.com/scuba-sc/sc-offline" data-d="M16 4 29 11 16 18 3 11zM3 17l13 7 13-7M3 23l13 7 13-7">SC Offline</a>
+<a href="https://github.com/scuba-sc" data-d="M4 4h7v7H4zM21 4h7v7h-7zM4 21h7v7H4zM21 21h7v7h-7zM12 12h8v8h-8zM11 11l2 2M21 11l-2 2M11 21l2-2M21 21l-2-2">Scuba-SC</a>
+</nav>
+</section>
 </main>
 <footer><a class="brand" href="#top"><img src="badge.svg" width="44" height="44" alt="">agent inflight</a><a class="home" href="https://scubalabs.pages.dev/">Part of Scuba Labs</a><nav aria-label="Resources"><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/reference.md">CLI reference</a><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/hook-protocol.md">Hooks</a><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/LICENSE">Apache 2.0</a></nav></footer>
 <script id="replay" type="application/json">[
@@ -1063,5 +1084,6 @@ if ('IntersectionObserver' in window) {
   });
 }
 </script>
+<script type="module" src="crew.js"></script>
 </body>
 </html>

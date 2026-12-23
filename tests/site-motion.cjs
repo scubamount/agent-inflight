@@ -224,8 +224,9 @@ async function checkPicture(browser) {
   const still = await lines(page, 0);
   assert.ok(still.all && !still.small);
   assert.deepEqual(await lines(page, 400), still, 'with less motion the lines stand still');
+  await page.locator('.sc-crew.live').waitFor({timeout:2500});
   await open(page);
-  assert.deepEqual(await page.evaluate(() => [!!document.querySelector('.hero.printed'), !!pour]), [true,false], 'from disk the picture has no lines');
+  assert.deepEqual(await page.evaluate(() => [!!document.querySelector('.hero.printed'), !!pour, !!document.querySelector('.sc-crew.live')]), [true,false,false], 'from disk the picture has no lines, and the crew is a still print');
   await page.close();
   console.log('PASS picture, lines and pointer on the first screen, and the page from disk');
 }
@@ -253,6 +254,24 @@ async function checkContrast(browser) {
   console.log('PASS headline and notes in high contrast');
 }
 
+// The name on the last screen runs from margin to margin.
+async function checkName(browser) {
+  const page = await browser.newPage({reducedMotion:'reduce'});
+  await open(page);
+  for (const width of [320,375,768,1024,1440,1920]) {
+    await page.setViewportSize({width,height:800});
+    const [gap, left, right] = await page.locator('.sc-name').evaluate(name => {
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      const box = range.getBoundingClientRect();
+      return [parseFloat(getComputedStyle(name).paddingLeft), box.left, document.documentElement.clientWidth - box.right];
+    });
+    assert.ok(Math.abs(left - gap) < 2 && Math.abs(right - gap) < 12, `margins of the name at ${width}px: ${gap}, ${left}, ${right}`);
+  }
+  await page.close();
+  console.log('PASS name on the last screen from 320 to 1920 px');
+}
+
 async function checkWidths(browser) {
   const page = await browser.newPage({reducedMotion:'reduce'});
   await open(page);
@@ -274,6 +293,7 @@ async function main() {
     await checkWidths(browser);
     await checkPicture(browser);
     await checkContrast(browser);
+    await checkName(browser);
     // 1280x653 and 320x568 leave the least room around the scene.
     for (const size of [[1440,900],[1280,720],[1280,653],[390,844],[375,667],[320,640],[320,568]]) await check(browser,...size);
     const manual = await browser.newPage({viewport:{width:1280,height:800}});

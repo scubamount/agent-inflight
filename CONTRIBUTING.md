@@ -50,7 +50,7 @@ command in that file.
 
 Open `docs/index.html` directly. It needs no server or build step. The page replays a CLI capture, not a live tracker. Run `python3 tests/test_site.py` to check the recorded transition and stale-write refusal. Run `node tests/site-motion.cjs` with Playwright to check the first screen, forward and reverse scrolling, keyboard controls, small screens, reduced motion and the no-script view. The manual controls remain available when the replay cannot fit in the viewport.
 
-A browser does not load modules from disk. There the plane has no lines. To see them, run `python3 -m http.server --directory docs`.
+A browser does not load modules from disk. There the plane has no lines and the divers on the last screen are a still print. To see both, run `python3 -m http.server --directory docs`.
 
 The illustration lives in the page as an SVG drawing, and the script of the page prints it in dots. With Node, Playwright and a Chromium browser available, `node scripts/render-art.cjs` renders the link preview. Set `CHROME` to use an existing browser executable. It is an optional artwork tool, not a CLI dependency. The metadata assumes GitHub Pages serves `docs/` under `/agent-inflight/`.
 
