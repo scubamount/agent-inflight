@@ -1,7 +1,7 @@
 {
   "design": "Scuba Labs / Flame Carbon 1.0.1",
   "source": "https://github.com/scubamount/scuba-labs",
-  "commit": "2dabed08d885f52d3b30832715660377ec4f84fd",
+  "commit": "fdd66e97c8cfa94d568247c1e6241743dc2a1ea4",
   "project": "agent-inflight",
   "files": {
     "docs/badge.svg": "icons/agent-inflight/badge-dark.svg",
@@ -16,7 +16,7 @@
   },
   "sha256": {
     "docs/badge.svg": "6925d3f66845fc1a43d05c9057b714ed5d5ecc4f2e1571de559a50234aea468b",
-    "docs/banner.png": "049cacb7a7c7e6151283e824778b72a40bd49d6919e39d6d1f97fc6bf003e99a",
+    "docs/banner.png": "b8c515c22f552541e607cb3e606e95ea645055f160ea5f4594a0de99addf53b1",
     "docs/favicon-32.png": "a7909e2ce238458f8aeced4a3d4d313c23ca726aaff86b53eea75a3fa813dcc3",
     "docs/favicon.svg": "6239ab59b539d15160f4adadc2da9ecdebfcf8f586992ceddc323cb4409739fa",
     "docs/fonts/HostGrotesk-OFL.txt": "552a7a934f1051e2375c395a77958cc25cc02bba1a66a0186c1e6f019f979d4e",
