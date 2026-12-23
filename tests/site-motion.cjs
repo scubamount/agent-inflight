@@ -106,10 +106,57 @@ async function checkResize(browser) {
   console.log('PASS stable resize at +42px and visible guided stage at +50px');
 }
 
+// A block that the reader can see does not fade out, and a control with focus is not hidden.
+async function checkReveals(browser) {
+  for (const [width,height] of [[1512,861],[1440,900],[1280,720],[430,932]]) {
+    const page = await browser.newPage({viewport:{width,height}, reducedMotion:'no-preference'});
+    await page.addInitScript(() => {
+      const seen = new Map();
+      window.faded = [];
+      requestAnimationFrame(function watch() {
+        for (const block of document.querySelectorAll('.split > div > *, .split > figure')) {
+          const {top,bottom,height} = block.getBoundingClientRect();
+          if (!height || top > innerHeight - 4 || bottom < 4) continue;
+          const opacity = +getComputedStyle(block).opacity;
+          const most = seen.get(block) || 0;
+          if (opacity < most - .02) window.faded.push(block.textContent.trim().slice(0,30));
+          seen.set(block, Math.max(opacity, most));
+        }
+        requestAnimationFrame(watch);
+      });
+    });
+    await open(page);
+    for (let turn = 0; turn < 24; turn++) {
+      await page.mouse.wheel(0,60);
+      await page.waitForTimeout(30);
+    }
+    assert.deepEqual([...new Set(await page.evaluate(() => window.faded))], [], `blocks that fade out at ${width}x${height}`);
+    await page.close();
+  }
+  const page = await browser.newPage({viewport:{width:1440,height:900}, reducedMotion:'no-preference'});
+  await open(page);
+  // Each stop must be at rest, or the next scroll starts from another place.
+  await page.addStyleTag({content:'html {scroll-behavior:auto}'});
+  const last = page.locator('footer a').last();
+  let stops = 0;
+  do {
+    await page.keyboard.press('Tab');
+    await page.waitForFunction(() => {
+      let opacity = 1;
+      for (let el = document.activeElement; el; el = el.parentElement) opacity *= getComputedStyle(el).opacity;
+      return opacity > .99;
+    }, null, {timeout:2500});
+  } while (++stops < 60 && !await last.evaluate(el => el === document.activeElement));
+  assert.ok(stops > 20 && stops < 60, `the Tab key reaches the last link, ${stops} stops`);
+  await page.close();
+  console.log('PASS reveals and keyboard focus');
+}
+
 async function main() {
   const browser = await chromium.launch({executablePath:process.env.CHROME});
   try {
     await checkResize(browser);
+    await checkReveals(browser);
     // 1280x653 and 320x568 leave the least room around the scene.
     for (const size of [[1440,900],[1280,720],[1280,653],[390,844],[375,667],[320,640],[320,568]]) await check(browser,...size);
     const manual = await browser.newPage({viewport:{width:1280,height:800}});

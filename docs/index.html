@@ -187,6 +187,8 @@ details[open] summary:after{content:"−"}
 details p{padding-bottom:26px}
 .replay-log{padding-bottom:2px}
 .replay-log summary{font-size:17px;letter-spacing:-.01em}
+/* Its focus ring lies over the edge of the stage. */
+.replay-log:focus-within{position:relative;z-index:2}
 .replay-log pre{margin-bottom:20px}
 
 /* Setup */
@@ -302,8 +304,10 @@ footer nav{flex-wrap:wrap}
   #labels text{animation-delay:760ms}
   @keyframes draw{from{stroke-dasharray:1 1;stroke-dashoffset:1}to{stroke-dasharray:1 1;stroke-dashoffset:0}}
   @keyframes appear{from{opacity:0}}
+  /* The first screen often ends in this section, so it comes in with the headline. */
+  :where(#pickup) :is(h2,h2~p,figure){animation:arrive var(--sc-motion-reveal) var(--sc-ease) 180ms backwards}
   .arrive{animation:arrive var(--sc-motion-reveal) var(--sc-ease) var(--delay,0ms) backwards}
-  .waiting{opacity:0}
+  .waiting{opacity:0;animation:none}
   @keyframes arrive{from{opacity:0;translate:0 19px}}
   .host:not([hidden]) :is(h3,pre),.questions details[open] p{animation:unpack var(--sc-motion-panel) var(--sc-ease)}
   @keyframes unpack{from{opacity:.55;translate:0 9px}}
@@ -691,18 +695,28 @@ reduced.addEventListener('change', measure);
 document.fonts?.ready.then(measure);
 if ('ResizeObserver' in window) new ResizeObserver(schedule).observe(document.body);
 if ('IntersectionObserver' in window) {
+  const show = block => {
+    entrance.unobserve(block);
+    block.classList.remove('waiting');
+  };
   const entrance = new IntersectionObserver(entries => {
     entries.filter(entry => entry.isIntersecting).forEach(({target}, index) => {
-      entrance.unobserve(target);
-      target.classList.remove('waiting');
+      show(target);
       target.style.setProperty('--delay', `${Math.min(index,3) * 70}ms`);
       if (!reduced.matches) target.classList.add('arrive');
     });
   }, {threshold:.12,rootMargin:'0px 0px -6% 0px'});
-  for (const el of document.querySelectorAll('.split h2, .split h2 ~ p, #pickup figure, #setup-prompt, .manual > :not(.host), .questions details')) {
-    if (el.getBoundingClientRect().top > innerHeight) el.classList.add('waiting');
-    entrance.observe(el);
+  for (const block of document.querySelectorAll('.split h2, .split h2 ~ p, #pickup figure, #setup-prompt, .manual > :not(.host), .questions details')) {
+    // What is on screen already stays there.
+    if (block.getBoundingClientRect().top < innerHeight) continue;
+    block.classList.add('waiting');
+    entrance.observe(block);
   }
+  // The Tab key can stop at a control before the observer sees its block.
+  addEventListener('focusin', ({target}) => {
+    const block = target.closest('.waiting');
+    if (block) show(block);
+  });
 }
 </script>
 </body>
