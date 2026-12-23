@@ -1,7 +1,7 @@
 {
   "design": "Scuba Labs / Flame Carbon 1.1.0",
   "source": "https://github.com/scubamount/scuba-labs",
-  "commit": "bc7e030f215661b07ba9200abdae567dae3f1c70",
+  "commit": "a55dc47b14c887acfa16482677b396e3b96f49ed",
   "project": "agent-inflight",
   "files": {
     "docs/badge.svg": "icons/agent-inflight/badge-dark.svg",
