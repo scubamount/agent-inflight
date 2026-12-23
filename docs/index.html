@@ -329,7 +329,13 @@ footer nav{flex-wrap:wrap}
   @media(hover:hover){.button:hover svg{translate:3px 0}summary:hover:after{transform:scale(1.18)}}
 }
 /* High contrast paints a plate behind each line. Tight display lines would cover each other. */
-@media(forced-colors:active){h1,h2,.phase{forced-color-adjust:none;color:CanvasText}.button,#choices [aria-pressed=true]{border:1px solid}}
+@media(forced-colors:active){
+  :root{--sc-canvas:Canvas;--sc-surface:Canvas;--sc-tile:Canvas;--sc-text:CanvasText;--sc-muted:CanvasText}
+  h1,h2,.phase{forced-color-adjust:none}
+  h1,h2,.phase,.beat+.beat,.tag{color:CanvasText}
+  #flight.sent #owner{fill:CanvasText}
+  .button,#choices [aria-pressed=true]{border:1px solid}
+}
 /* On paper the canvas is white. */
 @media print{
   :root{color-scheme:light;--sc-canvas:#FFFFFF;--sc-surface:#FFFFFF;--sc-tile:#FFFFFF;--sc-text:#080B0D;--sc-muted:#22282D}
