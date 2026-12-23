@@ -306,6 +306,15 @@ async function checkPaper(browser) {
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('canvas')].filter(canvas => canvas.getClientRects().length).length), 0);
   assert.deepEqual(await page.evaluate(() => ['#airframe','#blueprint','#file-front'].map(id => getComputedStyle(document.querySelector(id)).visibility)), Array(3).fill('visible'));
   assert.notEqual(await page.locator('.sc-crew').evaluate(crew => getComputedStyle(crew, '::before').display), 'none');
+  // The window gave the crew another number of columns than this paper needs.
+  for (const [width, drawn, columns, second] of [[1440,3,6,'none'],[650,6,3,'block']]) {
+    await page.setViewportSize({width,height:900});
+    const paper = await page.locator('.sc-crew').evaluate((crew, drawn) => {
+      crew.style.setProperty('--n', drawn);
+      return [getComputedStyle(crew).gridTemplateColumns.split(' ').length, getComputedStyle(crew, '::after').display];
+    }, drawn);
+    assert.deepEqual(paper, [columns, second], `crew on paper of ${width} px`);
+  }
   await page.close();
   console.log('PASS drawings and still crew on paper');
 }

@@ -434,11 +434,17 @@ footer nav{flex-wrap:wrap}
   .hero:after{background:#CAD0D3;mix-blend-mode:lighten}
   .hero:after,.hoist{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .printed #labels{display:none}
-  /* A canvas keeps the size of the window, so paper gets the still print of the crew. */
+  /* A canvas keeps the size of the window, so paper gets the still print of the crew. The width of the paper decides about its rows. */
+  .sc-end{break-inside:avoid}
+  .sc-end .sc-crew{--n:6!important}
   .sc-end .sc-crew canvas,.sc-pour{display:none}
   .sc-end .sc-crew.live:before{display:block}
   /* Chromium prints empty pages when a box contains its own size. */
   .hero figure{container-type:inline-size}
+}
+@media print and (max-width:699px){
+  .sc-end .sc-crew{--n:3!important}
+  .sc-end .sc-crew.live:after{display:block;inset:calc(var(--row) + var(--strip)) 0 auto;height:var(--row);background-position:100% 0;background-size:200% auto}
 }
 </style>
 </head>
