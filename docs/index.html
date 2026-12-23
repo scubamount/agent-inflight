@@ -304,7 +304,8 @@ footer nav{flex-wrap:wrap}
   html{scroll-behavior:smooth}
   #journey.guided:after{content:"";display:block;height:132svh}
   .guided #demo{position:sticky;top:var(--pin);z-index:1}
-  .beat{animation:rise var(--sc-motion-reveal) var(--sc-ease) backwards}
+  /* An entrance holds its last frame. Without that, WebKit under load can compute an early one at the end. */
+  .beat{animation:rise var(--sc-motion-reveal) var(--sc-ease) both}
   .beat+.beat{animation-delay:90ms}
   @keyframes rise{from{opacity:0;transform:translateY(28px)}}
   #blueprint{animation:unfold 1.15s var(--sc-ease)}
@@ -316,8 +317,8 @@ footer nav{flex-wrap:wrap}
   @keyframes draw{from{stroke-dasharray:1 1;stroke-dashoffset:1}to{stroke-dasharray:1 1;stroke-dashoffset:0}}
   @keyframes appear{from{opacity:0}}
   /* The first screen often ends in this section, so it comes in with the headline. */
-  :where(#pickup) :is(h2,h2~p,figure){animation:arrive var(--sc-motion-reveal) var(--sc-ease) 180ms backwards}
-  .arrive{animation:arrive var(--sc-motion-reveal) var(--sc-ease) var(--delay,0ms) backwards}
+  :where(#pickup) :is(h2,h2~p,figure){animation:arrive var(--sc-motion-reveal) var(--sc-ease) 180ms both}
+  .arrive{animation:arrive var(--sc-motion-reveal) var(--sc-ease) var(--delay,0ms) both}
   .waiting{opacity:0;animation:none}
   @keyframes arrive{from{opacity:0;translate:0 19px}}
   .host:not([hidden]) :is(h3,pre),.questions details[open] p{animation:unpack var(--sc-motion-panel) var(--sc-ease)}
