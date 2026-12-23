@@ -89,8 +89,8 @@ nav a{padding-inline:12px}
 .brand{gap:10px;margin-left:-2px;font-size:22px;font-weight:700;letter-spacing:-.03em;white-space:nowrap}
 .brand img{width:44px;height:44px}
 
-/* The first screen is a poster. The plane flies behind the headline, and signal flags spell the name down the edge. */
-.hero{--band:clamp(40px,5.4vw,96px);--headline:min(9.6vw,18svh);--body:clamp(17px,1.3vw,21px);--ask:clamp(340px,27.5vw,500px);--name:calc(1.68*var(--headline) + 26px);--px:.45px;
+/* The first screen is a poster. The plane flies behind the headline, and signal flags spell the name down the edge. --air lies between its nose and the flags. */
+.hero{--air:24px;--band:clamp(40px,5.4vw,96px);--headline:min(9.6vw,18svh);--body:clamp(17px,1.3vw,21px);--ask:clamp(340px,27.5vw,500px);--name:calc(1.68*var(--headline) + 26px);--px:.45px;
   position:relative;display:grid;grid-template:"top" minmax(0,1fr) "name" auto/minmax(0,1fr);min-height:600px;min-height:clamp(600px,calc(100svh - 79px),1120px);padding:0}
 .hero:before{content:"";grid-area:1/1/-1/-1;margin-right:var(--band);background:repeating-linear-gradient(90deg,transparent 0 12px,var(--sc-rule) 12px 15px,transparent 15px 39px);-webkit-mask:var(--rows);mask:var(--rows);--rows:repeating-linear-gradient(transparent 0 36px,#000 36px 39px)}
 .hero h1{grid-area:name;z-index:1;margin:0 0 26px calc(var(--sc-gutter) - .035em);font-size:var(--headline);line-height:.84}
@@ -99,26 +99,29 @@ nav a{padding-inline:12px}
 .ask{grid-area:top;z-index:1;align-self:start;width:var(--ask);margin:clamp(34px,3.4vw,56px) 0 0 var(--sc-gutter)}
 .intro,.actions a:not(.button){background:var(--sc-canvas)}
 .intro{font-size:var(--body);line-height:1.45;text-wrap:balance}
-.actions{flex-wrap:wrap;gap:10px 24px;margin-top:24px}
+.actions{flex-wrap:wrap;gap:10px 22px;margin-top:24px}
 .button{gap:22px;min-height:48px;padding:0 22px;background:var(--sc-accent);color:var(--sc-on-accent);font-weight:600}
 .button:hover{background:var(--sc-text);color:var(--sc-canvas)}
 /* The row above the headline, and the drawing over it. --scale is one unit: the top sheet is 490 wide and 249 high.
-   Its nose touches the flags and its lower edge ends just above the headline. --nose keeps its upper edge under the small text. */
-.hero figure{grid-area:top;position:relative;margin-right:var(--band);container-type:size;clip-path:inset(0 0 calc(-1*var(--name)) 0);pointer-events:none}
-#flight{--nose:max(14px,calc(136px + 5.8*var(--body) - .267*(102cqw - var(--sc-gutter) - var(--ask))));--lift:14px;--scale:min(calc((100cqh - var(--lift) - var(--nose))/249),calc((102cqw - var(--sc-gutter) - 170px)/490));
-  position:absolute;right:-2cqw;bottom:calc(var(--lift) - 200*var(--scale));width:calc(545*var(--scale));height:calc(492*var(--scale))}
-/* Without a script, on paper and in high contrast the drawing itself stands here, in carbon under the words. A script prints it on a canvas. */
-.hero:after{content:"";grid-area:name;position:relative;width:calc(var(--sc-gutter) + var(--words,6.3)*var(--headline));background:var(--sc-carbon);mix-blend-mode:darken}
-#picture,#drip{position:absolute;left:0;top:0;max-width:100%;image-rendering:pixelated;pointer-events:none}
+   Its lower edge ends just above the headline. --nose keeps its upper edge under the small text. */
+.hero figure{grid-area:top;position:relative;margin-right:calc(var(--band) + var(--air));container-type:size;clip-path:inset(0 calc(-1*var(--air)) calc(-1*var(--name)) 0);pointer-events:none}
+#flight{--nose:max(14px,calc(136px + 5.8*var(--body) - .267*(100cqw - var(--sc-gutter) - var(--ask))));--lift:14px;--scale:min(calc((100cqh - var(--lift) - var(--nose))/249),calc((100cqw - var(--sc-gutter) - 170px)/490));
+  position:absolute;right:0;bottom:calc(var(--lift) - 200*var(--scale));width:calc(545*var(--scale));height:calc(492*var(--scale))}
+/* Without a script, on paper and in high contrast the drawing itself stands here, in carbon under the words. The carbon ends along the right edges of the sheets.
+   A script prints the drawing on a canvas. */
+.hero:after{content:"";grid-area:name;position:relative;width:calc(var(--sc-gutter) + var(--words,6.3)*var(--headline) + .27*var(--name));clip-path:polygon(0 0,100% 0,calc(100% - .54*var(--name)) 100%,0 100%);background:var(--sc-carbon);mix-blend-mode:darken}
+/* A canvas that is squeezed has uneven dots, so these have no limit on their width. Their box cuts them until the script knows the new size of a window. */
+.hero{overflow-x:clip}
+#picture,#drip{position:absolute;left:0;top:0;image-rendering:pixelated;pointer-events:none}
 #drip{z-index:2}
 .printed figure{z-index:3;clip-path:none}
 .printed :is(#blueprint,#airframe,#guides){visibility:hidden}
 .printed:after{display:none}
 @media print,(forced-colors:active){
   #picture,#drip{display:none}
-  .printed figure{z-index:auto;clip-path:inset(0 0 calc(-1*var(--name)) 0)}
+  .printed figure{z-index:auto;clip-path:inset(0 calc(-1*var(--air)) calc(-1*var(--name)) 0)}
   .printed :is(#blueprint,#airframe,#guides){visibility:visible}
-  .printed:after{display:block}
+  .hero.printed:after{display:block}
 }
 /* White, ink, carbon and the Flame band itself. The disc of I stays ink. */
 .hoist{grid-area:1/1/-1/-1;justify-self:end;position:relative;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:space-between;width:var(--band);padding-block:clamp(16px,2.4vh,26px);background:var(--sc-accent)}
@@ -126,7 +129,7 @@ nav a{padding-inline:12px}
 .w,.g{fill:#FFFFFF}.f,#flag-i .k{fill:var(--sc-on-accent)}.s{fill:var(--sc-carbon)}.k{fill:none}
 
 /* On a narrow or tall screen the picture stands above the words. */
-@media(max-width:999px),(max-aspect-ratio:1/1){
+@media(max-width:999px) and (min-height:501px),(max-aspect-ratio:1/1){
   .hero{--headline:calc((100vw - var(--sc-gutter) - var(--band) - 12px)/7.25);--name:calc(1.64*var(--headline));--px:.5px;grid-template:"top" minmax(270px,1fr) "name" auto "ask" auto/minmax(0,1fr)}
   .hero:before{grid-row:top/name}
   .hero h1{margin-bottom:0;line-height:.82}
@@ -140,20 +143,39 @@ nav a{padding-inline:12px}
   #flight{--nose:8px;--lift:24px;--scale:min(calc((100cqh - 32px)/249),calc(102cqw/345))}
 }
 /* In high contrast the sheets end above the headline there, so that the notes beside it stand on free ground. */
-@media(forced-colors:active) and (max-width:999px),(forced-colors:active) and (max-aspect-ratio:1/1){
+@media(forced-colors:active) and (max-width:999px) and (min-height:501px),(forced-colors:active) and (max-aspect-ratio:1/1){
   #stack{clip-path:url(#above)}
-  .hero:after,.printed:after{display:none}
+  .hero:after,.hero.printed:after{display:none}
 }
 /* On a phone the picture and the headline leave room for the main action, also where the browser bars take their part. */
 @media(max-width:679px) and (max-aspect-ratio:1/1){
-  .hero{grid-template-rows:minmax(clamp(196px,31svh,270px),1fr) auto auto;--headline:min(18.6vw,calc((100vw - 213px)/2.42),9svh);--name:calc(3.28*var(--headline));--words:4;--px:1px}
+  .hero{--air:12px;grid-template-rows:minmax(clamp(196px,31svh,270px),1fr) auto auto;--headline:min(18.6vw,calc((100vw - 213px)/2.42),9svh);--name:calc(3.28*var(--headline));--words:4;--px:1px}
   .beat{max-width:4.4em;white-space:normal}
 }
 @media(max-width:359px){.hero{--headline:min(calc((100vw - 204px)/2.42),9svh)}}
+/* A phone on its side shows the whole poster, without the notes. There the plane hangs from its nose, beside the small text. */
+@media(max-height:500px) and (min-aspect-ratio:1/1){
+  .hero{--headline:min(9vw,17svh);--body:15px;--ask:262px;min-height:max(270px,calc(100svh - 79px))}
+  .hero h1{margin-bottom:12px}
+  .ask{margin-top:14px}
+  .actions{margin-top:8px}
+  .hoist svg{width:16px;width:round(down,min(62%,5.2svh),8px)}
+  #labels{visibility:hidden}
+  #flight{--nose:8px;--scale:min(calc((100cqh + 70px - var(--nose))/249),calc((100cqw - var(--sc-gutter) - 262px)/490));top:calc(var(--nose) - 43*var(--scale));bottom:auto}
+}
+@media(max-height:500px) and (min-width:820px){
+  .hero{--ask:400px}
+  #flight{--nose:max(8px,calc(142px - .267*(100cqw - var(--sc-gutter) - 400px)))}
+}
+@media(max-height:500px) and (min-aspect-ratio:1/1) and (max-width:819px){.actions a:not(.button){display:none}}
+/* Without a script the notes keep a size that people can read. */
+@media(min-width:1000px) and (max-width:1199px){.hero{--px:.65px}}
+@media(min-width:1200px) and (max-height:799px){.hero{--px:.56px}}
+@media(max-width:679px) and (max-height:760px){.hero{--px:1.4px}}
 /* Without container units the width of the window decides. */
 @supports not (width:1cqw){
-  #flight{--scale:.145vw;right:-1vw}
-  @media(max-width:999px),(max-aspect-ratio:1/1){#flight{--scale:.26vw}}
+  #flight{--scale:.145vw}
+  @media(max-width:999px) and (min-height:501px),(max-aspect-ratio:1/1){#flight{--scale:.26vw}}
 }
 
 /* Drawings: flat faces, square dots, miter joins. */
@@ -174,7 +196,8 @@ nav a{padding-inline:12px}
 #middle{--wing:url(#paper-1);--keel:url(#paper-3);--inside:url(#paper-4);--front:url(#paper-1)}
 #bottom{--wing:url(#paper-2);--keel:url(#paper-4);--inside:url(#paper-4);--front:url(#paper-2)}
 #airframe{--wing:url(#flame-1);--keel:url(#flame-2);--inside:url(#flame-3);--weight:1.2}
-#engraving{fill:none;stroke:var(--sc-canvas);stroke-width:2.2}
+/* The mark of this project, as it lies on the right wing. */
+#mark{fill:none;stroke:var(--sc-canvas);stroke-width:3;stroke-linecap:square}
 /* --px is one pixel of the page in units of the drawing, so the notes keep their size. The script sets it exactly. */
 #labels text{fill:var(--sc-text);font:500 calc(15*var(--px)) var(--sc-font-mono);letter-spacing:.02em}
 @media(max-width:1199px){#labels text{font-size:calc(13*var(--px));letter-spacing:0}}
@@ -453,13 +476,13 @@ footer nav{flex-wrap:wrap}
 <g id="airframe" class="flame">
   <use href="#faces"/><path class="fold" d="M206.7 204.5L545 43 205.3 201.5ZM254.9 225.4L545 43 253.1 222.6Z"/>
   <path class="edge" d="M254 224 411 289M55 174 545 43 411 289 292.6 240 226 292 206 203Z"/>
-  <path id="engraving" d="M349.4 224.9 428 176 383.8 257.2M365.2 229.5 403 206 381.6 245.4"/>
+  <path id="mark" d="M11 5H4v22h7M21 5h7v22h-7M9 16h13M18 11l5 5-5 5" transform="matrix(2.9 -2.9 2.8 1.15 292 235)"/>
 </g>
 </g>
 <g id="labels">
   <g><path class="lead" pathLength="1" d="M212 142 182 112"/><circle cx="212" cy="142"/><text id="owner" x="182" y="107" text-anchor="middle">build-7</text></g>
   <g><path class="lead" pathLength="1" d="M66 247.5H46"/><circle cx="66" cy="247.5"/><text x="42" y="249.8" text-anchor="end">fix/rounding</text></g>
-  <g><path class="lead" pathLength="1" d="M447 360 463 384"/><circle cx="447" cy="360"/><text x="526" y="393" text-anchor="end">Review the diff</text></g>
+  <g><path class="lead" pathLength="1" d="M447 360 463 384"/><circle cx="447" cy="360"/><text x="526" y="393" text-anchor="end"><tspan>Review</tspan><tspan> the diff</tspan></text></g>
 </g></svg></figure>
 <canvas id="drip" aria-hidden="true"></canvas>
 <svg hidden>
@@ -683,14 +706,15 @@ const flight = byId('flight');
 const labels = byId('labels');
 const picture = byId('picture');
 const lines = byId('drip');
+const blank = (width = 1, height = 1) => Object.assign(document.createElement('canvas'), {width, height});
+// The parts that the page does not show: the picture in carbon and the places where it counts, two sets of lines, and the rows where these are carbon.
+const [under, veil, near, wide, shade] = Array.from({length:5}, () => blank());
 // A sheet starts at this point of the drawing. Its right edge rises from 411 289 to its nose at 545 43.
 const SHEET = {x:54, y:42, width:492, height:251};
 const RISE = 246 / 134;
-const points = path => Array.from(path.matchAll(/([\d.]+) ([\d.]+)/g), pair => [+pair[1], +pair[2]]);
-const engraving = byId('engraving').getAttribute('d').split('M').slice(1).map(points);
 // Each face with its three corners, in the order of its path. The second one is the nose. A height goes from a corner to the opposite side.
 const faces = Array.from(document.querySelectorAll('#faces path'), path => {
-  const [a, b, c] = points(path.getAttribute('d'));
+  const [a, b, c] = Array.from(path.getAttribute('d').matchAll(/([\d.]+) ([\d.]+)/g), pair => [+pair[1], +pair[2]]);
   const area = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
   return {a, b, c, area, heights:[[b,c],[a,c],[a,b]].map(([p, q]) => Math.abs(area) / Math.hypot(p[0] - q[0], p[1] - q[1]))};
 });
@@ -709,61 +733,75 @@ const DOTS = Array.from({length:64}, (_, i) => {
   const row = i >> 3, x = i & 7 ^ row;
   return ((x & 1) << 5 | (row & 1) << 4 | (x & 2) << 2 | (row & 2) << 1 | (x & 4) >> 1 | row >> 2) / 64 + 1 / 128;
 });
+const dot = (x, y) => DOTS[(y & 7) << 3 | x & 7];
+// A cell is a whole number of screen pixels, so that the dots are even at every scale.
+const cellSize = () => Math.max(1, Math.round((innerWidth < 700 ? 2 : 3) * (devicePixelRatio || 1))) / (devicePixelRatio || 1);
+// Carbon starts and ends at another row in each column, as on the other pictures of Scuba Labs. This is how much further it goes.
+const above = (column, most) => ragged(column, 6, most * .3), below = (column, most) => ragged(column, 9, most * .2);
+function ragged(column, seed, most) {
+  const value = Math.sin(column * 41.3 + seed * 289.1) * 43758.5453;
+  return Math.floor(most * (value - Math.floor(value)) ** 2);
+}
 // Cells under the lowest line. Each line ends up to a fifth of them higher.
 const SPARE = 150;
+// Which lines hang at rest depends on the number of the column. From this one on, some hang from each wing at every usual size.
+const START = 110;
 const flow = {rest:0, reach:0, fall:0, hold:1};
-let sheets, place, words, pour, lastFrame;
+let sheets, place, words, pour, lastFrame, drawn;
 let unfolding = true;
 
-// How far a point lies from the nearest line of the engraving.
-function engraved(x, y) {
-  return Math.min(...engraving.flatMap(line => line.slice(1).map(([ax, ay], i) => {
-    const [bx, by] = line[i];
-    const t = portion((x - bx) * (ax - bx) + (y - by) * (ay - by), 0, (ax - bx) ** 2 + (ay - by) ** 2);
-    return Math.hypot(x - bx - (ax - bx) * t, y - by - (ay - by) * t);
-  })));
+// Where a point of the drawing lies on a sheet. The last face lies on top.
+function onSheet(x, y) {
+  for (let face = 3; face >= 0; face--) {
+    const {a, b, c, area} = faces[face];
+    const u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / area;
+    const v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / area;
+    if (Math.min(u, v, 1 - u - v) > -.002) return {face, weights:[u, v, 1 - u - v]};
+  }
 }
 
-// Prints the three sheets. Each one gives a picture, the same picture in carbon for the places under words, and its bare shape.
-function press(scale) {
+// Gives a canvas one pixel for each of these numbers.
+function fill(canvas, cells, width, height) {
+  Object.assign(canvas, {width, height}).getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(cells.buffer), width, height), 0, 0);
+  return canvas;
+}
+
+// Prints the three sheets, each one also in carbon for the places under words. The last two are the parts of the top sheet that lines run from.
+// At rest that is its lower edge. While the page moves it is also the right edge, but not the nose and not the tip of the wing.
+function press(scale, tall) {
   const cell = 1 / scale;
   const width = Math.ceil(SHEET.width * scale) + 2;
   const height = Math.ceil(SHEET.height * scale) + 2;
-  const prints = LIGHT.map(() => [0,1,2].map(() => new Uint32Array(width * height)));
+  const mark = byId('mark');
+  const pen = blank(width, height).getContext('2d', {willReadFrequently:true});
+  const {a, b, c, d, e, f} = mark.transform.baseVal.consolidate().matrix;
+  pen.setTransform(scale, 0, 0, scale, -SHEET.x * scale, -SHEET.y * scale);
+  pen.transform(a, b, c, d, e, f);
+  pen.lineWidth = 3;
+  pen.lineCap = 'square';
+  pen.stroke(new Path2D(mark.getAttribute('d')));
+  const cut = pen.getImageData(0, 0, width, height).data;
+  const prints = LIGHT.map(() => [0,1].map(() => new Uint32Array(width * height)));
+  const sources = [440, tall ? 498 : 525].map(end => ({end, cells:new Uint32Array(width * height)}));
   for (let i = 0; i < width * height; i++) {
     const column = i % width, row = (i - column) / width;
     const x = SHEET.x + (column + .5) * cell, y = SHEET.y + (row + .5) * cell;
-    let face, weights;
-    // The last face lies on top.
-    for (face = 3; face >= 0; face--) {
-      const {a, b, c, area} = faces[face];
-      const u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / area;
-      const v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / area;
-      weights = [u, v, 1 - u - v];
-      if (Math.min(...weights) > -.002) break;
-    }
-    if (face < 0) continue;
+    const spot = onSheet(x, y);
+    if (!spot) continue;
+    const {face, weights} = spot;
     const far = side => weights[side] * faces[face].heights[side];
     const fold = SIDES[face].some((kind, side) => kind === 'fold' && far(side) < 3.4 * (1 - weights[1]) + cell * .3);
     const edge = SIDES[face].some((kind, side) => kind === 'edge' && far(side) < cell * .8);
-    const cut = face === 3 && engraved(x, y) < Math.max(cell, 1.5);
     LIGHT.forEach((light, sheet) => {
       const top = sheet === 2;
       const tone = weights.reduce((sum, weight, corner) => sum + weight * light[face][corner], 0);
-      const lit = value => !fold && !(top && cut) && (edge || value > DOTS[(row & 7) << 3 | column & 7]);
-      const [plain, quiet, shape] = prints[sheet];
-      shape[i] = top ? FLAME : PAPER;
-      plain[i] = lit(tone) ? shape[i] : INK;
-      quiet[i] = lit(tone * .6) ? CARBON : INK;
+      const lit = value => !fold && !(top && cut[i * 4 + 3] > 127) && (edge || value > dot(column, row));
+      prints[sheet][0][i] = lit(tone) ? top ? FLAME : PAPER : INK;
+      prints[sheet][1][i] = lit(tone * .6) ? CARBON : INK;
     });
+    for (const {end, cells} of sources) if (x > 84 && x < end) cells[i] = FLAME;
   }
-  return prints.map(sides => sides.map(cells => {
-    const sheet = document.createElement('canvas');
-    sheet.width = width;
-    sheet.height = height;
-    sheet.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(cells.buffer), width, height), 0, 0);
-    return sheet;
-  }));
+  return [...prints, sources.map(source => source.cells)].map(sides => sides.map(cells => fill(blank(), cells, width, height)));
 }
 
 // How far down a sheet lies at this moment.
@@ -773,12 +811,12 @@ const down = id => byId(id).transform.baseVal.consolidate()?.matrix.f || 0;
 function fit() {
   const box = hero.getBoundingClientRect();
   const plane = flight.getBoundingClientRect();
-  // A cell is a whole number of screen pixels, so that the dots are even at every scale.
-  const screen = devicePixelRatio || 1;
-  const cell = Math.round((innerWidth < 700 ? 2 : 3) * screen) / screen;
+  const cell = cellSize();
   const pixel = plane.width / 545;
   if (!pixel) return;
-  if (place?.pixel !== pixel || place.cell !== cell) sheets = press(pixel / cell);
+  hero.classList.add('printed');
+  const tall = ask.offsetTop > title.offsetTop;
+  if (place?.pixel !== pixel || place.cell !== cell || place.tall !== tall) sheets = press(pixel / cell, tall);
   // The parts of the headline. Its entrance does not count.
   words = [...title.children].flatMap((beat, i) => {
     const range = document.createRange();
@@ -788,7 +826,6 @@ function fit() {
     return Array.from(range.getClientRects(), part => ({beat:i, right:part.right - box.left, middle:(part.top + part.bottom) / 2 - moved, size}));
   });
   const pickup = byId('pickup-title');
-  const tall = ask.offsetTop > title.offsetTop;
   // The second part of the headline has one line, or two on a phone.
   const second = words.find(word => word.beat), last = words[words.length - 1];
   place = {
@@ -797,16 +834,47 @@ function fit() {
     foot:tall ? last.middle + last.size * .42 : hero.offsetHeight,
     floor:pickup.offsetParent.offsetTop + pickup.offsetTop + pickup.offsetHeight + 30 - hero.offsetTop,
     // The lines are carbon in these rows, because small text lies on them.
-    quiet:tall ? [ask.offsetTop + ask.offsetHeight + 8, ask.offsetTop - 8] : [0, 0],
+    quiet:tall ? [ask.offsetTop - 8, ask.offsetTop + ask.offsetHeight + 8] : [0, 0],
   };
-  for (const [canvas, height] of [[picture, place.foot], [lines, place.floor + SPARE * cell]]) {
-    const size = [place.right, height].map(length => Math.ceil(length / cell));
+  // The lines have columns of two cells. That gives them the weight of a curtain.
+  for (const [canvas, height, column] of [[picture, place.foot, 1], [lines, place.floor + SPARE * cell, 2]]) {
+    const size = [place.right / column, height].map(length => Math.ceil(length / cell));
     if (canvas.width === size[0] && canvas.height === size[1]) continue;
     [canvas.width, canvas.height] = size;
-    [canvas.style.width, canvas.style.height] = size.map(length => `${length * cell}px`);
+    canvas.style.width = `${size[0] * column * cell}px`;
+    canvas.style.height = `${size[1] * cell}px`;
   }
+  for (const [canvas, model, more] of [[under, picture, 0], [veil, picture, 0], [shade, lines, 0], [near, lines, START], [wide, lines, START + 5]]) Object.assign(canvas, {width:model.width + more, height:model.height});
+  hush();
   annotate();
-  lastFold = undefined;
+  thin();
+  lastFold = drawn = undefined;
+}
+
+// Finds where the print is carbon. Under the headline its end thins out in dots, along the right edges of the sheets.
+function hush() {
+  const {cell, last, quiet} = place;
+  const {width, height} = veil;
+  const area = new ImageData(width, height);
+  const fade = innerWidth < 700 ? 14 : 24;
+  const foot = (last.middle + last.size * .435) / cell;
+  for (const {middle, size, right} of words) {
+    const [first, base, end] = [middle - size * .435, middle + size * .435, right + 9].map(length => length / cell);
+    for (let x = 0; x < width; x++) {
+      const low = Math.min(height, foot + below(x >> 1, size / cell));
+      for (let y = Math.max(0, Math.floor(first) - above(x >> 1, size / cell)); y < low; y++) {
+        if (1 - (x - end - (base - y) / RISE) / fade > dot(x, y)) area.data[(y * width + x) * 4 + 3] = 255;
+      }
+    }
+  }
+  veil.getContext('2d').putImageData(area, 0, 0);
+  const rows = shade.getContext('2d');
+  rows.fillStyle = '#3A4147';
+  const [from, to] = quiet.map(row => Math.round(row / cell));
+  if (to) for (let x = 0; x < shade.width; x++) {
+    const start = from - above(x, last.size / cell);
+    rows.fillRect(x, start, 1, to + below(x, last.size / cell) - start);
+  }
 }
 
 // The notes keep their size. A pin stays on its sheet, and the words stand on free ground.
@@ -826,30 +894,63 @@ function annotate() {
   const [x, y] = tall ? pin(300, 118) : pin(212, 142);
   const step = tall ? 34 : 47;
   put(owner, [[x, y], [x - step, y - step]], [x - step, y - step - 8], 'middle');
+  // The last note has two lines where one line does not fit: beside a headline of two lines, and beside the end of the lowest sheet.
+  const label = next.lastElementChild;
+  const size = parseFloat(getComputedStyle(label).fontSize) * pixel, length = label.getComputedTextLength() * pixel;
+  const edge = (sheet, at) => pin(0, 289 + sheet - (units([at, 0])[0] - 411) * RISE)[1];
+  const beside = at => pin(411 + Math.max(0, 434 - units([0, at])[1]) / RISE, 0)[0];
+  const tight = pin(0, 434)[1] > height - 26 - size && right - 10 - length < beside(height - 26 - size) + 8;
+  const split = tall ? second.middle !== last.middle : tight;
+  const wrap = split ? size * 1.35 : 0;
+  const [start, end] = label.children;
+  start.setAttribute('dy', -wrap / pixel);
+  end.setAttribute('dy', wrap / pixel);
+  end.removeAttribute('x');
   if (tall) {
     // Two rows beside the second part of the headline, on its base lines when it has two. Their lines come down from the right edges of the sheets.
     const [upper, lower] = [second, last].map(word => word.middle + word.size * .355);
     const first = Math.min(upper, lower - 27);
-    const edge = (sheet, at) => pin(0, 289 + sheet - (units([at, 0])[0] - 411) * RISE)[1];
-    put(branch, [[right - 40, edge(73, right - 40) - 8], [right - 40, first - 16]], [right - 20, first], 'end');
-    put(next, [[right - 13, edge(145, right - 13) - 6], [right - 13, lower - 16]], [right - 8, lower], 'end');
+    put(branch, [[right - 17, edge(73, right - 17) - 8], [right - 17, first - 16]], [right - 8, first], 'end');
+    put(next, [[right - 1, edge(145, right - 1) - 6], [right - 1, lower - wrap - 16]], [right + 4, lower], 'end');
   } else {
     const [tip, middle] = pin(66, 247.5);
     put(branch, [[tip, middle], [tip - 42, middle]], [tip - 50, middle + 5], 'end');
-    const start = right - 10 - next.lastElementChild.getComputedTextLength() * pixel;
-    const high = height - 82;
-    put(next, [[pin(411 + (434 - units([0, high])[1]) / RISE, 0)[0] - 5, high], [start + 16, height - 37]], [right - 10, height - 20], 'end');
+    // The upper end of its words, and a pin above it on the right edge of the lowest sheet.
+    const high = height - 20 - wrap - size * .75;
+    const from = right - 10 - length * (split ? .55 : 1);
+    const spot = Math.min(high - 45, pin(0, 434)[1] - 14);
+    put(next, [[beside(spot) - 5, spot], [from + 14, high - 7]], [right - 10, height - 20], 'end');
+  }
+  if (split) end.setAttribute('x', label.getAttribute('x'));
+  place.notes = getComputedStyle(labels).visibility === 'hidden' ? [] : Array.from(labels.querySelectorAll('text'), text => {
+    const {x, y, width, height} = text.getBBox();
+    return [left + x * pixel - 6, top + y * pixel, width * pixel + 12, height * pixel];
+  });
+}
+
+// Finds the dots of the grid that lie behind a note, or that the end of the carbon would cut. They are 3 px large and 39 px apart, from 12 and 36.
+function thin() {
+  const {cell, right, foot, notes} = place;
+  const {data} = veil.getContext('2d').getImageData(0, 0, veil.width, veil.height);
+  place.covered = [];
+  for (let x = 12; x < right; x += 39) for (let y = 36; y < foot; y += 39) {
+    const [column, row] = [x, y].map(length => Math.floor(length / cell));
+    const behind = notes.some(([left, top, width, height]) => x + 3 > left && x < left + width && y + 3 > top && y < top + height);
+    const cut = x > title.offsetLeft && [0,1,2].some(i => [0,1,2].some(j => data[((row + j) * veil.width + column + i) * 4 + 3]));
+    if (behind || cut) place.covered.push([column, row]);
   }
 }
 
 // Puts the sheets on the picture where they lie now.
 function stamp(fold) {
-  const {cell, pixel, tall, second, last, left, top, right, height} = place;
+  const {cell, pixel, tall, second, last, left, top, right, height, notes, covered} = place;
   const {opacity, transform} = getComputedStyle(byId('blueprint'));
   const late = transform === 'none' ? 0 : new DOMMatrix(transform).f;
   const cells = (length, start) => Math.round((start + length * pixel) / cell);
   const paper = picture.getContext('2d');
   paper.clearRect(0, 0, picture.width, picture.height);
+  paper.fillStyle = '#080B0D';
+  for (const [column, row] of covered) paper.fillRect(column, row, 3, 3);
   // Dashed lines join the corners of the sheets until these are close to each other. They end at the headline.
   paper.fillStyle = '#8E9194';
   const head = (words[0].middle - words[0].size * .435) / cell - 2;
@@ -857,35 +958,38 @@ function stamp(fold) {
     const end = Math.min(head, cells(y + down('bottom') + late, top));
     for (let row = cells(y + down('airframe'), top); row < end; row += 4) paper.fillRect(cells(x, left), row, 1, 2);
   }
-  // On a wide screen the grid of dots has a cross in each corner. The dots are 39 px apart.
+  // On a wide and high screen the grid of dots has a cross in each corner, but not close to a note. The dots are 39 px apart.
   const end = (start, length) => start + 39 * Math.floor(length / 39);
-  if (!tall) for (const column of [12, end(12, right - 24)].map(x => Math.round(x / cell))) for (const row of [36, end(36, height - 111)].map(y => Math.round(y / cell))) {
+  if (!tall && notes.length) for (const x of [12, end(12, right - 24)]) for (const y of [36, end(36, height - 111)]) {
+    if (notes.some(([left, top, width, height]) => Math.abs(x - left - width / 2) < width / 2 + 24 && Math.abs(y - top - height / 2) < height / 2 + 24)) continue;
+    const [column, row] = [x, y].map(length => Math.round(length / cell));
     paper.fillRect(column - 2, row, 5, 1);
     paper.fillRect(column, row - 2, 1, 5);
   }
-  const lay = side => ['bottom','middle','airframe'].forEach((id, i) => {
-    paper.globalAlpha = i < 2 ? opacity : 1;
-    paper.drawImage(sheets[i][side], cells(SHEET.x, left), cells(SHEET.y + down(id) + (i < 2 ? late : 0), top));
+  const lay = (target, side) => ['bottom','middle','airframe'].forEach((id, i) => {
+    target.globalAlpha = i < 2 ? opacity : 1;
+    target.drawImage(sheets[i][side], cells(SHEET.x, left), cells(SHEET.y + down(id) + (i < 2 ? late : 0), top));
   });
-  lay(0);
-  paper.save();
-  paper.beginPath();
-  for (const word of words) paper.rect(...[0, word.middle - word.size * .435, word.right + 9, word.size * .87].map(length => Math.ceil(length / cell)));
-  paper.clip();
-  // The dots of the grid stay out from behind the words.
-  paper.fillStyle = '#080B0D';
-  paper.fillRect(Math.floor(title.offsetLeft / cell), 0, picture.width, picture.height);
-  lay(1);
-  paper.restore();
+  lay(paper, 0);
+  // The same sheets in carbon on ink, only where the words are.
+  const dull = under.getContext('2d');
+  dull.globalCompositeOperation = 'source-over';
+  dull.clearRect(0, 0, under.width, under.height);
+  dull.fillStyle = '#080B0D';
+  dull.fillRect(Math.floor(title.offsetLeft / cell), 0, under.width, under.height);
+  lay(dull, 1);
+  dull.globalAlpha = 1;
+  dull.globalCompositeOperation = 'destination-in';
+  dull.drawImage(veil, 0, 0);
+  paper.drawImage(under, 0, 0);
   // Where two notes stand beside one line, the picture leaves that corner free.
   if (tall && second.middle === last.middle) paper.clearRect(Math.round((last.right + 9) / cell), Math.round((last.middle - last.size * .4) / cell), picture.width, picture.height);
-  hero.classList.add('printed');
   return late !== 0;
 }
 
 // Lines run from the lower edge of the top sheet. The scroll makes them longer, and then they let go. True while they move.
 function trickle(now) {
-  const {cell, pixel, left, top, height, floor, quiet} = place;
+  const {cell, pixel, left, top, height, floor} = place;
   if (!pour || scrollY > height * 1.5) return false;
   const gone = reduced.matches ? 0 : scrollY / height;
   const goal = {rest:1, reach:portion(gone, .02, .5), fall:portion(gone, .5, .98), hold:1 - portion(gone, 0, .16)};
@@ -897,16 +1001,30 @@ function trickle(now) {
   }
   const running = far > .004;
   if (!running) Object.assign(flow, goal);
-  const shape = sheets[2][2];
+  // The picture changes only with these numbers.
+  const state = `${Object.values(flow)} ${down('airframe')}`;
+  if (state === drawn) return running;
+  drawn = state;
   const low = Math.ceil(floor / cell);
-  pour.draw(lines, shape, {
-    at:[Math.round((left + SHEET.x * pixel) / cell), Math.round((top + (SHEET.y + down('airframe')) * pixel) / cell)],
-    size:[shape.width, shape.height],
-    only:2, bleed:.8, cover:innerWidth < 700 ? .6 : 1, drop:Math.round((low - (top + 230 * pixel) / cell) * 1.35), rest:.24 * flow.rest, reach:flow.reach, fall:flow.fall,
-    hush:quiet.map(row => lines.height - Math.round(row / cell)),
-    // At rest they end on the first line of the headline.
-    stop:SPARE + (low - words[0].middle / cell) * flow.hold,
+  const [x, y] = [(left + SHEET.x * pixel) / cell, (top + (SHEET.y + down('airframe')) * pixel) / cell].map(Math.round);
+  const front = lines.getContext('2d');
+  front.clearRect(0, 0, lines.width, lines.height);
+  // The first set hangs at rest. The second one comes with the scroll, five columns beside it, so that the lines close to curtains.
+  [near, wide].forEach((canvas, i) => {
+    const source = sheets[3][i], start = START + i * 5;
+    pour.draw(canvas, source, {
+      at:[x / 2 + start, y], size:[source.width / 2, source.height],
+      only:2, bleed:.7, cover:.8, drop:Math.round((low - (top + 230 * pixel) / cell) * 1.35), rest:i ? 0 : .24 * flow.rest, reach:flow.reach, fall:flow.fall,
+      // At rest they end on the first line of the headline.
+      stop:SPARE + (low - words[0].middle / cell) * flow.hold,
+    });
+    front.drawImage(canvas, -start, 0);
   });
+  front.globalCompositeOperation = 'source-atop';
+  front.drawImage(shade, 0, 0);
+  front.globalCompositeOperation = 'source-over';
+  // No curtain is closed: there is air after every 7 to 15 columns.
+  for (let x = 5; x < lines.width; x += 8 + ragged(x, 3, 9)) front.clearRect(x, 0, 1, lines.height);
   return running;
 }
 // A page from disk cannot load this part. Then the plane has no lines.

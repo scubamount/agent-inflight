@@ -9,18 +9,17 @@ async function render() {
     // The lines under the plane are a module, and a page from disk cannot load one. This address serves docs/ and needs no network.
     await page.route('http://page.test/**', route => route.fulfill({path:join(resolve('docs'), new URL(route.request().url()).pathname)}));
     await page.goto('http://page.test/index.html');
+    // A link preview is small, so it has the plane, the headline and three large notes.
     await page.addStyleTag({content: `
       body {height:630px;overflow:hidden}
       header {position:absolute;z-index:1;min-height:0;padding:36px 0 0 52px;border:0}
       .brand {gap:14px;font-size:32px}.brand img {width:64px;height:64px}
-      header nav,.actions {display:none}
-      .hero {--sc-gutter:54px;--band:74px;--headline:126px;--ask:400px;--body:23px;min-height:630px}
+      header nav,.ask {display:none}
+      .hero {--sc-gutter:54px;--band:74px;--headline:114px;min-height:630px}
       .hero h1 {margin-bottom:34px}
-      .ask {margin-top:126px}
-      .intro {line-height:1.36}
       #flight {--nose:22px}
       .hoist {padding-block:24px}.hoist svg {width:40px}
-      #labels text {font-size:calc(17*var(--px))}`});
+      #labels text {font-size:calc(24*var(--px))}`});
     await page.evaluate(() => document.fonts.ready.then(measure));
     // The last thing to arrive is the lines.
     await page.waitForFunction(() => {

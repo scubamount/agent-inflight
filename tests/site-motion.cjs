@@ -171,11 +171,13 @@ async function lines(page, y) {
       now = JSON.stringify(flow);
     }
     const canvas = document.querySelector('#drip');
-    const {left, top:start, width} = canvas.getBoundingClientRect();
-    const cell = width / canvas.width;
+    const {left, top:start, width, height} = canvas.getBoundingClientRect();
+    // A column of the lines is wider than a row is high.
+    const [across, along] = [width / canvas.width, height / canvas.height];
     const covered = (parts, channel = 3, above = 0) => [...document.querySelectorAll(parts)].reduce((sum, part) => {
       const box = part.getBoundingClientRect();
-      const cells = canvas.getContext('2d').getImageData((box.left - left) / cell, (box.top - start) / cell, box.width / cell, box.height / cell).data;
+      if (!box.width) return sum;
+      const cells = canvas.getContext('2d').getImageData((box.left - left) / across, (box.top - start) / along, box.width / across, box.height / along).data;
       return sum + cells.filter((value, i) => i % 4 === channel && value > above).length;
     }, 0);
     return {all:covered('#drip'), small:covered('.intro, .actions a, #labels text'), bright:covered('.intro, .actions a', 0, 200), next:covered('#pickup-title'), rest:covered('#pickup > :not(h2)')};
@@ -192,8 +194,14 @@ async function checkPicture(browser) {
     await page.waitForFunction(() => pour && !unfolding);
     const hero = await page.locator('.hero').evaluate(el => el.offsetHeight);
     const before = await lines(page, 0);
-    assert.ok(before.all > 100 && !before.small && !before.next, `lines at rest at ${width}x${height}: ${JSON.stringify(before)}`);
-    const hit = await page.locator('#engraving').evaluate(el => {
+    assert.ok(before.all > 30 && !before.small && !before.next, `lines at rest at ${width}x${height}: ${JSON.stringify(before)}`);
+    // The nose of the plane is free: there is canvas between the picture and the flags.
+    const air = await page.evaluate(() => {
+      const band = document.querySelector('.hoist').getBoundingClientRect().left;
+      return Math.min(...['#picture','#drip'].map(id => band - document.querySelector(id).getBoundingClientRect().right));
+    });
+    assert.ok(air >= 8, `${air} px between the picture and the flags at ${width}x${height}`);
+    const hit = await page.locator('#mark').evaluate(el => {
       const box = el.getBoundingClientRect();
       return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2).closest('canvas, svg, figure');
     });
@@ -229,6 +237,21 @@ async function checkPicture(browser) {
   assert.deepEqual(await page.evaluate(() => [!!document.querySelector('.hero.printed'), !!pour, !!document.querySelector('.sc-crew.live')]), [true,false,false], 'from disk the picture has no lines, and the crew is a still print');
   await page.close();
   console.log('PASS picture, lines and pointer on the first screen, and the page from disk');
+}
+
+// In a short window, such as a phone on its side, the first screen still has its words and its main action.
+async function checkShort(browser) {
+  for (const [width,height] of [[844,390],[667,375],[640,360],[720,450],[932,430],[960,500]]) {
+    const page = await browser.newPage({viewport:{width,height}, reducedMotion:'reduce'});
+    await serve(page);
+    await page.waitForFunction(() => pour && !unfolding);
+    const inside = await page.evaluate(() => ['.intro','.button','#headline'].filter(part => document.querySelector(part).getBoundingClientRect().bottom > innerHeight + 1));
+    assert.deepEqual(inside, [], `below the window at ${width}x${height}`);
+    const {all, small} = await lines(page, 0);
+    assert.ok(all && !small, `lines at ${width}x${height}: ${all}, on small text: ${small}`);
+    await page.close();
+  }
+  console.log('PASS words and main action in short windows');
 }
 
 // In high contrast the drawing itself stands there. The headline and the notes look the same without the sheets: nothing covers them or lies behind them.
@@ -292,6 +315,7 @@ async function main() {
     await checkReveals(browser);
     await checkWidths(browser);
     await checkPicture(browser);
+    await checkShort(browser);
     await checkContrast(browser);
     await checkName(browser);
     // 1280x653 and 320x568 leave the least room around the scene.

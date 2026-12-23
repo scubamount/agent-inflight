@@ -108,6 +108,14 @@ class Site(unittest.TestCase):
             paths = [list(path) for path in re.findall(r'<path class="(\w)" d="([^"]+)"/>', symbol[1])]
             self.assertEqual(paths, alphabet[letter.upper()], letter)
 
+    def test_mark(self):
+        """The plane carries the glyph of this project, like the diver of this project on the last screen."""
+        mark = re.search(r'<path id="mark" d="([^"]+)"', self.page)
+        diver = re.search(r'data-d="([^"]+)" aria-current="page"', self.page)
+        self.assertIsNotNone(mark)
+        self.assertIsNotNone(diver)
+        self.assertEqual(mark[1], diver[1])
+
     def test_last_screen(self):
         """The page ends with the name and one diver for each project, and with no other words."""
         end = re.search(r'</section>\s*<section class="sc-end".*?</section>\s*</main>\s*<footer>', self.page, re.S)
