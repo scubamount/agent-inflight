@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>agent-inflight | Pick up unfinished work in a new coding session</title>
 <meta name="description" content="Give Claude Code, Codex or Hermes a brief on unfinished work automatically when a session starts. Ask where you left off without pasting the old chat.">
-<meta name="theme-color" content="#111516">
-<link rel="icon" href="flight.svg" type="image/svg+xml">
+<meta name="theme-color" content="#080B0D">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="touch.png">
 <link rel="canonical" href="https://scubamount.github.io/agent-inflight/">
 <meta property="og:url" content="https://scubamount.github.io/agent-inflight/">
@@ -24,155 +25,353 @@
 <meta name="twitter:image" content="https://scubamount.github.io/agent-inflight/share.png">
 <meta name="twitter:image:alt" content="A paper plane carries a task, its branch and its next step.">
 <style>
-html{background:var(--bg)}
-:root{color-scheme:dark;--bg:#111516;--line:#394244;--fg:#f4f3eb;--dim:#b2babc;--hot:#ff703e;--mono:ui-monospace,Menlo,Consolas,monospace;scrollbar-color:#728183 var(--bg)}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.55 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
-::selection{background:#ffbc8e;color:#111}a{color:inherit;text-underline-offset:.22em}a:hover,summary:hover,button:hover{color:var(--hot)}
-button,summary{cursor:pointer}button{font:inherit;background:none;color:inherit;border:0;padding:0}button,a,summary{touch-action:manipulation}button,a{min-height:44px} :focus-visible{outline:3px solid #99deff;outline-offset:4px}
-.skip{position:absolute;top:-10rem;left:1rem;background:#111;padding:1rem;z-index:3}.skip:focus{top:1rem}
-main,header,footer{width:min(89%,1320px);margin:auto}header,nav,.brand,.actions,.line,footer,.button{display:flex;align-items:center;gap:26px}header,footer,.line{justify-content:space-between}
-header{height:86px;border-bottom:1px solid var(--line)}nav,footer{font-size:15px}nav a,.brand,.button{display:inline-flex;align-items:center;text-decoration:none}.brand{gap:10px;font-size:23px;letter-spacing:-1px;font-weight:650}.brand svg{width:36px}
-.hero{display:grid;grid-template-columns:48% 52%;align-items:center;padding:clamp(36px,4vw,72px) 0 34px}.hero>div{z-index:1}dt,.meta,.tiny{font-size:15px;color:var(--dim)}
-h1,h2,h3,p,pre,dl,figure{margin:0}h1,h2,h3{font-weight:550;line-height:1.01;letter-spacing:-.045em;word-spacing:.04em}h1{font-size:clamp(54px,6.7vw,102px);margin:24px 0}h1 span,.hot{color:var(--hot)}h2{font-size:clamp(40px,4.5vw,68px)}h3{font-size:27px;letter-spacing:-.035em}
-p{color:var(--dim);max-width:57ch}.intro{font-size:clamp(18px,1.47vw,22px);max-width:38ch;letter-spacing:-.015em}.actions{margin-top:30px;flex-wrap:wrap;gap:20px}.button{font-weight:600;justify-content:center;gap:24px;border-radius:6px;padding:13px 20px;background:var(--hot);color:#121617;line-height:1.3}.button:hover{background:#ff906a;color:#111}.button:active{transform:translateY(1px)}.actions a:not(.button){display:inline-flex;align-items:center}
-#flight{display:block;width:100%;overflow:visible}#wing,#middle{transform-box:fill-box;transform-origin:center}#flight.sent #owner{fill:#ff9264}
-#demo{border-block:1px solid var(--line);padding:22px 0 26px;scroll-margin:20px}.tag{color:var(--hot);font:14px var(--mono);letter-spacing:0;margin-right:12px}.meta{display:flex;align-items:center;gap:9px}.meta:before{content:"";width:8px;height:8px;border:1px solid var(--hot);border-radius:50%}.record{display:flex;align-items:center;gap:20px}.record dl{flex:1}dl{display:grid;grid-template-columns:1fr .8fr 1.1fr 1.3fr;gap:12px;align-items:center;margin:26px 0 18px}dd{margin:4px 0 0;font-size:18px}dd,code,pre,.step{font-family:var(--mono)}dd:last-child{overflow-wrap:anywhere}.step{font-size:14px;line-height:1.5;text-align:left;padding:12px 18px;border:1px solid #808b8d;border-radius:6px}.step:hover{border-color:var(--hot)}#feedback{font-size:16px;max-width:none}details{border-bottom:1px solid var(--line)}summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:20px;padding:22px 0;font-size:21px;line-height:1.3;letter-spacing:-.02em}summary::-webkit-details-marker{display:none}summary:after{content:"+";color:var(--hot);font:23px var(--mono)}details[open] summary:after{content:"−"}details p{padding-bottom:26px}#demo details{border:none}#demo summary{font-size:15px;width:fit-content;padding:10px 0 0;gap:9px}#demo summary:after{font-size:18px}
-.split{display:grid;grid-template-columns:38% 1fr;gap:5%;padding:88px 0;border-bottom:1px solid var(--line)}.split>div{min-width:0}.split h2+p{margin:20px 0;max-width:34ch}code{font-size:.92em;color:var(--fg);overflow-wrap:anywhere}pre{background:#080c0d;padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.65;border-radius:6px;margin:14px 0}
-#choices{display:flex;gap:24px;border-bottom:1px solid var(--line);flex-wrap:wrap}#choices button{border-bottom:2px solid transparent;font-weight:550;padding:0 0 8px}#choices [aria-pressed=true]{color:var(--hot);border-color:currentColor}.host{padding-top:24px}.host p{margin-top:15px}.host h3{font-size:22px;letter-spacing:-.02em}.host .line{margin-top:18px}.copy{font:14px var(--mono);text-decoration:underline;text-underline-offset:4px}.host pre{margin:0 0 18px}.host a,footer a{display:inline-flex;align-items:center}footer{padding:30px 0 50px;flex-wrap:wrap}footer nav{flex-wrap:wrap}.questions details:first-child summary{padding-top:5px}[hidden]{display:none!important}
-@media(max-width:1050px){dl{grid-template-columns:1fr .7fr 1fr 1.3fr}.record{display:block;margin-bottom:14px}.split{grid-template-columns:33% 1fr}.intro{max-width:34ch}#choices{gap:18px}.hero{grid-template-columns:50% 50%}}
-@media(max-width:780px){header{height:70px}.actions{gap:16px}.hero,.split{grid-template-columns:100%;gap:28px}.hero{padding:46px 0 26px}h1{font-size:clamp(48px,11.7vw,84px);margin:18px 0}.intro{max-width:42ch}.hero figure{width:min(100%,530px);margin:auto}.split{padding:50px 0}.split h2+p{max-width:48ch;margin-bottom:0}dl{grid-template-columns:1fr 1fr;gap:20px}dd{font-size:16px}.line{flex-wrap:wrap;gap:10px}#demo>.line{flex-direction:column-reverse;align-items:start}#choices{gap:0;justify-content:space-between;font-size:15px}.brand{font-size:20px;gap:6px}footer nav{margin-inline:-10px}.brand svg{width:29px}header nav a:first-child{display:none}h3{font-size:24px}.tag{display:block;margin-bottom:6px}footer{gap:12px}.hero svg text{font-size:20px}.step{width:100%;text-align:center}.actions{margin-top:22px}}
-html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:center}nav{gap:4px}nav a{padding-inline:10px}header nav,footer nav{margin-right:-10px}.manual>a,#demo summary{display:inline-flex;align-items:center;min-height:44px}#demo summary{letter-spacing:0}
-@media(max-width:420px){body{font-size:16px}header nav{font-size:14px}.button{padding:13px 16px;gap:12px}.hero svg text{font-size:21px}#choices{font-size:14px}dd{font-size:14px}pre{font-size:13px;padding:16px}.hero{gap:16px;padding:16px 0}.brand{font-size:18px}.brand svg{width:24px}}
+@font-face{font-family:"Host Grotesk";src:url("fonts/host-grotesk.woff2") format("woff2");font-weight:300 800;font-display:swap}
+@font-face{font-family:"Martian Mono";src:url("fonts/martian-mono.woff2") format("woff2");font-weight:100 800;font-display:swap}
+/* The --sc- values are the Flame Carbon tokens. flame-carbon.json names their source. */
+:root{
+  color-scheme:dark;scrollbar-color:var(--sc-divider) var(--sc-canvas);
+  --sc-canvas:#080B0D;--sc-surface:#22282D;--sc-tile:#282D32;--sc-text:#FFFFFF;--sc-muted:#CAD0D3;
+  --sc-accent:#FF7839;--sc-on-accent:#080B0D;--sc-divider:#8E9194;--sc-rule:#525456;
+  --sc-font-sans:"Host Grotesk",system-ui,sans-serif;--sc-font-mono:"Martian Mono",ui-monospace,monospace;
+  --sc-motion-fast:140ms;--sc-motion-panel:280ms;--sc-motion-reveal:620ms;--sc-ease:cubic-bezier(.2,.75,.3,1);
+  --gutter:clamp(22px,5.5vw,86px);--column:calc(100vw - 2*var(--gutter));--edge:max(var(--gutter),calc(50% - 720px + var(--gutter)));
+  /* Flat steps for the drawings. */
+  --flame-72:color-mix(in srgb,var(--sc-accent) 72%,var(--sc-canvas));
+  --flame-45:color-mix(in srgb,var(--sc-accent) 45%,var(--sc-canvas));
+  --flame-25:color-mix(in srgb,var(--sc-accent) 25%,var(--sc-canvas));
+  --surface-55:color-mix(in srgb,var(--sc-surface) 55%,var(--sc-canvas));
+  --tile-75:color-mix(in srgb,var(--sc-tile) 75%,var(--sc-divider));
+}
+*{box-sizing:border-box}
+html{background:var(--sc-canvas);overscroll-behavior-y:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--sc-canvas);color:var(--sc-text);font:17px/1.55 var(--sc-font-sans);-webkit-font-smoothing:antialiased}
+::selection{background:var(--sc-accent);color:var(--sc-on-accent)}
+:focus-visible{outline:3px solid var(--sc-accent);outline-offset:3px}
+[hidden]{display:none!important}
+svg{display:block;stroke-miterlimit:6}
+a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.22em}
+strong{color:var(--sc-text);font-weight:600}
+button{font:inherit;background:none;color:inherit;border:0;padding:0}
+button,summary{cursor:pointer}
+button,a,summary{touch-action:manipulation}
+button,a{min-height:44px}
+button,nav a{min-width:44px;justify-content:center}
+a:hover,summary:hover,button:hover{color:var(--sc-accent)}
+h1,h2,h3,p,pre,dl,dd,figure,blockquote{margin:0}
+h1,h2,.phase{font-weight:750;letter-spacing:-.045em;text-transform:uppercase}
+h2,h3,blockquote,summary{text-wrap:balance}
+h1{margin:0 0 30px -.035em;font-size:clamp(50px,6.7vw,96px);line-height:.86}
+h2{margin-left:-.03em;font-size:clamp(44px,4.9vw,78px);line-height:.92}
+h3{font-size:27px;font-weight:700;line-height:1.1;letter-spacing:-.025em}
+/* On a letter that would touch the next one. */
+.open{letter-spacing:-.02em}
+p{max-width:57ch;color:var(--sc-muted);text-wrap:pretty}
+code,pre{font-family:var(--sc-font-mono);font-weight:500}
+code{color:var(--sc-text);font-size:.86em;overflow-wrap:anywhere}
+pre{padding:18px 20px;border:1px solid var(--sc-divider);background:var(--sc-surface);font-size:13px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
+.skip{position:absolute;top:-10rem;left:var(--gutter);z-index:3;padding:10px 16px;background:var(--sc-accent);color:var(--sc-on-accent);font-weight:600}
+.skip:hover{color:var(--sc-on-accent)}
+.skip:focus{top:12px}
+.tiny,.next,figcaption,dt,.tag,#hint,.meta{font:500 13px/1.5 var(--sc-font-mono);letter-spacing:.03em;font-variant-numeric:tabular-nums}
+.tiny,.next,figcaption,dt,.meta{text-transform:uppercase}
+
+/* Every band runs from edge to edge. Its content keeps the shared gutter. */
+header,main>*,footer{padding-inline:var(--edge)}
+header,footer,.line,.actions,nav{display:flex;align-items:center}
+header,footer,.line{justify-content:space-between}
+header{gap:20px;min-height:78px;border-bottom:1px solid var(--sc-rule)}
+nav{gap:4px;margin-right:-12px;font-size:15px}
+nav a,.brand,.button,.actions a,.manual>a,.host>a{display:inline-flex;align-items:center}
+nav a,.brand,.button{text-decoration:none}
+nav a{padding-inline:12px}
+.brand{gap:10px;margin-left:-2px;font-size:22px;font-weight:700;letter-spacing:-.03em;white-space:nowrap}
+.brand img{width:44px;height:44px}
+
+/* Hero */
+.hero{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;padding-block:clamp(40px,4.6vw,72px) clamp(36px,4vw,60px)}
+.beat{display:block;white-space:nowrap}
+.beat+.beat{color:var(--sc-accent)}
+.intro{max-width:28em;font-size:clamp(18px,1.47vw,22px);line-height:1.5}
+.actions{flex-wrap:wrap;gap:12px 24px;margin-top:32px}
+.button{gap:22px;min-height:48px;padding:0 22px;background:var(--sc-accent);color:var(--sc-on-accent);font-weight:600}
+.button:hover{background:var(--sc-text);color:var(--sc-canvas)}
+/* The crosses in the corners stand on the edge of the content. */
+.hero figure{container-type:inline-size;margin-right:-1.5%}
+
+/* Drawings: flat faces, square dots, miter joins. */
+#flight,#route{overflow:visible}
+.dots{stroke:var(--sc-rule);stroke-width:1.6}
+.cross{fill:none;stroke:var(--sc-divider);stroke-width:1.5}
+/* Clears the ground on both sides of a line. */
+.gap{fill:none;stroke:var(--sc-canvas);stroke-width:6}
+.guide{fill:none;stroke:var(--sc-divider);stroke-width:1.5;stroke-dasharray:3 5}
+.wing{fill:var(--wing)}.keel{fill:var(--keel)}.inside{fill:var(--inside)}.front{fill:var(--front)}
+.fold{fill:var(--fold);stroke:var(--fold);stroke-width:var(--crease,0)}
+.edge{fill:none;stroke:var(--line);stroke-width:var(--weight,1.8)}
+.hatch{fill:none;stroke:var(--fold);stroke-width:1.1}
+.halo{fill:var(--sc-canvas);stroke:var(--sc-canvas);stroke-width:36;stroke-linejoin:round}
+.flame{--wing:var(--sc-accent);--keel:var(--flame-72);--inside:var(--flame-45);--front:var(--sc-accent);--fold:var(--sc-canvas);--line:var(--sc-accent)}
+.paper{--wing:var(--sc-tile);--keel:var(--sc-canvas);--inside:var(--sc-canvas);--front:var(--sc-tile);--fold:var(--sc-divider);--line:var(--sc-divider)}
+#bottom{--wing:var(--surface-55);--keel:var(--surface-55);--front:var(--surface-55)}
+#labels text{fill:var(--sc-text);stroke:var(--sc-canvas);stroke-width:7;stroke-linejoin:miter;paint-order:stroke;font:500 14.5px var(--sc-font-mono)}
+#labels .lead{fill:none;stroke:var(--sc-muted);stroke-width:1.5}
+#labels circle{fill:var(--sc-canvas);stroke:var(--sc-text);stroke-width:1.6}
+.narrow{display:none}
+/* In a narrow drawing the labels stay 11 px or more, and two of them move to the bottom corners. */
+@container (max-width:489px){
+  .wide{display:none}
+  .narrow{display:inline}
+  #labels text{font-size:18.5px}
+  #owner{transform:translate(-36px,0)}
+  .branch{transform:translate(-8px,180px)}
+  .next-step{transform:translate(-36px,18px)}
+}
+@container (max-width:399px){#labels text{font-size:22.5px}}
+@container (max-width:319px){#labels text{font-size:26px}}
+#flight.sent #owner{fill:var(--sc-accent)}
+
+/* You closed the chat */
+.split{display:grid;grid-template-columns:38% 1fr;gap:5%;padding-block:clamp(56px,6.1vw,88px);border-bottom:1px solid var(--sc-rule)}
+.split>div{min-width:0}
+.split h2+p{max-width:34ch;margin:22px 0}
+#pickup{padding-block:clamp(48px,5vw,72px);border-top:1px solid var(--sc-rule);border-bottom:0}
+#pickup p{margin-top:14px}
+#pickup h2+p{max-width:44ch;margin:24px 0 0}
+#pickup figure{padding:clamp(20px,2.4vw,34px);border:1px solid var(--sc-divider);background:var(--sc-tile)}
+#pickup figcaption{display:flex;flex-wrap:wrap;align-items:center;gap:0 .7em;color:var(--sc-accent)}
+blockquote{margin:14px 0 0;font-size:clamp(23px,2.2vw,32px);font-weight:700;line-height:1.15;letter-spacing:-.03em}
+#pickup .evidence{max-width:none;margin-top:22px;padding-top:18px;border-top:1px solid var(--sc-rule);font-size:15px}
+.evidence code{display:block;font-size:14px;line-height:1.7}
+.evidence code:first-of-type{margin-top:8px}
+#fly{margin-top:12px;text-align:left;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.22em}
+
+/* The task scene */
+#journey{position:relative;padding:0;overflow-anchor:none}
+#demo{padding:24px var(--edge);border-block:1px solid var(--sc-rule);background:var(--sc-canvas);scroll-margin:20px}
+#demo h2{margin:0;font-size:clamp(24px,2.2vw,30px);font-weight:700;line-height:1.1;letter-spacing:-.03em;text-transform:none}
+.tag{margin-right:14px;color:var(--sc-accent)}
+#demo>.line{align-items:baseline;white-space:nowrap}
+.meta{color:var(--sc-muted)}
+.meta:before{content:"";display:inline-block;width:8px;height:8px;margin-right:10px;background:var(--sc-accent)}
+#hint{color:var(--sc-muted)}
+#scrub{height:2px;margin-top:12px;background:var(--sc-rule);overflow:hidden}
+#scrub div{height:100%;background:var(--sc-accent);transform:scaleX(0);transform-origin:left}
+#journey:not(.guided) :is(#scrub,#hint){visibility:hidden}
+#route{width:min(100%,860px);margin:12px auto 0}
+#route text,#landing text{fill:var(--sc-text);font:500 15px var(--sc-font-mono);text-anchor:middle}
+#trail{fill:none;stroke:var(--sc-accent);stroke-width:2.2}
+#old-copy{--weight:15;--crease:12}
+/* The same dashes as the route below it. */
+#obsolete{stroke:var(--sc-accent);stroke-width:2.4;stroke-dasharray:4.4 3.6;stroke-dashoffset:.7}
+.station{fill:var(--sc-canvas);stroke:var(--sc-divider);stroke-width:1.8}
+.station.active{fill:var(--flame-25);stroke:var(--sc-accent)}
+.stop{fill:var(--sc-canvas);stroke:var(--sc-accent);stroke-width:2.4;stroke-linecap:square}
+.pin{fill:var(--sc-text)}
+.phase{margin:8px 0 10px -.03em;font-size:clamp(40px,4.6vw,72px);line-height:.95}
+#feedback{max-width:68ch;min-height:3.1em;font-size:18px}
+.record{display:flex;align-items:center;gap:20px;margin-top:18px;padding-top:4px;border-top:1px solid var(--sc-rule)}
+dl{display:grid;flex:1;grid-template-columns:1fr .8fr 1.1fr 1.3fr;gap:12px;align-items:center;margin:26px 0 18px}
+dt{color:var(--sc-muted)}
+dd{margin-top:4px;font:500 16px/1.5 var(--sc-font-mono);overflow-wrap:anywhere}
+[data-change]{color:var(--sc-accent)}
+.step{min-width:210px;min-height:48px;padding:0 20px;border:1px solid var(--sc-divider);font-size:16px;font-weight:600;text-align:center}
+.step:hover{border-color:var(--sc-accent)}
+noscript{display:block;padding-block:24px;color:var(--sc-muted)}
+
+/* Rows that open */
+details{border-bottom:1px solid var(--sc-rule)}
+summary{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:22px 0;font-size:21px;font-weight:600;line-height:1.3;letter-spacing:-.02em;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"+";color:var(--sc-accent);font:500 22px/1 var(--sc-font-mono)}
+details[open] summary:after{content:"−"}
+details p{padding-bottom:26px}
+.replay-log{padding-bottom:2px}
+.replay-log summary{font-size:17px;letter-spacing:-.01em}
+.replay-log pre{margin-bottom:20px}
+
+/* Setup */
+.host>.line,#setup-prompt>.line,#checkout>.line{gap:0 16px;min-height:48px;padding-inline:20px;border:1px solid var(--sc-divider);border-bottom:0;background:var(--sc-surface)}
+.line .tiny{padding-block:12px}
+.line+pre{border-top-color:var(--sc-rule)}
+#setup-prompt{margin-top:26px}
+#setup-prompt pre{font:inherit;font-size:16px;line-height:1.5}
+.copy{font-size:15px;font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.manual h3+p{margin-top:10px}
+#checkout{margin:24px 0 16px}
+.next{margin:34px 0 14px;color:var(--sc-text)}
+#choices{display:flex;border:1px solid var(--sc-divider)}
+#choices button{flex:1;min-height:48px;padding:0 12px;font-weight:600;white-space:nowrap}
+#choices button+button{border-left:1px solid var(--sc-divider)}
+#choices [aria-pressed=true]{background:var(--sc-accent);color:var(--sc-on-accent)}
+/* The cells touch, so their focus ring lies inside. */
+#choices button:focus-visible{outline-offset:-7px}
+#choices [aria-pressed=true]:focus-visible{outline-color:var(--sc-on-accent)}
+.host{padding-top:26px}
+.host h3,#verify h3{font-size:22px}
+.host p{margin-top:12px}
+.host .line{margin-top:20px}
+#verify{margin-top:26px;padding:24px 0;border-block:1px solid var(--sc-rule)}
+#verify p{margin-top:10px}
+.warning{margin-top:24px;font-size:16px}
+
+/* What's automatic */
+.questions details:first-child summary{padding-top:5px}
+#landing{width:min(100%,390px);margin-top:34px;overflow:hidden}
+#landing [data-sheet]{transform-box:fill-box;transform-origin:50% 95%}
+#file-back{fill:var(--surface-55);stroke:var(--sc-divider);stroke-width:1.8}
+#file-front{fill:var(--sc-tile);stroke:var(--sc-divider);stroke-width:1.8}
+#file-front .corner{fill:var(--tile-75)}
+#file-front .ink{fill:none;stroke:var(--sc-accent);stroke-width:3}
+
+footer{flex-wrap:wrap;gap:4px 28px;padding-block:22px}
+footer nav{flex-wrap:wrap}
+.home{display:inline-flex;align-items:center;margin-right:auto;color:var(--sc-muted);font-size:15px}
+
+@media(min-width:1051px){#install>div:first-child{position:sticky;top:32px;align-self:start}}
+@media(max-width:1050px){
+  .intro{max-width:34ch}
+  .split{grid-template-columns:33% 1fr}
+  #install{grid-template-columns:100%;gap:40px}
+  #install h2+p,.warning{max-width:64ch}
+  .record{display:block}
+  dl{grid-template-columns:1fr .7fr 1fr 1.3fr;margin:14px 0}
+}
+@media(max-width:900px){
+  .split{grid-template-columns:100%;gap:32px}
+  .split h2+p{max-width:48ch}
+  #hint,.meta{font:14px/1.5 var(--sc-font-sans);letter-spacing:0}
+}
+@media(max-width:780px){
+  header{min-height:70px}
+  header nav a:first-child{display:none}
+  /* The longest line of each headline fills the column: 6.3 em and 10.3 em. */
+  h1{font-size:min(84px,calc(var(--column)/6.35))}
+  h3{font-size:24px}
+  .hero{grid-template-columns:100%;gap:26px;padding-block:44px 30px}
+  .hero figure{width:min(100%,530px);margin:auto}
+  .intro{max-width:42ch}
+  .actions{margin-top:24px}
+  .split,#pickup{padding-block:52px}
+  .line{flex-wrap:wrap}
+  #demo{padding-block:16px}
+  #demo h2{font-size:21px}
+  .tag{display:none}
+  #route{margin-block:16px}
+  #route text{font-size:18px}
+  .phase{font-size:min(64px,calc(var(--column)/10.5))}
+  #feedback{min-height:4.65em;font-size:16px}
+  .record{margin-top:10px}
+  dl{grid-template-columns:.9fr 1.1fr;gap:10px 12px}
+  dd{margin:0;font-size:14px}
+  .step{width:100%}
+  .host>.line,#setup-prompt>.line,#checkout>.line,pre{padding-inline:16px}
+  #choices button{flex:auto;padding:0 8px;font-size:15px}
+  footer nav{margin-left:-12px}
+  #landing{width:min(70%,290px);margin-top:22px}
+  #landing text{font-size:19px}
+}
+@media(max-width:600px){#hint{display:none}#route text{font-size:21px}}
+@media(max-width:470px){.meta{font-size:13px}.meta:before{margin-right:7px}#route text{font-size:25px}}
+@media(max-width:350px){
+  .brand{gap:8px;font-size:18px}
+  nav{margin-right:-8px;font-size:14px}
+  nav a{padding-inline:8px}
+  #route text{font-size:29px}
+  #landing text{font-size:23px}
+  dd{font-size:13px}
+}
 @media(pointer:coarse) and (forced-colors:none) and (prefers-reduced-motion:no-preference){
   @supports(animation-timeline:scroll()){
     html{scrollbar-width:none}
-    [data-page-scrollbar]{position:fixed;right:2px;top:0;width:3px;height:12dvh;background:var(--hot);pointer-events:none;animation:track linear both;animation-timeline:scroll(root)}
+    [data-page-scrollbar]{position:fixed;right:2px;top:0;width:3px;height:12dvh;background:var(--sc-accent);pointer-events:none;animation:track linear both;animation-timeline:scroll(root)}
     @keyframes track{to{transform:translateY(88dvh)}}
   }
 }
-#demo h2{font-size:clamp(24px,2.2vw,30px);letter-spacing:-.035em}
-.manual h3+p{margin-top:10px}.manual .next{margin:34px 0 16px;font-size:15px}.manual #checkout+p{margin-bottom:6px}
-@media(min-width:1051px){#install>div:first-child{position:sticky;top:32px;align-self:start}}
-#checkout{min-width:0;margin-top:24px}#checkout pre{font-size:14px;margin:0 0 12px}
-#install .warning{margin-top:24px;font-size:16px}
-@media(max-width:1050px){#install{grid-template-columns:100%;gap:36px}#install h2+p,#install .warning{max-width:64ch}}
-#journey{position:relative;overflow-anchor:none}
-#demo{background:var(--bg);padding-block:24px}
-#demo .meta:before{background:var(--hot)}
-#route{display:block;width:min(100%,860px);margin:12px auto 0;overflow:visible}
-#labels text{paint-order:stroke;stroke:var(--bg);stroke-width:7px;stroke-linejoin:round}
-#route text,#landing text{font:17px var(--mono);fill:var(--fg)}
-#route .station{fill:var(--bg);stroke:#a3b4b9;stroke-width:1.5}
-#route .active{stroke:var(--hot);fill:#482619}
-#demo .phase{font-size:clamp(32px,3.6vw,54px);letter-spacing:-.04em;line-height:1.1;margin:8px 0 10px}
-#feedback{min-height:3.1em;max-width:68ch;font-size:18px}
-#demo .record{border-top:1px solid var(--line);margin-top:18px;padding-top:4px}
-#demo .step{min-width:210px;text-align:center}
-#demo [data-change]{color:var(--hot)}
-#pickup{border-top:1px solid var(--line);border-bottom:0;padding-block:clamp(35px,5vw,72px)}
-#pickup h2{font-size:clamp(34px,4vw,56px)}#pickup p{margin:14px 0 0}#pickup h2+p{margin-top:22px;max-width:44ch}
-#pickup figure{border:1px solid var(--line);border-radius:6px;padding:clamp(18px,2.2vw,32px)}
-#pickup figcaption,#setup-prompt .tiny{color:var(--hot);font:14px var(--mono)}
-#pickup blockquote{margin:14px 0;font-size:clamp(22px,2.1vw,32px);line-height:1.22;letter-spacing:-.03em}
-#pickup code{font-size:.9em}#setup-prompt{margin:24px 0}#setup-prompt pre{font:inherit;color:var(--fg);line-height:1.5}
-#verify{margin:26px 0 12px;padding:20px 0;border-block:1px solid var(--line)}#verify p{margin-top:10px}
-#fly{margin-top:12px;text-decoration:underline;text-underline-offset:.22em;text-align:left}
-#pickup .evidence{font-size:15px;margin-top:22px;padding-top:18px;border-top:1px solid var(--line);max-width:none}#pickup .evidence code{display:block;color:var(--fg)}#pickup .evidence code:first-of-type{margin-top:8px}
-#scrub{height:2px;background:var(--line);margin-top:12px;overflow:hidden}
-#scrub div{height:100%;background:var(--hot);transform-origin:left;transform:scaleX(0)}
-#journey:not(.guided) #scrub,#journey:not(.guided) #hint{visibility:hidden}
-#hint{color:var(--dim);font-size:15px}
-.replay-log summary{font-size:17px}
-.replay-log{padding-bottom:2px}
-#landing{display:block;margin-top:32px;width:min(100%,390px);overflow:hidden}
-#landing .ink{stroke:var(--hot);stroke-width:3;stroke-linecap:round}
-#landing [data-sheet]{transform-box:fill-box;transform-origin:50% 95%}
-@media(max-width:1050px){
-  #demo .record{display:flex;flex-wrap:wrap;gap:0;margin-bottom:0}
-  #demo dl{flex-basis:100%;margin:14px 0}
-  #demo .record>div{width:100%}
-}
-@media(max-width:780px){
-  #demo{padding-block:16px}#demo>.line{flex-direction:row;align-items:center}
-  #demo .tag{display:none}#demo .meta{font-size:14px}#demo h2{font-size:21px}
-  #route text{font-size:24px}#route{margin-block:16px}
-  #demo .phase{font-size:clamp(26px,6vw,36px)}#feedback{font-size:16px;min-height:4.65em}
-  #demo dl{gap:10px 12px}#demo dd{margin:0}#demo .record{margin-top:10px}
-  #demo .step{width:100%}#demo #hint{font-size:14px}
-  #landing{width:min(70%,290px);margin:18px 0 0}
-}
-@media(max-width:470px){#demo #hint{display:none}#demo .meta{font-size:13px;gap:5px}#route text{font-size:27px}}
 @media(prefers-reduced-motion:no-preference){
   html{scroll-behavior:smooth}
-  :root{--settle:cubic-bezier(.2,.84,.28,1);--enter:620ms;--swap:330ms}
   #journey.guided:after{content:"";display:block;height:132svh}
   .guided #demo{position:sticky;top:var(--pin);z-index:1}
-  #demo .line{gap:10px}
-  #blueprint{animation:unfold 1.15s var(--settle)}
+  .beat{animation:rise var(--sc-motion-reveal) var(--sc-ease) backwards}
+  .beat+.beat{animation-delay:90ms}
+  @keyframes rise{from{opacity:0;transform:translateY(28px)}}
+  #blueprint{animation:unfold 1.15s var(--sc-ease)}
   @keyframes unfold{from{transform:translateY(-32px);opacity:.45}}
-  .arrive{animation:arrive var(--enter) var(--settle) var(--delay,0ms) backwards}
-  @keyframes arrive{from{opacity:.48;translate:0 19px}}
-  .host:not([hidden]) h3,.host:not([hidden]) pre,.questions details[open] p{animation:unpack var(--swap) var(--settle)}
+  /* The notes are drawn from their pins when the sheets are nearly in place. */
+  #labels path{animation:draw var(--sc-motion-reveal) var(--sc-ease) 520ms backwards}
+  #labels :is(circle,text){animation:appear var(--sc-motion-panel) var(--sc-ease) 480ms backwards}
+  #labels text{animation-delay:760ms}
+  @keyframes draw{from{stroke-dasharray:1 1;stroke-dashoffset:1}to{stroke-dasharray:1 1;stroke-dashoffset:0}}
+  @keyframes appear{from{opacity:0}}
+  .arrive{animation:arrive var(--sc-motion-reveal) var(--sc-ease) var(--delay,0ms) backwards}
+  .waiting{opacity:0}
+  @keyframes arrive{from{opacity:0;translate:0 19px}}
+  .host:not([hidden]) :is(h3,pre),.questions details[open] p{animation:unpack var(--sc-motion-panel) var(--sc-ease)}
   @keyframes unpack{from{opacity:.55;translate:0 9px}}
-  #choices button,.step,.button,summary:after{transition:color .15s,background-color .15s,border-color .15s,transform .15s}
-  button:active{transform:translateY(1px)}
-  .button svg{transition:translate .18s var(--settle)}
+  a,button,summary,summary:after{transition:color var(--sc-motion-fast),background-color var(--sc-motion-fast),border-color var(--sc-motion-fast),transform var(--sc-motion-fast)}
+  .station,dd{transition:fill var(--sc-motion-fast),stroke var(--sc-motion-fast),color var(--sc-motion-fast)}
+  .button svg{transition:translate var(--sc-motion-fast) var(--sc-ease)}
+  .button:active,button:active{transform:translateY(1px)}
   @media(hover:hover){.button:hover svg{translate:3px 0}summary:hover:after{transform:scale(1.18)}}
 }
-@media print{#journey.guided:after{display:none}.guided #demo{position:static}}
+/* High contrast paints a plate behind each line. Tight display lines would cover each other. */
+@media(forced-colors:active){h1,h2,.phase{forced-color-adjust:none;color:CanvasText}.button,#choices [aria-pressed=true]{border:1px solid}}
+/* On paper the canvas is white. */
+@media print{
+  :root{color-scheme:light;--sc-canvas:#FFFFFF;--sc-surface:#FFFFFF;--sc-tile:#FFFFFF;--sc-text:#080B0D;--sc-muted:#22282D}
+  #journey.guided:after{display:none}
+  .guided #demo{position:static}
+  .waiting{opacity:1}
+}
 </style>
 </head>
 <body id="top">
 <span data-page-scrollbar aria-hidden="true"></span>
 <a class="skip" href="#main">Skip to content</a>
 <header>
-<a class="brand" href="#top"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 32"><path fill="#ff6535" d="M1 15 35 2 17 17 17 27 12 18Z"/><path fill="#ff9762" d="M19 18 35 2 29 30Z"/></svg>agent-inflight</a>
+<a class="brand" href="#top"><img src="badge.svg" width="44" height="44" alt="">agent inflight</a>
 <nav aria-label="Main"><a href="#questions">FAQ</a><a href="#install">Install</a><a href="https://github.com/scubamount/agent-inflight/tree/feat/native-integrations-site">GitHub</a></nav>
 </header>
 <main id="main">
 <section class="hero" data-hero-short aria-labelledby="headline">
 <div>
-<h1 id="headline">New session.<br><span>Same task.</span></h1>
+<h1 id="headline"><span class="beat">New session.</span> <span class="beat">Same tas<span class="open">k</span>.</span></h1>
 <p class="intro">Ask “Where did we leave off?” The plugin automatically gives Claude Code, Codex or Hermes a brief on open work when you start a session. No recap to paste.</p>
-<div class="actions"><a class="button" href="#install">Connect your agent <svg width="21" height="16" aria-hidden="true"><path d="M1 8h18m-7-7 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg></a><a href="#pickup">See what it finds</a></div></div>
+<div class="actions"><a class="button" href="#install">Connect your agent <svg width="21" height="16" aria-hidden="true"><path d="M1 8h18M13 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></a><a href="#pickup">See what it finds</a></div></div>
 <figure><svg id="flight" viewBox="0 0 640 492" role="img" aria-labelledby="drawing" xmlns="http://www.w3.org/2000/svg">
 <title id="drawing">Exploded paper plane: a task carries its branch and next step to a new owner.</title>
 <defs>
-  <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".9" fill="#485054"/></pattern>
-  <pattern id="etch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(28)"><path d="M0 0V5" stroke="#ffb885" stroke-width="1.6"/></pattern>
-  <pattern id="shade" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)"><path d="M0 0V5" stroke="#7a99a5" stroke-width="1.6"/></pattern>
-  <g id="paper" stroke-linejoin="round" stroke-width="1.35">
-    <path d="M55 174 545 43 206 203Z"/>
-    <path d="M206 203 545 43 226 292Z"/>
-    <path d="M226 292 545 43 254 224Z"/>
-    <path d="M254 224 545 43 411 289Z"/>
-  </g>
+  <!-- One sheet has four faces. All planes on this page use them, so the sheets close without a gap. -->
+  <g id="faces"><path class="wing" d="M55 174 545 43 206 203Z"/><path class="keel" d="M206 203 545 43 226 292Z"/><path class="inside" d="M226 292 545 43 254 224Z"/><path class="front" d="M254 224 545 43 411 289Z"/></g>
+  <g id="paper"><use href="#faces"/><path class="fold" d="M206.4 203.8L545 43 205.6 202.2ZM254.5 224.8L545 43 253.5 223.2Z"/><path class="edge" d="M226 292 254 224 411 289M55 174 545 43 411 289 292.6 240 226 292 206 203Z"/></g>
+  <!-- The small plane has wider folds and no hatching: it is 80 px long on a wide screen and 40 px on a phone. -->
+  <g id="plane"><path class="halo" d="M55 174 545 43 411 289 292.6 240 226 292 206 203Z"/><use href="#faces"/><path class="fold" d="M209.4 210.2L545 43 202.6 195.8ZM258.2 230.8L545 43 249.8 217.2Z"/></g>
 </defs>
-<rect x="12" y="10" width="612" height="464" fill="url(#dots)" opacity=".65"/>
-<g fill="none" stroke="#747f83"><path d="M12 18h14m-7-7v14m590-7h14m-7-7v14M12 470h14m-7-7v14m590-7h14m-7-7v14"/></g>
-<g id="guides" stroke="#879699" stroke-dasharray="3 6" fill="none"><path d="M55 174v145m151-116v145m20-56v145m28-213v145m157-80v145M545 43v145"/></g>
-<g id="blueprint">
-<g id="bottom" transform="translate(0 145)"><use href="#paper" fill="#181f22" stroke="#7d959c"/><path d="M254 224 545 43 411 289Z" fill="url(#shade)" opacity=".6"/></g>
-<g id="middle" transform="translate(0 73)"><use href="#paper" fill="#243136" stroke="#a9bec4"/><path d="M55 174 545 43 206 203Z" fill="url(#shade)"/><path d="M206 203 545 43 226 292Z" fill="#101718" stroke="#a9bec4"/></g>
+<path class="dots" stroke-dasharray="1.6 16.4" d="M11.2 12h614M11.2 30h614M11.2 48h614M11.2 66h614M11.2 84h614M11.2 102h614M11.2 120h614M11.2 138h614M11.2 156h614M11.2 174h614M11.2 192h614M11.2 210h614M11.2 228h614M11.2 246h614M11.2 264h614M11.2 282h614M11.2 300h614M11.2 318h614M11.2 336h614M11.2 354h614M11.2 372h614M11.2 390h614M11.2 408h614M11.2 426h614M11.2 444h614M11.2 462h614M11.2 480h614"/>
+<path class="cross" d="M5 12h14m-7-7v14m605-7h14m-7-7v14"/>
+<path class="guide" id="guides" d="M55 174v145m151-116v145m20-56v145m28-213v145m157-80v145M545 43v145"/>
+<!-- Hatch lines lie 62 degrees to the baseline. They stand closer together towards the nose. -->
+<g id="blueprint" class="paper">
+<g id="bottom" transform="translate(0 145)"><use href="#paper"/><path class="hatch" d="M264.9 221.4L267.2 225.7M271.3 217.4L278.1 230.2M277.7 213.4L289 234.7M284 209.5L299.7 239.2M290.2 205.6L310.4 243.6M296.4 201.8L320.9 247.9M302.5 198L331.3 252.2M308.5 194.2L341.6 256.5M314.5 190.5L351.8 260.7M320.4 186.8L361.9 264.9M326.2 183.2L371.9 269M332 179.6L381.7 273.1M337.7 176L391.5 277.1M343.4 172.5L401.2 281.1M349 169L409.9 283.6M354.6 165.6L413.7 276.8M360 162.2L417.4 270M365.5 158.8L421 263.3M370.8 155.4L424.6 256.6M376.2 152.1L428.2 250.1M381.4 148.9L431.8 243.6M386.6 145.6L435.3 237.1M391.8 142.4L438.7 230.8M396.9 139.3L442.2 224.5M401.9 136.1L445.6 218.2M406.9 133L448.9 212.1M411.8 130L452.2 206M416.7 126.9L455.5 199.9M421.5 123.9L458.8 194M426.3 120.9L462 188.1M431 118L465.2 182.2M435.7 115.1L468.3 176.4M440.4 112.2L471.5 170.7M444.9 109.4L474.5 165M449.5 106.5L477.6 159.4M454 103.8L480.6 153.9M458.4 101L483.6 148.4M462.8 98.3L486.6 143M467.1 95.6L489.5 137.6M471.4 92.9L492.4 132.3M475.7 90.2L495.2 127M479.9 87.6L498.1 121.8M484 85L500.9 116.7M488.2 82.5L503.6 111.6M492.2 79.9L506.4 106.6M496.3 77.4L509.1 101.6M500.3 75L511.8 96.6M504.2 72.5L514.5 91.8M508.1 70.1L517.1 86.9M512 67.7L519.7 82.2M515.8 65.3L522.3 77.4M519.6 62.9L524.8 72.8M523.3 60.6L527.3 68.1M527 58.3L529.8 63.5M530.7 56L532.3 59"/></g>
+<g id="middle" transform="translate(0 73)"><use href="#paper"/><path class="hatch" d="M81.9 170.4L85 176.2M89.3 168.4L94.4 178M96.7 166.5L103.8 179.8M104 164.5L113.1 181.6M111.2 162.6L122.2 183.4M118.4 160.7L131.3 185.1M125.4 158.8L140.3 186.8M132.5 156.9L149.3 188.5M139.4 155.1L158.1 190.2M146.3 153.2L166.9 191.9M153.1 151.4L175.5 193.6M159.9 149.6L184.1 195.2M166.5 147.8L192.6 196.9M173.2 146L201.1 198.5M179.7 144.3L208.3 198M186.2 142.5L214.2 195.2M192.7 140.8L220.1 192.5M199 139.1L225.9 189.7M205.4 137.4L231.7 187M211.6 135.8L237.4 184.3M217.8 134.1L243.1 181.6M223.9 132.5L248.7 179M230 130.8L254.2 176.4M236 129.2L259.7 173.8M242 127.6L265.2 171.2M247.9 126.1L270.6 168.7M253.8 124.5L275.9 166.1M259.5 122.9L281.2 163.6M265.3 121.4L286.4 161.2M271 119.9L291.6 158.7M276.6 118.4L296.8 156.3M282.2 116.9L301.9 153.9M287.7 115.4L306.9 151.5M293.2 113.9L311.9 149.2M298.6 112.5L316.8 146.8M304 111.1L321.7 144.5M309.3 109.6L326.6 142.2M314.5 108.2L331.4 139.9M319.8 106.8L336.2 137.7M324.9 105.5L340.9 135.5M330 104.1L345.6 133.3M335.1 102.7L350.2 131.1M340.1 101.4L354.8 128.9M345.1 100.1L359.3 126.8M350 98.7L363.8 124.7M354.9 97.4L368.3 122.6M359.7 96.2L372.7 120.5M364.5 94.9L377 118.4M369.3 93.6L381.4 116.4M374 92.4L385.6 114.3M378.6 91.1L389.9 112.3M383.2 89.9L394.1 110.4M387.8 88.7L398.3 108.4M392.3 87.4L402.4 106.4M396.8 86.3L406.5 104.5M401.2 85.1L410.5 102.6M405.6 83.9L414.5 100.7M409.9 82.7L418.5 98.8M414.3 81.6L422.4 97M418.5 80.4L426.3 95.1M422.7 79.3L430.2 93.3M426.9 78.2L434 91.5M431.1 77.1L437.8 89.7M435.2 76L441.6 88M439.3 74.9L445.3 86.2M443.3 73.8L448.9 84.5M447.3 72.7L452.6 82.7M451.2 71.7L456.2 81M455.1 70.6L459.8 79.4M459 69.6L463.3 77.7M462.9 68.6L466.8 76M466.7 67.6L470.3 74.4M470.4 66.6L473.7 72.8M474.2 65.6L477.1 71.2M477.9 64.6L480.5 69.6M481.5 63.6L483.9 68M485.2 62.6L487.2 66.4M488.7 61.7L490.5 64.9"/></g>
 </g>
-<g id="airframe"><g id="wing" stroke-linejoin="round" stroke-width="1.5">
-  <path fill="#ff7037" stroke="#ffb787" d="M55 174 545 43 206 203Z"/>
-  <path fill="url(#etch)" d="M55 174 545 43 206 203Z"/>
-  <path fill="#c73a0d" stroke="#fc783f" d="M206 203 545 43 226 292Z"/>
-  <path fill="#85250e" stroke="#ff6227" d="M226 292 545 43 254 224Z"/>
-  <path fill="#ff5724" stroke="#ff9061" d="M254 224 545 43 411 289Z"/>
-  <path fill="none" stroke="#ffba86" d="M254 224 545 43 55 174"/>
-  <path d="M349 248 426 180l-45 82m-17-8 33-35-21 40" fill="none" stroke="#ffb78c" opacity=".85"/>
-</g></g>
-<g id="labels"><g stroke="#e4e5da" fill="none"><path d="M194 156 141 81H52M469 255l43 31h97M333 407l-39 50h-93"/><circle cx="194" cy="156" r="4"/><circle cx="469" cy="255" r="4"/><circle cx="333" cy="407" r="4"/></g>
-<g font-family="ui-monospace, Menlo, monospace" font-size="16" fill="#f6f3e8"><text id="owner" x="52" y="70">build-7</text><text x="609" y="309" text-anchor="end">fix/rounding</text><text x="201" y="446" text-anchor="end">Review the diff</text></g>
+<g id="airframe" class="flame">
+  <use href="#faces"/><path class="hatch" d="M83.4 169.5L80.1 175.8M93.2 166.9L87.7 177.2M103 164.3L95.3 178.7M112.6 161.7L102.8 180.1M122.1 159.2L110.2 181.5M131.4 156.7L117.5 182.9M140.7 154.2L124.7 184.3M149.8 151.8L131.8 185.7M158.8 149.3L138.8 187M167.7 147L145.7 188.4M176.5 144.6L152.6 189.7M185.2 142.3L159.3 191M193.8 140L166 192.3M202.3 137.7L172.6 193.5M210.6 135.5L179.1 194.8M218.9 133.3L185.5 196M227.1 131.1L191.9 197.2M235.1 129L198.2 198.4M243.1 126.8L204.4 199.6M250.9 124.7L212.8 196.5M258.7 122.6L221.7 192.3M266.4 120.6L230.4 188.1M273.9 118.6L239.1 184.1M281.4 116.6L247.7 180M288.8 114.6L256.1 176M296.1 112.7L264.5 172.1M303.3 110.7L272.7 168.2M310.4 108.8L280.9 164.4M317.4 107L288.9 160.6M324.3 105.1L296.8 156.8M331.2 103.3L304.7 153.1M337.9 101.5L312.4 149.5M344.6 99.7L320.1 145.8M351.2 97.9L327.6 142.3M357.7 96.2L335.1 138.8M364.1 94.5L342.4 135.3M370.5 92.8L349.7 131.9M376.8 91.1L356.9 128.5M383 89.4L364 125.1M389.1 87.8L371 121.8M395.1 86.2L377.9 118.5M401.1 84.6L384.7 115.3M407 83L391.5 112.1M412.8 81.5L398.1 109M418.5 79.9L404.7 105.9M424.2 78.4L411.2 102.8M429.8 76.9L417.6 99.8M435.3 75.4L424 96.8M440.8 74L430.2 93.9M446.2 72.5L436.4 90.9M451.5 71.1L442.5 88.1M456.8 69.7L448.5 85.2M462 68.3L454.5 82.4M467.1 66.9L460.4 79.6M472.2 65.6L466.2 76.9M477.2 64.2L471.9 74.2M482.1 62.9L477.6 71.5M487 61.6L483.2 68.9M491.8 60.3L488.7 66.3M496.6 59L494.1 63.7M501.3 57.8L499.5 61.2"/><path class="fold" d="M206.7 204.5L545 43 205.3 201.5ZM254.9 225.4L545 43 253.1 222.6Z"/>
+  <path class="edge" d="M254 224 411 289M55 174 545 43 411 289 292.6 240 226 292 206 203Z"/>
+  <path d="M226 292 254 224M349.4 224.9L428 176 383.8 257.2M365.2 229.5L403 206 381.6 245.4" fill="none" stroke="var(--sc-canvas)" stroke-width="2.2"/>
+</g>
+<path class="cross wide" d="M5 480h14m-7-7v14m605-7h14m-7-7v14"/>
+<g id="labels">
+  <path class="gap wide" pathLength="1" d="M194 156 122 84H48M450 256 494 300H624M333 366 237 462H48"/><path class="lead wide" pathLength="1" d="M194 156 122 84H48M450 256 494 300H624M333 366 237 462H48"/>
+  <path class="gap narrow" pathLength="1" d="M194 156 122 84H12M450 256 624 430V480H400M333 366V480H12"/><path class="lead narrow" pathLength="1" d="M194 156 122 84H12M450 256 624 430V480H400M333 366V480H12"/>
+  <circle cx="194" cy="156" r="4.5"/><circle cx="450" cy="256" r="4.5"/><circle cx="333" cy="366" r="4.5"/>
+  <text id="owner" x="48" y="74">build-7</text><text class="branch" x="624" y="290" text-anchor="end">fix/rounding</text><text class="next-step" x="48" y="452">Review the diff</text>
 </g></svg></figure>
 </section>
 <section class="split" id="pickup" aria-labelledby="pickup-title">
 <div><h2 id="pickup-title">You closed the chat.</h2>
 <p>Claude Code left a new file in your billing project. No manual task entry. You open Codex in the same repo, with both plugins using the same local tracker.</p>
 <p>On startup, the plugin checks for Git changes it can trace to the session that ended. It can update the tracker without changing your code or taking ownership of the task.</p></div>
-<figure><figcaption>Claude Code → Codex · Example</figcaption>
+<figure><figcaption>Claude Code <svg width="20" height="12" role="img" aria-label="to"><path d="M1 6h16M12 1l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg> Codex · Example</figcaption>
 <blockquote>“What did I leave unfinished?”</blockquote>
 <p>Codex already knows to look in the billing project. The plugin found one new file that Git isn’t tracking. You can ask Codex to review it without digging through the old chat.</p>
 <p class="evidence">From the startup brief and its linked entry:<code>audit: ~/billing: owed work.</code><code>uncommitted: 1 untracked</code></p>
@@ -183,28 +382,23 @@ html{overscroll-behavior-y:none}nav a,button{min-width:44px;justify-content:cent
 <div class="line"><h2><span class="tag">#4e0028</span>Fix invoice rounding</h2><span id="hint">Scroll to follow the task</span><span class="meta">Saved task · <span id="count">1 / 3</span></span></div>
 <div id="scrub" aria-hidden="true"><div></div></div>
 <svg id="route" viewBox="0 0 720 205" aria-hidden="true">
-  <defs>
-    <path id="arc" d="M76 121 C215 2 505 2 644 121"/>
-    <pattern id="plot" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1" fill="#364347"/></pattern>
-  </defs>
-  <rect width="720" height="154" fill="url(#plot)"/>
-  <g fill="none" stroke="#73888e" stroke-width="1.6" stroke-dasharray="4 7">
-    <use href="#arc"/><path d="M76 121H644" opacity=".5"/>
-  </g>
-  <use id="trail" href="#arc" stroke-dasharray="0 1000" fill="none" stroke="#ff703e" stroke-width="2"/>
+  <defs><path id="arc" d="M76 121 C215 2 505 2 644 121"/></defs>
+  <path class="dots" stroke-dasharray="1.6 16.15" d="M4.2 14.5h712M4.2 32.25h712M4.2 50h712M4.2 67.75h712M4.2 85.5h712M4.2 103.25h712M4.2 121h55M643.2 121h73M4.2 138.75h712"/>
+  <use class="gap" href="#arc"/><use class="guide" href="#arc"/><path class="guide" d="M76 121H644"/>
+  <use id="trail" href="#arc" stroke-dasharray="0 1000"/>
   <g id="attempt" opacity="0">
-    <path id="obsolete" stroke="#ff996a" stroke-width="2" stroke-dasharray="7 6" d="M76 121H336"/>
-    <g id="old-copy"><use href="#paper" fill="#283539" stroke="#ffab80" stroke-width="14" transform="rotate(27) scale(.096) translate(-300 -168)"/></g>
+    <path id="obsolete" d="M76 121H336"/>
+    <g id="old-copy" class="paper"><use href="#paper" transform="rotate(27) scale(.096) translate(-300 -168)"/></g>
   </g>
   <g id="retry" opacity="0">
-    <g transform="translate(360 121)" fill="#111516" stroke="#ffa579" stroke-width="2.5"><circle r="17"/><path d="M-6-6 6 6M-6 6 6-6"/></g>
-    <text x="360" y="183" text-anchor="middle">rev 1 refused</text>
+    <g class="stop" transform="translate(360 121)"><circle r="20"/><path d="M-6.5-6.5 6.5 6.5M-6.5 6.5 6.5-6.5"/></g>
+    <text x="360" y="183">rev 1 refused</text>
   </g>
-  <circle class="station active" id="source" cx="76" cy="121" r="15"/>
-  <circle class="station" id="destination" cx="644" cy="121" r="15"/>
-  <g fill="#f4f3eb"><circle cx="76" cy="121" r="4"/><circle cx="644" cy="121" r="4"/></g>
-  <g text-anchor="middle"><text x="76" y="183">build-7</text><text x="644" y="183">review-3</text></g>
-  <g id="courier" transform="translate(76 121)"><use href="#wing" transform="scale(.143) translate(-300 -168)"/></g>
+  <circle class="station active" id="source" cx="76" cy="121" r="20"/>
+  <circle class="station" id="destination" cx="644" cy="121" r="20"/>
+  <circle class="pin" cx="76" cy="121" r="4"/><circle class="pin" cx="644" cy="121" r="4"/>
+  <text x="76" y="183">build-7</text><text x="644" y="183">review-3</text>
+  <g id="courier" class="flame" transform="translate(76 121)"><use href="#plane" transform="scale(.143) translate(-300 -168)"/></g>
 </svg>
 <h3 class="phase" id="phase">The tests passed.</h3>
 <p id="feedback" aria-live="polite">You ask the agent to save what’s next. It records “Review the diff” on the rounding fix.</p>
@@ -278,16 +472,14 @@ inflight path</pre>
 <p class="warning">Already using agent-inflight? Back up your tracker first. The preview refuses to overwrite an older installation it cannot verify.</p>
 </div></section>
 <section class="split" id="questions">
-<div><h2>What’s automatic?</h2>
+<div><h2>What’s automati<span class="open">c</span>?</h2>
 <svg id="landing" data-moment="landing" aria-hidden="true" viewBox="0 0 390 234">
-  <rect width="390" height="215" fill="url(#plot)"/>
-  <path d="M8 95Q87 -20 191 67" fill="none" stroke="#849499" stroke-dasharray="4 6"/>
-  <g id="delivery" transform="translate(190 86)"><use href="#wing" transform="rotate(42) scale(.18) translate(-300 -168)"/></g>
-  <g data-sheet id="file-back" fill="#233033" stroke="#8ca6aa" stroke-width="1.5"><path d="M91 69H242L278 105V191H91Z"/></g>
-  <g data-sheet id="file-front" fill="#151b1c" stroke="#afbdc1" stroke-width="1.5"><path d="M103 56H254L290 92V191H103Z"/><path d="M254 56V92H290" fill="#39494c"/>
-    <path class="ink" d="M127 92H168M127 113H249M127 133H228M127 153H194"/>
-  </g>
-  <text x="195" y="223" text-anchor="middle">inflight.md</text>
+  <path class="dots" stroke-dasharray="1.6 16.4" d="M0 11h380M0 29h380M0 47h380M0 65h380M0 83h380M0 101h380M0 119h380M0 137h380M0 155h380M0 173h380M0 191h380"/>
+  <path class="gap" d="M0 111.6C22 103.2 44 83.4 66 68.5C88.1 53.6 110.2 45.7 132.2 52.7C154.8 59.8 177.4 82.4 200 106"/><path class="guide" d="M0 111.6C22 103.2 44 83.4 66 68.5C88.1 53.6 110.2 45.7 132.2 52.7C154.8 59.8 177.4 82.4 200 106"/>
+  <g id="delivery" class="flame" transform="translate(190 86)"><use href="#plane" transform="rotate(42) scale(.18) translate(-300 -168)"/></g>
+  <path data-sheet id="file-back" d="M91 69H242L278 105V191H91Z"/>
+  <g data-sheet id="file-front"><path d="M103 56H254L290 92V191H103Z"/><path class="corner" d="M254 56V92H290Z"/><path class="ink" d="M127 92H168M127 113H249M127 133H228M127 153H194"/></g>
+  <text x="195" y="223">inflight.md</text>
 </svg></div>
 <div class="questions">
 <details open><summary>Do I have to write a handoff every time?</summary><p>No. Plugins put relevant open entries into the agent’s context. Claude Code and Codex can also detect unfinished Git work in recorded repos on startup. That check is time-limited and skips ambiguous changes. Ask your agent to save decisions and next steps that Git can’t show. Taking ownership is a separate action.</p></details>
@@ -298,7 +490,7 @@ inflight path</pre>
 <details><summary>Can I keep my tracker after uninstalling?</summary><p>Yes. Disconnect each plugin first. Preview removal with <code>./uninstall.sh</code> in the checkout. Use <code>./uninstall.sh --apply</code> only after checking the plan. The tracker and archive stay on disk.</p></details>
 </div></section>
 </main>
-<footer><a class="brand" href="#top"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 32"><path fill="#ff6535" d="M1 15 35 2 17 17 17 27 12 18Z"/><path fill="#ff9762" d="M19 18 35 2 29 30Z"/></svg>agent-inflight</a><nav aria-label="Resources"><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/reference.md">CLI reference</a><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/hook-protocol.md">Hooks</a><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/LICENSE">Apache 2.0</a></nav></footer>
+<footer><a class="brand" href="#top"><img src="badge.svg" width="44" height="44" alt="">agent inflight</a><a class="home" href="https://scubalabs.pages.dev/">Part of Scuba Labs</a><nav aria-label="Resources"><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/reference.md">CLI reference</a><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/hook-protocol.md">Hooks</a><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/LICENSE">Apache 2.0</a></nav></footer>
 <script id="replay" type="application/json">[
   {
     "command": "inflight add 'Fix invoice rounding' 'Tests passed locally' --next 'Review the diff' --evidence branch=fix/rounding --json",
@@ -343,7 +535,7 @@ const steps = JSON.parse(byId('replay').textContent);
 const phases = ['The tests passed.', 'A new chat opens.', 'The review stays put.'];
 const messages = [byId('feedback').textContent,
   'After a handoff, the plugin gives review-3 a startup brief: “Review the diff.”',
-  'The old session tried to change revision 1. The tracker refused the edit. Revision 2 is intact.'];
+  'The old session tried to change revision 1. The tracker refused the edit. Revision 2 is intact.'];
 const actions = ['See the next session', 'What if both edit?', 'Replay from start'];
 const stepButton = document.createElement('button');
 stepButton.className = 'step';
@@ -367,6 +559,7 @@ byId('commands').textContent = steps.map(s => `$ ${s.command}\n${s.result}`).joi
 
 function render(index) {
   if (index === current) return;
+  const swap = current >= 0 && !reduced.matches;
   current = index;
   const step = steps[index];
   byId('owner').textContent = byId('who').textContent = step.owner;
@@ -374,6 +567,7 @@ function render(index) {
   byId('phase').textContent = phases[index];
   byId('count').textContent = `${index + 1} / ${steps.length}`;
   byId('feedback').textContent = messages[index];
+  if (swap) for (const id of ['phase','feedback']) byId(id).animate({opacity:[.55,1],translate:['0 9px','0 0']}, {duration:280,easing:'cubic-bezier(.2,.75,.3,1)'});
   byId('flight').classList.toggle('sent', index !== 0);
   byId('source').classList.toggle('active', index === 0);
   byId('destination').classList.toggle('active', index !== 0);
@@ -393,7 +587,7 @@ function travel(progress) {
   byId('courier').setAttribute('transform', `translate(${point.x} ${point.y}) rotate(${distance / lengthOfArc * 54 - 10})`);
   byId('trail').setAttribute('stroke-dasharray', `${distance} 1000`);
   byId('attempt').style.opacity = portion(attempt, 0, .18);
-  byId('obsolete').setAttribute('transform', `translate(76 0) scale(${attempt} 1) translate(-76 0)`);
+  byId('obsolete').setAttribute('d', `M76 121H${76 + 260 * attempt}`);
   byId('old-copy').setAttribute('transform', `translate(${76 + 232 * attempt} 121)`);
   byId('retry').style.opacity = reject;
   byId('scrub').firstElementChild.style.transform = `scaleX(${portion(progress, 0, .79)})`;
@@ -494,20 +688,20 @@ measure();
 addEventListener('scroll', schedule, {passive:true});
 addEventListener('resize', measure);
 reduced.addEventListener('change', measure);
+document.fonts?.ready.then(measure);
 if ('ResizeObserver' in window) new ResizeObserver(schedule).observe(document.body);
 if ('IntersectionObserver' in window) {
   const entrance = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      entrance.unobserve(entry.target);
-      if (!reduced.matches) entry.target.classList.add('arrive');
-    }
-  }, {threshold:.12,rootMargin:'0px 0px -6% 0px'});
-  for (const group of ['#pickup h2, #pickup figure', '#install h2, #install h2 + p, #setup-prompt, #checkout', '#choices, #verify, #install .warning', '#questions h2, .questions details']) {
-    document.querySelectorAll(group).forEach((el,index) => {
-      el.style.setProperty('--delay', `${Math.min(index,3) * 70}ms`);
-      entrance.observe(el);
+    entries.filter(entry => entry.isIntersecting).forEach(({target}, index) => {
+      entrance.unobserve(target);
+      target.classList.remove('waiting');
+      target.style.setProperty('--delay', `${Math.min(index,3) * 70}ms`);
+      if (!reduced.matches) target.classList.add('arrive');
     });
+  }, {threshold:.12,rootMargin:'0px 0px -6% 0px'});
+  for (const el of document.querySelectorAll('.split h2, .split h2 ~ p, #pickup figure, #setup-prompt, .manual > :not(.host), .questions details')) {
+    if (el.getBoundingClientRect().top > innerHeight) el.classList.add('waiting');
+    entrance.observe(el);
   }
 }
 </script>

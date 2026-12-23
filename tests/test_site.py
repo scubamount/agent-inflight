@@ -1,4 +1,5 @@
 """Re-run the site example against a new local tracker, including the stale edit."""
+import hashlib
 import json
 import re
 import shlex
@@ -65,6 +66,30 @@ class Site(unittest.TestCase):
                 self.assertTrue((ROOT / target[len(root):]).is_file(), target)
             elif ":" not in target:
                 self.assertTrue((ROOT / "docs" / target).is_file(), target)
+
+    def test_identity(self):
+        """The design files are unchanged copies. The page uses only their colours, and opens without a network."""
+        record = json.loads((ROOT / "docs" / "flame-carbon.json").read_text(encoding="utf-8"))
+        self.assertEqual(record["project"], "agent-inflight")
+        self.assertEqual(sorted(record["files"]), sorted(record["sha256"]))
+        for name, digest in record["sha256"].items():
+            self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), digest, name)
+
+        notice = (ROOT / "NOTICE").read_text(encoding="utf-8")
+        for family, name in (("Host Grotesk", "host-grotesk"), ("Martian Mono", "martian-mono")):
+            self.assertIn(f'@font-face{{font-family:"{family}";src:url("fonts/{name}.woff2")', self.page)
+            self.assertIn(f"docs/fonts/{name}.woff2", record["files"])
+            self.assertIn(f"docs/fonts/{family.replace(' ', '')}-OFL.txt", record["files"])
+            self.assertIn(family, notice)
+
+        for target in re.findall(r'(?:src="|url\("?)([^")]+)', self.page):
+            self.assertTrue((ROOT / "docs" / target).is_file(), target)
+        style = re.search(r"<style>(.*?)</style>", self.page, re.S)
+        self.assertIsNotNone(style)
+        tokens = {"#080B0D", "#22282D", "#282D32", "#FFFFFF", "#CAD0D3", "#FF7839", "#8E9194", "#525456"}
+        self.assertEqual(set(re.findall(r":\s*(#[0-9A-Fa-f]{3,8})\b", style[1])), tokens)
+        self.assertNotRegex(self.page, r'(?:fill|stroke|color)="#')
+        self.assertIn('<meta name="theme-color" content="#080B0D">', self.page)
 
 
 if __name__ == "__main__":

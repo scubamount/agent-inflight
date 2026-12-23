@@ -1,0 +1,28 @@
+{
+  "design": "Scuba Labs / Flame Carbon 1.0.1",
+  "source": "https://github.com/scubamount/scuba-labs",
+  "commit": "eca5b1574e434aeda515529650ab267de2a48597",
+  "project": "agent-inflight",
+  "files": {
+    "docs/badge.svg": "icons/agent-inflight/badge-dark.svg",
+    "docs/banner.png": "templates/agent-inflight/github-header.png",
+    "docs/favicon-32.png": "icons/agent-inflight/favicon-32.png",
+    "docs/favicon.svg": "icons/agent-inflight/favicon.svg",
+    "docs/fonts/HostGrotesk-OFL.txt": "fonts/HostGrotesk-OFL.txt",
+    "docs/fonts/MartianMono-OFL.txt": "fonts/MartianMono-OFL.txt",
+    "docs/fonts/host-grotesk.woff2": "fonts/host-grotesk.woff2",
+    "docs/fonts/martian-mono.woff2": "fonts/martian-mono.woff2",
+    "docs/touch.png": "icons/agent-inflight/tile-512.png"
+  },
+  "sha256": {
+    "docs/badge.svg": "6925d3f66845fc1a43d05c9057b714ed5d5ecc4f2e1571de559a50234aea468b",
+    "docs/banner.png": "74f57eab3d77ffb614ff05b9ba285f37e607f46f79849f0992dd4c1e10bcc067",
+    "docs/favicon-32.png": "4be6eae3a72215fb849be03ffc0c582d74aecc01eead43d0d6e89b7b7712b0d8",
+    "docs/favicon.svg": "6239ab59b539d15160f4adadc2da9ecdebfcf8f586992ceddc323cb4409739fa",
+    "docs/fonts/HostGrotesk-OFL.txt": "552a7a934f1051e2375c395a77958cc25cc02bba1a66a0186c1e6f019f979d4e",
+    "docs/fonts/MartianMono-OFL.txt": "bd7d799f6a67b704f9546422ee83d69b4dc5e4ae289d5eabc22581251dd7150a",
+    "docs/fonts/host-grotesk.woff2": "ce9c9db8a488852eb7e4a52f51fd8ce0c93ef61a8d3bfa054b509ec92958dcfe",
+    "docs/fonts/martian-mono.woff2": "d0be3a78a854bcea53a9dc26b6620ba322eaa515ccbd92bb4b6ec20a3c91b291",
+    "docs/touch.png": "e969ce3990fc188ae10292eff5750f58a08b6362699aa290be2aa6042919dd80"
+  }
+}

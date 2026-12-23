@@ -50,7 +50,9 @@ command in that file.
 
 Open `docs/index.html` directly. It needs no server or build step. The page replays a CLI capture, not a live tracker. Run `python3 tests/test_site.py` to check the recorded transition and stale-write refusal. Run `node tests/site-motion.cjs` with Playwright to check forward and reverse scrolling, keyboard controls, small screens, reduced motion and the no-script view. The manual controls remain available when the replay cannot fit in the viewport.
 
-The illustration lives in the page. With Node, Playwright and a Chromium browser available, `node scripts/render-art.cjs` renders the README banner, link preview and touch icon. Set `CHROME` to use an existing browser executable. These are optional artwork tools, not CLI dependencies. The metadata assumes GitHub Pages serves `docs/` under `/agent-inflight/`.
+The illustration lives in the page. With Node, Playwright and a Chromium browser available, `node scripts/render-art.cjs` renders the link preview. Set `CHROME` to use an existing browser executable. It is an optional artwork tool, not a CLI dependency. The metadata assumes GitHub Pages serves `docs/` under `/agent-inflight/`.
+
+The fonts, marks and README banner are copies from [Scuba Labs](https://github.com/scubamount/scuba-labs). `docs/flame-carbon.json` records their source and SHA-256, and `tests/test_site.py` compares them. Do not edit the copies.
 
 ## Pull requests
 

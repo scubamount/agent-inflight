@@ -1,4 +1,4 @@
-![agent-inflight: New session. Same task.](docs/banner.png)
+![Agent Inflight. New session. Same task.](docs/banner.png)
 
 # agent-inflight
 

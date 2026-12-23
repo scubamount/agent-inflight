@@ -5,6 +5,11 @@ const {resolve} = require('node:path');
 const {chromium} = require('playwright');
 
 const url = pathToFileURL(resolve('docs/index.html')).href;
+// The page measures the scene again when its fonts arrive.
+async function open(page) {
+  await page.goto(url);
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+}
 async function at(page, progress) {
   return page.evaluate(async p => {
     const track = document.querySelector('#journey');
@@ -29,7 +34,7 @@ async function check(browser, width, height) {
   const page = await browser.newPage({viewport:{width,height}, reducedMotion:'no-preference'});
   const errors = [];
   page.on('pageerror', err => errors.push(err.message));
-  await page.goto(url);
+  await open(page);
   assert.equal(await page.locator('#journey').count(), 1, 'missing scroll-driven handoff');
   assert.match(await page.innerText('.intro'), /automatically/i);
   assert.equal(await page.locator('.hero .button').getAttribute('href'), '#install');
@@ -82,7 +87,7 @@ async function check(browser, width, height) {
 async function checkResize(browser) {
   const width = 1440;
   const page = await browser.newPage({viewport:{width,height:900}, reducedMotion:'no-preference'});
-  await page.goto(url);
+  await open(page);
   const height = await page.locator('#journey.guided #demo').evaluate(stage => stage.offsetHeight);
   for (const extra of [50,42,50]) {
     await page.setViewportSize({width,height:height + extra});
@@ -105,9 +110,10 @@ async function main() {
   const browser = await chromium.launch({executablePath:process.env.CHROME});
   try {
     await checkResize(browser);
-    for (const size of [[1440,900],[390,844],[320,640]]) await check(browser,...size);
+    // 1280x653 and 320x568 leave the least room around the scene.
+    for (const size of [[1440,900],[1280,720],[1280,653],[390,844],[375,667],[320,640],[320,568]]) await check(browser,...size);
     const manual = await browser.newPage({viewport:{width:1280,height:800}});
-    await manual.goto(url);
+    await open(manual);
     await manual.click('#fly');
     await manual.waitForFunction(() => document.querySelector('#count').textContent === '2 / 3', null, {timeout:3000});
     await manual.click('.step');
@@ -120,7 +126,7 @@ async function main() {
     console.log('PASS manual navigation and short viewport');
     for (const javaScriptEnabled of [false,true]) {
       const page = await browser.newPage({javaScriptEnabled,reducedMotion:'reduce'});
-      await page.goto(url);
+      await open(page);
       assert.notEqual(await page.locator('#demo').evaluate(el => getComputedStyle(el).position), 'sticky');
       assert.equal(await page.locator('.host:visible').count(), javaScriptEnabled ? 1 : 4);
       if (javaScriptEnabled) {
