@@ -1,7 +1,7 @@
 {
   "design": "Scuba Labs / Flame Carbon 1.1.0",
   "source": "https://github.com/scubamount/scuba-labs",
-  "commit": "7c63b680f4abe69451243257a6a607b757701c62",
+  "commit": "d890973c223214bf85b38dd577646633632cc5db",
   "project": "agent-inflight",
   "files": {
     "docs/badge.svg": "icons/agent-inflight/badge-dark.svg",
@@ -18,7 +18,8 @@
     "docs/fonts/host-grotesk.woff2": "fonts/host-grotesk.woff2",
     "docs/fonts/martian-mono.woff2": "fonts/martian-mono.woff2",
     "docs/touch.png": "icons/agent-inflight/tile-512.png",
-    "tests/flags.json": "flags.json"
+    "tests/flags.json": "flags.json",
+    "docs/THIRD-PARTY.txt": "THIRD-PARTY.txt"
   },
   "sha256": {
     "docs/badge.svg": "4a5de75602cb042fb96ca1d06c0feb5446e52226f9e93db4535336181bbc1d17",
@@ -26,7 +27,7 @@
     "docs/crew.css": "f8c56801740bb4827bf8b57447be0576e93aa90fafe44f55fba7e127658e8501",
     "docs/crew.js": "667484fbfb7cf9a45eee4b744ba40138ce4372294eeb4d18257a7540cf95bf36",
     "docs/crew.png": "fedd94eeb3b2d08717938086a6e97bc61a8b9defa8078507dba43b3f9c89a514",
-    "docs/diver.js": "af9464f3344886630138773582fa1fc9b2c9d09bd0e4fe71358385567b6f8d67",
+    "docs/diver.js": "182c41a408dfbdb46132eb439bde24f10fbbc2cd66b797aaf4b9b947fd313a69",
     "docs/drip.js": "f388c9fb0102ba977b72bd756582fa3f1f054cd11c14347d0262bae883a94a4a",
     "docs/favicon-32.png": "263a5dfcb199091cd83dece8b2a0aad173ff71d3fa315d0486155acc96beb65a",
     "docs/favicon.svg": "ef9853a43a57c42c84a0ed6c5e20e001900c8a9170d50e5590439156f73ceb33",
@@ -35,6 +36,7 @@
     "docs/fonts/host-grotesk.woff2": "ce9c9db8a488852eb7e4a52f51fd8ce0c93ef61a8d3bfa054b509ec92958dcfe",
     "docs/fonts/martian-mono.woff2": "d0be3a78a854bcea53a9dc26b6620ba322eaa515ccbd92bb4b6ec20a3c91b291",
     "docs/touch.png": "7301ab5d06c70df7b4803726bfbe6d0440e1cd41e018164df0c711f52822f5eb",
-    "tests/flags.json": "db643d3c14d5ac3e6c20688edcd9d0f494baa0b241d8252b73762e2601655def"
+    "tests/flags.json": "db643d3c14d5ac3e6c20688edcd9d0f494baa0b241d8252b73762e2601655def",
+    "docs/THIRD-PARTY.txt": "f7895527f796e600e34c49a79a6764c66cfa6aa8117c389fe5123b32f115a2ed"
   }
 }

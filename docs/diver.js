@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The diver who wears the family mask. A figure from distance functions, one sample for each cell, printed in white, ink and Flame.
 //   const d = diver(canvas); d.sign('M8 4v23l6-6...'); d.draw({ yaw: .2 });
+// ell, smin, cap, box and poly come from the articles of Inigo Quilez, https://iquilezles.org/articles/, MIT License. THIRD-PARTY.txt has the text and travels with this file.
 // The canvas has one pixel for each cell. Show it larger with image-rendering: pixelated. Returns null where WebGL 2 is missing.
 const FRAG = `#version 300 es
 precision highp float;
