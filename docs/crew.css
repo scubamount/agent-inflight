@@ -2,7 +2,7 @@
 /* The page brakes at both ends: over the last stretch the same scroll moves it less and less. Only the picture is held back, so the wheel, the keys and the scrollbar work as always.
    .sc-start goes on every block that the first stretch shows, .sc-stop on every block that the last one shows. The page has to be longer than both stretches. A block is held back by up to --sc-start or --sc-stop, and the page is longer by as much. */
 @media screen and (prefers-reduced-motion:no-preference){@supports (animation-timeline:scroll()){
-  :root{--sc-start:128px;--sc-stop:224px}
+  :root{--sc-start:min(128px,14svh);--sc-stop:min(224px,25svh)}
   body:has(.sc-start){padding-top:var(--sc-start)}
   body:has(.sc-stop){padding-bottom:var(--sc-stop)}
   /* Without this, Firefox moves the scroll itself when a block that it keeps in place slows down. */
@@ -12,6 +12,8 @@
   /* The browser scrolls to what gets the focus. It lands short there, so it needs this much room. */
   .sc-start :is(a,button,summary,[tabindex]){scroll-margin-block:var(--sc-start)}
   .sc-stop :is(a,button,summary,[tabindex]){scroll-margin-block:var(--sc-stop)}
+  /* A diver can be as tall as a low window. The lower part has the name. */
+  .sc-stop .sc-crew a{scroll-margin-top:-120px}
 }}
 @keyframes sc-start{from{translate:0 calc(-1*var(--sc-start))}}
 @keyframes sc-stop{to{translate:0 var(--sc-stop)}}
