@@ -125,9 +125,9 @@ class Site(unittest.TestCase):
             ("https://scubaos.pages.dev/", "", "Scuba OS"),
             ("https://scubamount.github.io/scubadive/", "", "Scubadive"),
             ("https://scubamount.github.io/agent-inflight/", ' aria-current="page"', "Agent Inflight"),
-            ("https://scuba-sc.github.io/sco-core/", "", "SCO Core"),
-            ("https://github.com/scuba-sc/sc-offline", "", "SC Offline"),
-            ("https://github.com/scuba-sc", "", "Scuba-SC"),
+            ("https://github.com/scubamount/scuba-replay", "", "Scuba Replay"),
+            ("https://github.com/scubamount/scuba-filter", "", "Scuba Filter"),
+            ("https://github.com/scubamount/model-mesh", "", "Model Mesh"),
         ])
         words = re.sub(r"<[^>]+>|\s+", " ", end[0]).split()
         self.assertEqual(" ".join(words), "Agent Inflight " + " ".join(name for _, _, name in links))

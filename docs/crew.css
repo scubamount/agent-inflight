@@ -20,7 +20,7 @@
 .sc-crew::after,.sc-crew.live::before,.sc-crew.live::after{display:none}
 .sc-crew:not(.live) canvas{visibility:hidden}
 @media(max-width:699px){
-  .sc-crew{--strip:42px;--n:3;--row:calc(141vw/var(--n));background:var(--bar) 0 100%/100% calc(var(--strip) + 2px) no-repeat,var(--bar) 0 calc(50% - var(--strip)/2 - 1px)/100% calc(var(--strip) + 2px) no-repeat var(--sc-accent)}
+  .sc-crew{--strip:42px;--n:3;--row:calc(141vw/var(--n));background:linear-gradient(#0000 calc(var(--row) - 2px),var(--sc-canvas) 0) 0 0/100% calc(var(--row) + var(--strip)) repeat-y var(--sc-accent)}
   .sc-crew canvas{inset:0;height:100%}
   .sc-crew a{height:calc(var(--row) + var(--strip));padding-bottom:13px}
   .sc-crew::before{inset:0 0 auto;height:var(--row);background-position:0 0;background-size:200% auto}
