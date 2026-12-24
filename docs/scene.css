@@ -1,0 +1,14 @@
+/* Scuba Labs / Flame Carbon 1.1.0. The marker and the glow. Needs tokens.css; scene.js draws the glow. */
+/* The marker lies on the words that matter: <mark class="sc-mark">. --sc-ink says how far it has come, and a scene can move it. --sc-quiet is the colour of the words before it comes. */
+@property --sc-ink{syntax:"<percentage>";inherits:false;initial-value:100%}
+.sc-mark{padding:.16em .2em .18em;margin:0 -.04em;white-space:nowrap;color:color-mix(in srgb,var(--sc-on-accent) clamp(0%,(var(--sc-ink) - 55%)*5,100%),var(--sc-quiet,var(--sc-muted)));background:color-mix(in srgb,var(--sc-accent) var(--sc-ink),transparent)}
+/* Elsewhere it runs over the words. Firefox clips every layer of a background to the letters as soon as one of them is, so there it fades in. */
+@supports not (-moz-appearance:none){.sc-mark{color:transparent;background-color:transparent;background-image:linear-gradient(90deg,var(--sc-on-accent) var(--sc-ink),var(--sc-quiet,var(--sc-muted)) 0),linear-gradient(var(--sc-accent) 0 0);background-size:100% 100%,var(--sc-ink) 100%;background-repeat:no-repeat;-webkit-background-clip:text,border-box;background-clip:text,border-box}}
+.sc-mark::selection{color:var(--sc-on-accent)}
+@keyframes sc-ink{from{--sc-ink:0%}}
+/* With .sc-inked on it, or on something around it, the marker runs over the words while they come up the window. */
+@media(prefers-reduced-motion:no-preference){@supports(animation-timeline:view()){.sc-inked .sc-mark,.sc-mark.sc-inked{animation:sc-ink 1ms linear both;animation-timeline:view();animation-range:cover 22% cover 42%}}}
+/* The glow stands on the upper edge of a part that comes up over the page. It reaches one pixel into the part: while a page brakes, edges stop between two pixels, and a dark line would show there. */
+.sc-glow{position:absolute;left:0;bottom:calc(100% - 1px);object-fit:cover;object-position:0 0;image-rendering:pixelated;pointer-events:none}
+@media(forced-colors:active){.sc-mark{color:MarkText;background:Mark}.sc-glow{display:none}}
+@media print{.sc-mark{padding:0;margin:0;color:inherit;background:none}.sc-glow{display:none}}

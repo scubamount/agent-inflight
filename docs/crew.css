@@ -17,7 +17,8 @@
 }}
 @keyframes sc-start{from{translate:0 calc(-1*var(--sc-start))}}
 @keyframes sc-stop{to{translate:0 var(--sc-stop)}}
-.sc-end{position:relative;overflow:hidden;background:var(--sc-accent);color:var(--sc-on-accent);font-family:var(--sc-font-sans)}
+/* The last pixels are dark. While the page brakes, its edges stop between two pixels, and the ground of the last screen would show there as a line of Flame above the footer. */
+.sc-end{position:relative;overflow:hidden;background:linear-gradient(var(--sc-canvas) 0 0) 0 100%/100% 3px no-repeat var(--sc-accent);color:var(--sc-on-accent);font-family:var(--sc-font-sans)}
 .sc-end :focus-visible{outline-color:var(--sc-on-accent)}
 .sc-end.dark{background:var(--sc-canvas);color:var(--sc-accent)}
 .sc-end.dark :focus-visible{outline-color:var(--sc-focus)}

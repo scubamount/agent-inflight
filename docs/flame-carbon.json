@@ -1,7 +1,7 @@
 {
   "design": "Scuba Labs / Flame Carbon 1.1.0",
   "source": "https://github.com/scubamount/scuba-labs",
-  "commit": "beab004e78cc5583e574df4d3a18a17076f7e3e9",
+  "commit": "a5544385715a68cd938eacf17b9a2c1b84f80715",
   "project": "agent-inflight",
   "files": {
     "docs/badge.svg": "icons/agent-inflight/badge-dark.svg",
@@ -17,6 +17,8 @@
     "docs/fonts/MartianMono-OFL.txt": "fonts/MartianMono-OFL.txt",
     "docs/fonts/host-grotesk.woff2": "fonts/host-grotesk.woff2",
     "docs/fonts/martian-mono.woff2": "fonts/martian-mono.woff2",
+    "docs/scene.css": "scene.css",
+    "docs/scene.js": "scene.js",
     "docs/touch.png": "icons/agent-inflight/tile-512.png",
     "tests/flags.json": "flags.json",
     "docs/THIRD-PARTY.txt": "THIRD-PARTY.txt"
@@ -24,8 +26,8 @@
   "sha256": {
     "docs/badge.svg": "4a5de75602cb042fb96ca1d06c0feb5446e52226f9e93db4535336181bbc1d17",
     "docs/banner.png": "15c816373020404d63c1603b3c89ea9ad838e7845e9c55cc66e078c2efa396f4",
-    "docs/crew.css": "b226e6168b99851c08f97ec261b8189d67a69b8c2f1314df5ee70ac53daa0c87",
-    "docs/crew.js": "667484fbfb7cf9a45eee4b744ba40138ce4372294eeb4d18257a7540cf95bf36",
+    "docs/crew.css": "97cfd1eb95705ff49931cf700854452c53cd3233370e0268d55051b92aa8e551",
+    "docs/crew.js": "3929116a80515f516fa01661884ce685dde216583c55884cb42c4813196a53c5",
     "docs/crew.png": "fedd94eeb3b2d08717938086a6e97bc61a8b9defa8078507dba43b3f9c89a514",
     "docs/diver.js": "182c41a408dfbdb46132eb439bde24f10fbbc2cd66b797aaf4b9b947fd313a69",
     "docs/drip.js": "f388c9fb0102ba977b72bd756582fa3f1f054cd11c14347d0262bae883a94a4a",
@@ -35,6 +37,8 @@
     "docs/fonts/MartianMono-OFL.txt": "bd7d799f6a67b704f9546422ee83d69b4dc5e4ae289d5eabc22581251dd7150a",
     "docs/fonts/host-grotesk.woff2": "ce9c9db8a488852eb7e4a52f51fd8ce0c93ef61a8d3bfa054b509ec92958dcfe",
     "docs/fonts/martian-mono.woff2": "d0be3a78a854bcea53a9dc26b6620ba322eaa515ccbd92bb4b6ec20a3c91b291",
+    "docs/scene.css": "dfd0bca0c095d1f43e442a1aa221562b8c293a927dd99a8bba402ab5eca504a8",
+    "docs/scene.js": "a3d487f3c73e90aece4a6b482334cab2f30f6da6c66ed380b85eb89249d09cb0",
     "docs/touch.png": "7301ab5d06c70df7b4803726bfbe6d0440e1cd41e018164df0c711f52822f5eb",
     "tests/flags.json": "db643d3c14d5ac3e6c20688edcd9d0f494baa0b241d8252b73762e2601655def",
     "docs/THIRD-PARTY.txt": "f7895527f796e600e34c49a79a6764c66cfa6aa8117c389fe5123b32f115a2ed"

@@ -12,7 +12,7 @@ async function render() {
     // A link preview is small, so it has the plane, the headline and three large notes.
     await page.addStyleTag({content: `
       body {height:630px;overflow:hidden}
-      header {position:absolute;z-index:1;min-height:0;padding:36px 0 0 52px;border:0}
+      header {position:absolute;z-index:3;min-height:0;padding:36px 0 0 52px;border:0}
       .brand {gap:14px;font-size:32px}.brand img {width:64px;height:64px}
       header nav,.ask {display:none}
       .hero {--sc-gutter:54px;--band:74px;--headline:114px;min-height:630px}

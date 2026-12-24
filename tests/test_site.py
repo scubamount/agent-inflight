@@ -44,6 +44,12 @@ class Site(unittest.TestCase):
             for key in ("revision", "owner", "creator", "next_step", "evidence"):
                 self.assertEqual(entry[key], step[key])
         self.assertEqual(len(example), 3)
+        # Without its script the page shows the last step.
+        last = example[-1]
+        self.assertEqual(re.findall(r"<dt>([^<]+)</dt><dd[^>]*>([^<]+)</dd>", self.page), [
+            ("Owner", last["owner"]), ("Revision", str(last["revision"])),
+            ("Branch", last["evidence"]["branch"]), ("Next step", last["next_step"]),
+        ])
 
     def test_preview_setup(self):
         branch = "feat/native-integrations-site"

@@ -24,7 +24,7 @@ for (const crew of document.querySelectorAll('.sc-crew')) {
   crew.addEventListener('focusin', (e) => { const r = e.target.getBoundingClientRect(); if (e.target.matches(':focus-visible') && !still.matches) aim(r.left + r.width / 2, r.top + r.height * .4); });
   addEventListener('scroll', () => { if (!seen || still.matches) return; if (hover.matches) return follow(); const left = document.documentElement.scrollHeight - innerHeight - scrollY; aim(innerWidth * (.5 + .45 * Math.sin(left / 140)), innerHeight * .3); if (left < 60) goal.on = 0; }, { passive: true });
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) follow(); }, { rootMargin: '100px' }).observe(crew);
-  new ResizeObserver(() => { measure(); wake(); }).observe(crew); measure();
+  new ResizeObserver(() => requestAnimationFrame(() => { measure(); wake(); })).observe(crew); measure();  // the crew can get another height from that, so not while the browser measures it
 }
 // Lines run from the feet of the name, and the scroll makes them longer.
 const pour = document.querySelector('.sc-end') && drip();
