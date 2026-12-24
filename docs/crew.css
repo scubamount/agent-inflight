@@ -1,4 +1,20 @@
-/* Scuba Labs / Flame Carbon 1.1.0. The last screen of a site: a name whose letters run down to the crew. Needs tokens.css; crew.js draws it. */
+/* Scuba Labs / Flame Carbon 1.1.0. The ends of a site: the page comes to rest softly, and on its last screen a name runs down to the crew. Needs tokens.css; crew.js draws the last screen. */
+/* The page brakes at both ends: over the last stretch the same scroll moves it less and less. Only the picture is held back, so the wheel, the keys and the scrollbar work as always.
+   .sc-start goes on every block that the first stretch shows, .sc-stop on every block that the last one shows. The page has to be longer than both stretches. A block is held back by up to --sc-start or --sc-stop, and the page is longer by as much. */
+@media screen and (prefers-reduced-motion:no-preference){@supports (animation-timeline:scroll()){
+  :root{--sc-start:128px;--sc-stop:224px}
+  body:has(.sc-start){padding-top:var(--sc-start)}
+  body:has(.sc-stop){padding-bottom:var(--sc-stop)}
+  /* Without this, Firefox moves the scroll itself when a block that it keeps in place slows down. */
+  .sc-start,.sc-stop{overflow-anchor:none}
+  .sc-start{animation:sc-start 1ms cubic-bezier(.3333,.6667,.6667,1) backwards;animation-timeline:scroll(root);animation-range:0 calc(2.5*var(--sc-start))}
+  .sc-stop{animation:sc-stop 1ms cubic-bezier(.3333,0,.6667,.3333) forwards;animation-timeline:scroll(root);animation-range:calc(100% - 2.25*var(--sc-stop)) 100%}
+  /* The browser scrolls to what gets the focus. It lands short there, so it needs this much room. */
+  .sc-start :is(a,button,summary,[tabindex]){scroll-margin-block:var(--sc-start)}
+  .sc-stop :is(a,button,summary,[tabindex]){scroll-margin-block:var(--sc-stop)}
+}}
+@keyframes sc-start{from{translate:0 calc(-1*var(--sc-start))}}
+@keyframes sc-stop{to{translate:0 var(--sc-stop)}}
 .sc-end{position:relative;overflow:hidden;background:var(--sc-accent);color:var(--sc-on-accent);font-family:var(--sc-font-sans)}
 .sc-end :focus-visible{outline-color:var(--sc-on-accent)}
 .sc-end.dark{background:var(--sc-canvas);color:var(--sc-accent)}

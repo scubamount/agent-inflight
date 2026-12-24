@@ -118,7 +118,7 @@ class Site(unittest.TestCase):
 
     def test_last_screen(self):
         """The page ends with the name and one diver for each project, and with no other words."""
-        end = re.search(r'</section>\s*<section class="sc-end".*?</section>\s*</main>\s*<footer>', self.page, re.S)
+        end = re.search(r'</section>\s*<section class="sc-end\b.*?</section>\s*</main>\s*<footer class="sc-stop">', self.page, re.S)
         self.assertIsNotNone(end)
         links = re.findall(r'<a href="([^"]+)" data-d="M[^"]+"( aria-current="page")?>([^<]+)</a>', end[0])
         self.assertEqual(links, [

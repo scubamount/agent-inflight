@@ -115,6 +115,32 @@ async function checkResize(browser) {
   console.log('PASS stable resize at +42px and visible guided stage at +50px');
 }
 
+// The page comes to rest softly at both ends. With less motion it simply ends.
+async function checkEnds(browser) {
+  const page = await browser.newPage({viewport:{width:1440,height:900}, reducedMotion:'no-preference'});
+  await serve(page);
+  await page.waitForFunction(() => document.querySelector('.sc-crew.live'));
+  // How far the first and the last block are from their place at rest, with this much scroll left.
+  const left = (end, scroll) => page.evaluate(async ([end, scroll]) => {
+    const all = document.documentElement.scrollHeight - innerHeight;
+    window.scrollTo({top:end ? all - scroll : scroll, behavior:'instant'});
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return end ? document.querySelector('body > footer').getBoundingClientRect().bottom - innerHeight : -document.querySelector('body > header').getBoundingClientRect().top;
+  }, [end, scroll]);
+  for (const end of [false, true]) {
+    const name = end ? 'end' : 'top';
+    assert.ok(Math.abs(await left(end, 0)) < 1, `the page stands at its ${name}`);
+    const [near, far, before, more] = [await left(end, 120), await left(end, 240), await left(end, 600), await left(end, 700)];
+    assert.ok(near > 15 && near < 50 && far < 130, `slower and slower at the ${name}: ${near} and ${far}`);
+    assert.ok(Math.abs(more - before - 100) < 1, `as fast as the scroll before the ${name}`);
+  }
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await page.evaluate(() => getComputedStyle(document.body).paddingBlock), '0px');
+  assert.ok(Math.abs(await left(false, 120) - 120) < 1);
+  await page.close();
+  console.log('PASS soft stop at both ends');
+}
+
 // A block that the reader can see does not fade out, and a control with focus is not hidden.
 async function checkReveals(browser) {
   for (const [width,height] of [[1512,861],[1440,900],[1280,720],[430,932]]) {
@@ -380,6 +406,7 @@ async function main() {
     await checkReveals(browser);
     await checkWidths(browser);
     await checkPicture(browser);
+    await checkEnds(browser);
     await checkShort(browser);
     await checkTap(browser);
     await checkFile(browser);

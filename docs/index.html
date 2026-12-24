@@ -88,7 +88,7 @@ nav a{padding-inline:12px}
 
 /* The first screen is a poster. The plane flies behind the headline, and signal flags spell the name down the edge. --air lies between its nose and the flags. */
 .hero{--air:24px;--band:clamp(40px,5.4vw,96px);--headline:min(9.6vw,18svh);--body:clamp(17px,1.3vw,21px);--ask:clamp(340px,27.5vw,500px);--name:calc(1.68*var(--headline) + 26px);--px:.45px;
-  position:relative;display:grid;grid-template:"top" minmax(0,1fr) "name" auto/minmax(0,1fr);min-height:600px;min-height:clamp(600px,calc(100svh - 79px),1120px);padding:0}
+  position:relative;z-index:2;display:grid;grid-template:"top" minmax(0,1fr) "name" auto/minmax(0,1fr);background:var(--sc-canvas);min-height:600px;min-height:clamp(600px,calc(100svh - 79px),1120px);padding:0}
 .hero:before{content:"";grid-area:1/1/-1/-1;margin-right:var(--band);background:repeating-linear-gradient(90deg,transparent 0 12px,var(--sc-rule) 12px 15px,transparent 15px 39px);-webkit-mask:var(--rows);mask:var(--rows);--rows:repeating-linear-gradient(transparent 0 36px,#000 36px 39px)}
 .hero h1{grid-area:name;z-index:1;margin:0 0 26px calc(var(--sc-gutter) - .035em);font-size:var(--headline);line-height:.84}
 .beat{display:block;white-space:nowrap}
@@ -451,12 +451,12 @@ footer nav{flex-wrap:wrap}
 <body id="top">
 <span data-page-scrollbar aria-hidden="true"></span>
 <a class="skip" href="#main">Skip to content</a>
-<header>
+<header class="sc-start">
 <a class="brand" href="#top"><img src="badge.svg" width="44" height="44" alt="">agent inflight</a>
 <nav aria-label="Main"><a href="#questions">FAQ</a><a href="#install">Install</a><a href="https://github.com/scubamount/agent-inflight/tree/feat/native-integrations-site">GitHub</a></nav>
 </header>
 <main id="main">
-<section class="hero" data-hero-short aria-labelledby="headline">
+<section class="hero sc-start" data-hero-short aria-labelledby="headline">
 <h1 id="headline"><span class="beat">New session.</span> <span class="beat">Same tas<span class="open">k</span>.</span></h1>
 <div class="ask">
 <p class="intro">Ask “Where did we leave off?” The plugin automatically gives Claude Code, Codex or Hermes a brief on open work when you start a session.</p>
@@ -616,7 +616,7 @@ inflight path</pre>
 </div></section>
 <!-- Only the last screen needs this file, so the first one does not wait for it. -->
 <link rel="stylesheet" href="crew.css">
-<section class="split" id="questions">
+<section class="split sc-stop" id="questions">
 <div><h2>The t<span class="open">r</span>acker is a file.</h2>
 <div class="file"><svg id="landing" data-moment="landing" aria-hidden="true" viewBox="6 0 346 234">
   <defs><path id="rows" d="M127 92H168M127 113H249M127 133H228M127 153H194"/></defs>
@@ -635,7 +635,7 @@ inflight path</pre>
 <details id="connection"><summary>How do I check the connection?</summary><p id="connection-help">Ask both agents to check <code>inflight path</code> and <code>inflight me</code>. Expect one shared file and different session IDs. If <code>inflight brief</code> shows the task but the agent didn’t receive it, check plugin enablement, hook trust and the agent’s PATH. Start a fresh session. An empty tracker can be silent.</p></details>
 <details><summary>Can I keep my tracker after uninstalling?</summary><p>Yes. Disconnect each plugin first. Preview removal with <code>./uninstall.sh</code> in the checkout. Use <code>./uninstall.sh --apply</code> only after checking the plan. The tracker and archive stay on disk.</p></details>
 </div></section>
-<section class="sc-end" aria-labelledby="end-title">
+<section class="sc-end sc-stop" aria-labelledby="end-title">
 <h2 class="sc-name" id="end-title">Agent Inflight</h2>
 <nav class="sc-crew" aria-label="Scuba Labs projects"><canvas aria-hidden="true"></canvas>
 <a href="https://scubaos.pages.dev/" data-d="M4 6h24v17H4zM11 27h10M16 23v4M9 10.6l3.6 3.6L9 17.8M16.4 17.8h6.4">Scuba OS</a>
@@ -647,7 +647,7 @@ inflight path</pre>
 </nav>
 </section>
 </main>
-<footer><a class="brand" href="#top"><img src="badge.svg" width="44" height="44" alt="">agent inflight</a><a class="home" href="https://scubalabs.pages.dev/">Part of Scuba Labs</a><nav aria-label="Resources"><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/reference.md">CLI reference</a><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/hook-protocol.md">Hooks</a><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/LICENSE">Apache 2.0</a></nav></footer>
+<footer class="sc-stop"><a class="brand" href="#top"><img src="badge.svg" width="44" height="44" alt="">agent inflight</a><a class="home" href="https://scubalabs.pages.dev/">Part of Scuba Labs</a><nav aria-label="Resources"><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/reference.md">CLI reference</a><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/hook-protocol.md">Hooks</a><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/LICENSE">Apache 2.0</a></nav></footer>
 <script id="replay" type="application/json">[
   {
     "command": "inflight add 'Fix invoice rounding' 'Tests passed locally' --next 'Review the diff' --evidence branch=fix/rounding --json",
@@ -1149,9 +1149,11 @@ function paint(now) {
   const stageHeight = stage.offsetHeight;
   const plane = flight.getBoundingClientRect();
   const file = landing.getBoundingClientRect();
-  const end = document.documentElement.scrollHeight - height - scrollY;
+  // The page slows down at both ends (crew.css). So these two are read from the page itself: how far it still moves, and where the plane is at rest.
+  const end = document.querySelector('body > footer').getBoundingClientRect().bottom - height;
+  const rest = plane.top - document.querySelector('body > header').getBoundingClientRect().top;
   const progress = pinned ? portion(pin - track.top, 0, track.height - stageHeight) : stops[current];
-  const fold = reduced.matches ? 0 : portion(-plane.top, -Math.min(plane.top + scrollY, plane.height * .3), plane.height * .42);
+  const fold = reduced.matches ? 0 : portion(-plane.top, -Math.min(rest, plane.height * .3), plane.height * .42);
   // Finish even when the footer prevents the file from reaching the viewport centre.
   const room = Math.max(1, Math.min(height * .32, end + height - file.bottom));
   const drop = reduced.matches ? 1 : portion(height - file.bottom, 0, room);
