@@ -10,36 +10,40 @@ import { cells } from './diver.js';
 /** Scenes hold under this condition. The style sheet of the site gives them their height under the same one. */
 export const MOVES = matchMedia('(min-height: 620px) and (prefers-reduced-motion: no-preference)');
 const part = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+/** A scene that is taller than its window gets smaller type and less air until it fits, so its headline stays in view while it holds. --fit on its box says how small, from 1 down to this, and the style sheet of the site says what it makes smaller. */
+const LEAST = .6;
 /** A scene follows the scroll like an eye follows a hand: quickly, and never faster than the whole way in `pace` seconds. So people who fling through the page still see what happens. */
 export const chase = (was, to, seconds, pace) => { const most = seconds / pace, v = was + Math.min(most, Math.max(-most, (to - was) * (1 - Math.exp(-seconds / .075)))); return Math.abs(to - v) < .0005 ? to : v; };
 /** How much of the end of a scene the next part covers: its margin at the end is negative by as much. */
 const covered = (e) => Math.max(0, -(parseFloat(getComputedStyle(e).marginBottom) || 0));
 
 /** paint(p, enter) hears how far a scene is each time that changes, and how far it has come into the window.
- * stops: the places where the scene has finished something, as a list or a function that gives one. When the scroll rests between two of them, the scene plays on to the next one, so nobody looks at half a sentence. The page itself does not move. What is left of the way then plays what is left of the scene.
- * pace: a scene never takes less than so many seconds for its whole way. own: how many seconds it takes when it plays by itself. rest: for how much of a window everything stands there before the next part covers it. still: the page stands still for the whole visit.
+ * stops: the places where the scene has finished something, as a list or a function that gives one. A place can be a stretch, [from, to], where somebody reads and nothing plays on. When the scroll rests between two of them, the scene plays on to the next one, so nobody looks at half a sentence. The page itself does not move. What is left of the way then plays what is left of the scene.
+ * pace: a scene never takes less than so many seconds for its whole way. own: how many seconds it takes when it plays by itself. rest: for how much of a window everything stands there before the next part covers it. still: the page stands still for the whole visit. need: by how many pixels the scene is too tall for the window, if that is not the height of .pin.
  * Returns a function that goes to the place of the scroll at once and paints again. */
-export function hold(box, paint, { pace = 1.4, own = pace * 3, rest = .4, still = false, stops = [] } = {}) {
-  const pin = box.querySelector('.pin'), top = () => parseFloat(getComputedStyle(pin).top) || 0; let was = -1, goal = -1, from = 0, on = 0, alone = false, key = '', frame = 0, last = 0, near = false, timer = 0;
+export function hold(box, paint, { pace = 1.4, own = pace * 3, rest = .4, still = false, stops = [], need } = {}) {
+  const pin = box.querySelector('.pin'), top = () => parseFloat(getComputedStyle(pin).top) || 0, more = need ?? (() => pin.offsetHeight - (parseFloat(getComputedStyle(pin).minHeight) || innerHeight)), fit = (v) => box.style.setProperty('--fit', v); let size = '', was = -1, goal = -1, from = 0, on = 0, alone = false, key = '', frame = 0, last = 0, near = false, timer = 0;
   /** Where the scene is for a place of the scroll. The scroll rested at `from`, and the scene has played on to `on`. */
   const place = (to) => !on ? to : to > from ? on + (to - from) * (1 - on) / (1 - from) : from ? to * on / from : on;
-  /** A scene that is taller than the window stands with its lower end in it, at --top. What has data-leaves then goes out of the window as a whole, so no line stands there cut in half. */
+  /** The scene gets the size that fits. What is still too tall stands with its lower end in the window, at --top. What has data-leaves then goes out of the window as a whole, so no line stands there cut in half. */
   const seat = () => {
-    const s = getComputedStyle(pin), need = pin.offsetHeight - (parseFloat(s.minHeight) || innerHeight), ends = [...pin.querySelectorAll('[data-leaves]')].map((e) => { let y = e.offsetHeight; for (let x = e; x && x !== pin; x = x.offsetParent) y += x.offsetTop; return y - parseFloat(s.paddingTop) + 20; });
-    box.style.setProperty('--top', `${need > 0 ? -(ends.find((y) => y >= need) ?? need) : 0}px`);
+    if (still || !MOVES.matches || getComputedStyle(pin).position !== 'sticky') { size = ''; fit(1); box.style.setProperty('--top', '0px'); return; } const now = `${innerWidth} ${innerHeight}`;
+    if (now !== size || more() > 0) { size = now; fit(1); if (more() > 0) { let low = LEAST, high = 1; for (let i = 0; i < 6; i++) { const m = (low + high) / 2; fit(m); if (more() > 0) high = m; else low = m; } fit(low); } }
+    const s = getComputedStyle(pin), left = more(), ends = [...pin.querySelectorAll('[data-leaves]')].map((e) => { let y = e.offsetHeight; for (let x = e; x && x !== pin; x = x.offsetParent) y += x.offsetTop; return y - parseFloat(s.paddingTop) + 20; });
+    box.style.setProperty('--top', `${left > 0 ? -(ends.find((y) => y >= left) ?? left) : 0}px`);
   };
   const step = (now) => {
     frame = 0; const b = box.getBoundingClientRect(), over = covered(box), way = box.offsetHeight - pin.offsetHeight - over - (over && innerHeight * rest), tied = !still && MOVES.matches && way >= 40, to = tied ? part(top() - b.top, 0, way) : 1, enter = tied ? part(innerHeight - b.top, innerHeight * .35, innerHeight) : 1;
     const jump = was < 0 || !tied || Math.abs(to - goal) * way > innerHeight * 1.2 || b.top > innerHeight || b.bottom < 0; if (jump || b.top > top() + innerHeight * .15) on = 0; if (jump || Math.abs(to - goal) > .0005) alone = false; goal = to;  // a jump to another place is no fling, and shows its place at once
     const end = place(to); was = jump ? end : chase(was, end, Math.min(.05, last ? (now - last) / 1000 : .016), alone && end > was ? own : pace); last = was === end ? 0 : now;
     if (key !== `${was} ${enter}`) { key = `${was} ${enter}`; paint(was, enter); } if (was !== end) draw();
-  }, draw = () => { frame ||= requestAnimationFrame(step); }, again = () => { key = ''; was = -1; draw(); };  // it also draws while it is far away, so a jump never shows an old state
-  const rests = () => { if (!near || !MOVES.matches || goal < 0 || goal >= 1 || box.getBoundingClientRect().top > top() + 2) return; const here = place(goal), all = typeof stops === 'function' ? stops() : stops, next = all.some((s) => Math.abs(s - here) < .006) ? 0 : all.find((s) => s > here); if (next) { from = goal; on = next; alone = true; draw(); } };
+  }, draw = () => { frame ||= requestAnimationFrame(step); }, again = () => { seat(); key = ''; was = -1; draw(); };  // it also draws while it is far away, so a jump never shows an old state
+  const rests = () => { if (!near || !MOVES.matches || goal < 0 || goal >= 1 || box.getBoundingClientRect().top > top() + 2) return; const here = place(goal), all = typeof stops === 'function' ? stops() : stops, next = all.some((s) => here > (s[0] ?? s) - .006 && here < (s[1] ?? s) + .006) ? 0 : all.map((s) => s[0] ?? s).find((s) => s > here); if (next) { from = goal; on = next; alone = true; draw(); } };
   const moved = () => { if (!near) return; draw(); if (!still) { clearTimeout(timer); timer = setTimeout(rests, 320); } };
   addEventListener('scroll', moved, { passive: true }); addEventListener('resize', () => { seat(); draw(); }); MOVES.addEventListener('change', again); new IntersectionObserver((l) => { near = l.at(-1).isIntersecting; draw(); moved(); }, { rootMargin: '30% 0px' }).observe(box);  // a jump to this place has only one scroll event, and it comes before this
   // Somebody who goes through the page with the keyboard comes to a control that the next part already covers. Then the page goes to where the scene rests.
   box.addEventListener('focusin', (e) => { const next = box.getBoundingClientRect().bottom - covered(box); if (next < innerHeight && e.target.getBoundingClientRect().bottom > next && e.target.matches(':focus-visible')) scrollBy({ top: next - innerHeight, behavior: 'instant' }); });
-  new ResizeObserver(() => { seat(); key = ''; draw(); }).observe(pin); addEventListener('beforeprint', () => { paint(1, 1); }); addEventListener('afterprint', again);  // paper shows the end, and a print does not wait for the next frame
+  new ResizeObserver(() => requestAnimationFrame(() => { seat(); key = ''; draw(); })).observe(pin); addEventListener('beforeprint', () => { paint(1, 1); }); addEventListener('afterprint', again);  // paper shows the end, and a print does not wait for the next frame
   return again;
 }
 
@@ -49,7 +53,9 @@ export function stay(parts) {
   probe.setAttribute('aria-hidden', 'true'); probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:100svh;visibility:hidden'; document.body.append(probe); was = shape();
   const note = () => { if (was !== shape()) return; const e = all.findLast((x) => { const b = x.getBoundingClientRect(); return b.top <= LINE && b.bottom > LINE; }), b = e?.getBoundingClientRect(); place = scrollY > 2 && e ? [e, (LINE - b.top) / b.height] : null; };
   const back = () => { if (place) { const b = place[0].getBoundingClientRect(); scrollTo({ top: scrollY + b.top + place[1] * b.height - LINE, behavior: 'instant' }); } };
-  const turned = () => { if (was === shape()) return; requestAnimationFrame(back); clearTimeout(end); end = setTimeout(() => { back(); was = shape(); note(); }, 250); };  // once at once, and once more when everything has its new size
+  const turned = () => { if (was === shape()) return; requestAnimationFrame(back); clearTimeout(end); end = setTimeout(() => { end = 0; back(); was = shape(); note(); }, 250); };  // once at once, and once more when everything has its new size
+  const own = () => { if (end) { clearTimeout(end); end = 0; was = shape(); } };  // whoever goes on in between, with a link or with the scroll, is not brought back
+  for (const e of ['click', 'wheel', 'touchmove']) addEventListener(e, own, { capture: true, passive: true });
   addEventListener('scroll', () => { clearTimeout(rest); rest = setTimeout(note, 120); }, { passive: true }); addEventListener('resize', turned); MOVES.addEventListener('change', turned);
 }
 
