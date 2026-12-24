@@ -1,8 +1,8 @@
 # Claude Code adapter
 
-Choose **one** installation method. The native plugin and the legacy settings
-merge register the same five hooks. Uninstall the old method before switching
-to avoid duplicate hooks.
+Choose **one** installation method. The native plugin and the
+`settings.json` merge register the same five hooks. Uninstall the old method
+before switching to avoid duplicate hooks.
 
 ## Native plugin (local marketplace)
 
@@ -41,7 +41,7 @@ claude plugin list --json
 claude plugin marketplace list
 ```
 
-## Legacy settings merge
+## `settings.json` merge
 
 Adds agent-inflight's hooks to your **user-level** `~/.claude/settings.json`.
 It never touches project `.claude/settings.json` files or managed settings.
@@ -80,7 +80,7 @@ do not manage or report the native plugin.
 
 Facts verified against code.claude.com/docs/en/hooks (Claude Code 2.1.284).
 
-## How the legacy install merges
+## How the `settings.json` merge works
 
 - Existing hook groups are never changed, reordered or removed. inflight's
   groups go at the end of each event's list.
@@ -92,7 +92,7 @@ Facts verified against code.claude.com/docs/en/hooks (Claude Code 2.1.284).
   pass `--allow-reformat`. The settings file itself is never deleted.
 - Running install again changes nothing (`no change`).
 
-## Managed settings for the legacy merge
+## Managed settings for the `settings.json` merge
 
 If a managed source sets `allowManagedHooksOnly`, `strictPluginOnlyCustomization`
 covering hooks, or `disableAllHooks`, user hooks would never run. `install`

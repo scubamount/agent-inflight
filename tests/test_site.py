@@ -1,4 +1,5 @@
 """Re-run the site example against a new local tracker, including the stale edit."""
+import hashlib
 import json
 import re
 import shlex
@@ -43,6 +44,12 @@ class Site(unittest.TestCase):
             for key in ("revision", "owner", "creator", "next_step", "evidence"):
                 self.assertEqual(entry[key], step[key])
         self.assertEqual(len(example), 3)
+        # Without its script the page shows the last step.
+        last = example[-1]
+        self.assertEqual(re.findall(r"<dt>([^<]+)</dt><dd[^>]*>([^<]+)</dd>", self.page), [
+            ("Owner", last["owner"]), ("Revision", str(last["revision"])),
+            ("Branch", last["evidence"]["branch"]), ("Next step", last["next_step"]),
+        ])
 
     def test_preview_setup(self):
         branch = "feat/native-integrations-site"
@@ -65,6 +72,71 @@ class Site(unittest.TestCase):
                 self.assertTrue((ROOT / target[len(root):]).is_file(), target)
             elif ":" not in target:
                 self.assertTrue((ROOT / "docs" / target).is_file(), target)
+
+    def test_identity(self):
+        """The design files are unchanged copies. The page uses only their colours, and opens without a network."""
+        record = json.loads((ROOT / "docs" / "flame-carbon.json").read_text(encoding="utf-8"))
+        self.assertEqual(record["project"], "agent-inflight")
+        self.assertEqual(sorted(record["files"]), sorted(record["sha256"]))
+        for name, digest in record["sha256"].items():
+            self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), digest, name)
+
+        notice = (ROOT / "NOTICE").read_text(encoding="utf-8")
+        for family, name in (("Host Grotesk", "host-grotesk"), ("Martian Mono", "martian-mono")):
+            self.assertIn(f'@font-face{{font-family:"{family}";src:url("fonts/{name}.woff2")', self.page)
+            self.assertIn(f"docs/fonts/{name}.woff2", record["files"])
+            self.assertIn(f"docs/fonts/{family.replace(' ', '')}-OFL.txt", record["files"])
+            self.assertIn(family, notice)
+
+        for target in re.findall(r'(?:src="|url\("?)([^")]+)', self.page):
+            if target.startswith("#"):
+                self.assertIn(f'id="{target[1:]}"', self.page)
+            else:
+                self.assertTrue((ROOT / "docs" / target).is_file(), target)
+        style = re.search(r"<style>(.*?)</style>", self.page, re.S)
+        self.assertIsNotNone(style)
+        # The last one is carbon: a print has it under words, and a flag has it for blue.
+        tokens = {"#080B0D", "#22282D", "#282D32", "#FFFFFF", "#CAD0D3", "#FF7839", "#8E9194", "#525456", "#3A4147"}
+        self.assertEqual(set(re.findall(r":\s*(#[0-9A-Fa-f]{3,8})\b", style[1])), tokens)
+        self.assertNotRegex(self.page, r'(?:fill|stroke|color)="#')
+        self.assertIn('<meta name="theme-color" content="#080B0D">', self.page)
+
+    def test_flags(self):
+        """The first screen spells the name once in signal flags, drawn with the paths of the shared alphabet."""
+        alphabet = json.loads((ROOT / "tests" / "flags.json").read_text(encoding="utf-8"))["flags"]
+        hoist = re.findall(r'<p class="hoist" aria-hidden="true">(.*?)</p>', self.page)
+        self.assertEqual(len(hoist), 1)
+        letters = re.findall(r'<use href="#flag-(\w)"/>', hoist[0])
+        self.assertEqual("".join(letters), "agentinflight")
+        for letter in set(letters):
+            symbol = re.search(rf'<symbol id="flag-{letter}" viewBox="0 0 8 8">(.*?)</symbol>', self.page)
+            self.assertIsNotNone(symbol, letter)
+            paths = [list(path) for path in re.findall(r'<path class="(\w)" d="([^"]+)"/>', symbol[1])]
+            self.assertEqual(paths, alphabet[letter.upper()], letter)
+
+    def test_mark(self):
+        """The plane carries the glyph of this project, like the diver of this project on the last screen."""
+        mark = re.search(r'<path id="mark" d="([^"]+)"', self.page)
+        diver = re.search(r'data-d="([^"]+)" aria-current="page"', self.page)
+        self.assertIsNotNone(mark)
+        self.assertIsNotNone(diver)
+        self.assertEqual(mark[1], diver[1])
+
+    def test_last_screen(self):
+        """The page ends with the name and one diver for each project, and with no other words."""
+        end = re.search(r'</section>\s*<section class="sc-end\b.*?</section>\s*</main>\s*<footer class="sc-stop">', self.page, re.S)
+        self.assertIsNotNone(end)
+        links = re.findall(r'<a href="([^"]+)" data-d="M[^"]+"( aria-current="page")?>([^<]+)</a>', end[0])
+        self.assertEqual(links, [
+            ("https://scubaos.pages.dev/", "", "Scuba OS"),
+            ("https://scubamount.github.io/scubadive/", "", "Scubadive"),
+            ("https://scubamount.github.io/agent-inflight/", ' aria-current="page"', "Agent Inflight"),
+            ("https://github.com/scubamount/scuba-replay", "", "Scuba Replay"),
+            ("https://github.com/scubamount/scuba-filter", "", "Scuba Filter"),
+            ("https://github.com/scubamount/model-mesh", "", "Model Mesh"),
+        ])
+        words = re.sub(r"<[^>]+>|\s+", " ", end[0]).split()
+        self.assertEqual(" ".join(words), "Agent Inflight " + " ".join(name for _, _, name in links))
 
 
 if __name__ == "__main__":
