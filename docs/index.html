@@ -1,0 +1,1504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-inflight | Pick up unfinished work in a new coding session</title>
+<meta name="description" content="Give Claude Code, Codex or Hermes a brief on unfinished work automatically when a session starts. Ask where you left off without pasting the old chat.">
+<meta name="theme-color" content="#080B0D">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="touch.png">
+<link rel="canonical" href="https://scubamount.github.io/agent-inflight/">
+<meta property="og:url" content="https://scubamount.github.io/agent-inflight/">
+<meta property="og:title" content="agent-inflight | New session. Same task.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="agent-inflight">
+<meta property="og:description" content="Your next coding session gets a brief on unfinished work automatically.">
+<meta property="og:image" content="https://scubamount.github.io/agent-inflight/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A paper plane carries a task, its branch and its next step.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="agent-inflight | New session. Same task.">
+<meta name="twitter:description" content="Your next coding session gets a brief on unfinished work automatically.">
+<meta name="twitter:image" content="https://scubamount.github.io/agent-inflight/share.png">
+<meta name="twitter:image:alt" content="A paper plane carries a task, its branch and its next step.">
+<style>
+@font-face{font-family:"Host Grotesk";src:url("fonts/host-grotesk.woff2") format("woff2");font-weight:300 800;font-display:swap}
+@font-face{font-family:"Martian Mono";src:url("fonts/martian-mono.woff2") format("woff2");font-weight:100 800;font-display:swap}
+/* The --sc- values are the Flame Carbon tokens. flame-carbon.json names their source. */
+:root{
+  color-scheme:dark;scrollbar-color:var(--sc-divider) var(--sc-canvas);
+  --sc-canvas:#080B0D;--sc-surface:#22282D;--sc-tile:#282D32;--sc-text:#FFFFFF;--sc-muted:#CAD0D3;
+  --sc-accent:#FF7839;--sc-on-accent:#080B0D;--sc-divider:#8E9194;--sc-rule:#525456;--sc-carbon:#3A4147;--sc-focus:#FF7839;
+  --sc-font-sans:"Host Grotesk",system-ui,sans-serif;--sc-font-mono:"Martian Mono",ui-monospace,monospace;
+  --sc-motion-fast:140ms;--sc-motion-panel:280ms;--sc-motion-reveal:620ms;--sc-ease:cubic-bezier(.2,.75,.3,1);
+  --bar:78px;--sc-gutter:clamp(22px,5.5vw,86px);--column:calc(100vw - 2*var(--sc-gutter));--edge:max(var(--sc-gutter),calc(50% - 720px + var(--sc-gutter)));
+  /* Flat steps for the drawings. */
+  --flame-72:color-mix(in srgb,var(--sc-accent) 72%,var(--sc-canvas));
+  --flame-45:color-mix(in srgb,var(--sc-accent) 45%,var(--sc-canvas));
+  --flame-25:color-mix(in srgb,var(--sc-accent) 25%,var(--sc-canvas));
+}
+*{box-sizing:border-box}
+html{background:var(--sc-canvas);overscroll-behavior-y:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--sc-canvas);color:var(--sc-text);font:17px/1.55 var(--sc-font-sans);-webkit-font-smoothing:antialiased}
+::selection{background:var(--sc-accent);color:var(--sc-on-accent)}
+:focus-visible{outline:3px solid var(--sc-accent);outline-offset:3px}
+[hidden]{display:none!important}
+svg{display:block;stroke-miterlimit:6}
+a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.22em}
+strong{color:var(--sc-text);font-weight:600}
+button{font:inherit;background:none;color:inherit;border:0;padding:0}
+button,summary{cursor:pointer}
+button,a,summary{touch-action:manipulation}
+button,a{min-height:44px}
+button,nav a{min-width:44px;justify-content:center}
+@media(hover:hover){a:hover,summary:hover,button:hover{color:var(--sc-accent)}}
+h1,h2,h3,p,pre,dl,dd,figure,blockquote{margin:0}
+h1,h2,.phase{font-weight:750;letter-spacing:-.045em;text-transform:uppercase}
+h2,h3,blockquote,summary{text-wrap:balance}
+h1{margin:0 0 30px -.035em;font-size:clamp(50px,6.7vw,96px);line-height:.86}
+h2{margin-left:-.03em;font-size:clamp(44px,4.9vw,78px);line-height:.92}
+h3{font-size:27px;font-weight:700;line-height:1.1;letter-spacing:-.025em}
+/* On a letter that would touch the next one. */
+.open{letter-spacing:-.02em}
+p{max-width:57ch;color:var(--sc-muted);text-wrap:pretty}
+code,pre{font-family:var(--sc-font-mono);font-weight:500}
+/* Code is there for those who want it, and it stays behind the words. */
+code{font-size:.86em;overflow-wrap:anywhere}
+pre{padding:18px 20px;border:1px solid var(--sc-divider);background:var(--sc-surface);color:var(--sc-muted);font-size:13px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
+.skip{position:absolute;top:-10rem;left:var(--sc-gutter);z-index:6;padding:10px 16px;background:var(--sc-accent);color:var(--sc-on-accent);font-weight:600}
+@media(hover:hover){.skip:hover{color:var(--sc-on-accent)}}
+.skip:focus{top:12px}
+.tiny,.next,figcaption,dt,.meta{font:500 13px/1.5 var(--sc-font-mono);letter-spacing:.03em;font-variant-numeric:tabular-nums}
+.tiny,.next,figcaption,dt,.meta{text-transform:uppercase}
+
+/* Every band runs from edge to edge. Its content keeps the shared gutter, and between the first and the last screen it is 1440 px wide at most. */
+header,footer{padding-inline:var(--sc-gutter)}
+main>*,.hold>*{padding-inline:var(--edge)}
+main>.hold,.rim{padding:0}
+header,footer,.line,.actions,nav{display:flex;align-items:center}
+header,footer,.line{justify-content:space-between}
+header{gap:20px;min-height:var(--bar);border-bottom:1px solid var(--sc-rule)}
+nav{gap:4px;margin-right:-12px;font-size:15px}
+nav a,.brand,.button,.actions a,.manual>a,.host>a{display:inline-flex;align-items:center}
+nav a,.brand,.button{text-decoration:none}
+nav a{padding-inline:12px}
+.brand{gap:10px;margin-left:-2px;font-size:22px;font-weight:700;letter-spacing:-.03em;white-space:nowrap}
+.brand img{width:44px;height:44px}
+
+/* The scenes: four parts of the page stand still while it goes on, and the scroll plays them. Such a part is sticky in a box that is --w windows longer. What is taller than the window stands with its lower end in it.
+   After .over the next part comes up over the scene that still stands there. So that box is one window longer again, and before that the scene rests for two fifths of one.
+   The script gives .guided to a scene that has room. Without it, with less motion, in a low window and on paper nothing holds, and each scene shows its end. */
+.hold,.rim{position:relative}
+/* The edge of dots of a part that comes up. Where the part above does not hold, the dots would lie over its controls. */
+.hold:not(.guided)+.rim{display:none}
+#first{--w:1.6;--band:clamp(40px,5.4vw,96px)}
+#pickup{--w:1.1}
+#journey{--w:3.5}
+#tracker{--w:1.4}
+@media screen{
+  .hold.guided{height:calc(var(--tall,100svh) + var(--w)*100svh);overflow-anchor:none}
+  .over.guided{height:calc(var(--tall,100svh) + (var(--w) + 1.4)*100svh);margin-bottom:-100svh}
+  .guided>.scene{position:sticky;top:min(0px,100svh - var(--tall,100svh));min-height:100svh;align-content:center}
+  /* On a phone the window gets higher when the address bar goes. Then the band of flags goes on below the first screen. */
+  #first.guided{background:linear-gradient(var(--sc-accent) 0 0) 100% 0/var(--band) 100% no-repeat}
+  /* A link leads to the place in this scene where the answer has come. */
+  #pickup.guided{scroll-margin-top:calc(min(0px,100svh - var(--tall,100svh)) - .6*var(--w)*100svh)}
+}
+/* What comes later in the page lies over what still stands. So nothing here has a level of its own, and nothing shows through a part that is lower than the window. */
+.replay-log,#install,#questions{position:relative;background:var(--sc-canvas)}
+
+/* The first screen is a poster. The plane flies behind the headline, and signal flags spell the name down the edge. --air lies between its nose and the flags. */
+.hero{--air:24px;--headline:min(9.6vw,18svh);--body:clamp(17px,1.3vw,21px);--ask:clamp(340px,27.5vw,500px);--name:calc(1.68*var(--headline) + 26px);--px:.45px;
+  position:relative;z-index:2;display:grid;grid-template:"top" minmax(0,1fr) "name" auto/minmax(0,1fr);background:var(--sc-canvas);min-height:600px;min-height:clamp(600px,calc(100svh - 79px),1120px);padding:0}
+.hero:before{content:"";grid-area:1/1/-1/-1;margin-right:var(--band);background:repeating-linear-gradient(90deg,transparent 0 12px,var(--sc-rule) 12px 15px,transparent 15px 39px);-webkit-mask:var(--rows);mask:var(--rows);--rows:repeating-linear-gradient(transparent 0 36px,#000 36px 39px)}
+.hero h1{grid-area:name;z-index:1;margin:0 0 26px calc(var(--sc-gutter) - .035em);font-size:var(--headline);line-height:.84}
+.beat{display:block;white-space:nowrap}
+.beat+.beat{color:var(--sc-accent)}
+.ask{grid-area:top;z-index:1;align-self:start;width:var(--ask);margin:clamp(34px,3.4vw,56px) 0 0 var(--sc-gutter)}
+.intro,.actions a:not(.button){background:var(--sc-canvas)}
+.intro{font-size:var(--body);line-height:1.45;text-wrap:balance}
+.actions{flex-wrap:wrap;gap:10px 22px;margin-top:24px}
+.button{gap:22px;min-height:48px;padding:0 22px;background:var(--sc-accent);color:var(--sc-on-accent);font-weight:600}
+@media(hover:hover){.button:hover{background:var(--sc-text);color:var(--sc-canvas)}}
+/* The row above the headline, and the drawing over it. --scale is one unit: the top sheet is 490 wide and 249 high.
+   Its lower edge ends just above the headline. --nose keeps its upper edge under the small text. */
+.hero figure{grid-area:top;position:relative;margin-right:calc(var(--band) + var(--air));container-type:size;clip-path:inset(0 calc(-1*var(--air)) calc(-1*var(--name)) 0);pointer-events:none}
+#flight{--nose:max(14px,calc(136px + 5.8*var(--body) - .267*(100cqw - var(--sc-gutter) - var(--ask))));--lift:14px;--scale:min(calc((100cqh - var(--lift) - var(--nose))/249),calc((100cqw - var(--sc-gutter) - 170px)/490));
+  position:absolute;right:0;bottom:calc(var(--lift) - 200*var(--scale));width:calc(545*var(--scale));height:calc(492*var(--scale))}
+/* Without a script, on paper and in high contrast the drawing itself stands here, in carbon under the words. The carbon ends along the right edges of the sheets.
+   A script prints the drawing on a canvas. */
+.hero:after{content:"";grid-area:name;position:relative;width:calc(var(--sc-gutter) + var(--words,6.3)*var(--headline) + .27*var(--name));clip-path:polygon(0 0,100% 0,calc(100% - .54*var(--name)) 100%,0 100%);background:var(--sc-carbon);mix-blend-mode:darken}
+/* A canvas that is squeezed has uneven dots, so these have no limit on their width. Their boxes cut them until the script knows the new size of a window. */
+.hero,.file{overflow-x:clip}
+#picture,#drip,#file{position:absolute;left:0;top:0;image-rendering:pixelated;pointer-events:none}
+#drip{z-index:2}
+.printed figure{z-index:3;clip-path:none}
+.printed :is(#blueprint,#airframe,#guides,#delivery,[data-sheet]){visibility:hidden}
+.printed:after{display:none}
+@media print,(forced-colors:active){
+  #picture,#drip,#file{display:none}
+  .printed figure{z-index:auto;clip-path:inset(0 calc(-1*var(--air)) calc(-1*var(--name)) 0)}
+  .printed :is(#blueprint,#airframe,#guides,#delivery,[data-sheet]){visibility:visible}
+  .hero.printed:after{display:block}
+}
+/* White, ink, carbon and the Flame band itself. The disc of I stays ink. */
+.hoist{grid-area:1/1/-1/-1;justify-self:end;position:relative;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:space-between;width:var(--band);padding-block:clamp(16px,2.4vh,26px);background:var(--sc-accent)}
+.hoist svg{width:min(62%,5.2svh);width:round(min(62%,5.2svh),8px);height:auto;aspect-ratio:1;shape-rendering:crispEdges}
+/* While it stands still it fills the window. The bar lies over it and leaves with the scroll. It needs no soft start then. */
+@media screen{
+  .poster>header{position:absolute;z-index:5;inset:0 0 auto;background:var(--sc-canvas)}
+  .poster .hero{min-height:100svh;padding-top:var(--bar)}
+  .poster .hero:before,.poster .hoist{margin-top:calc(-1*var(--bar))}
+  .poster .hoist{padding-top:calc(var(--bar) + clamp(16px,2.4vh,26px))}
+  .poster .sc-start{animation:none}
+  html body.poster{padding-top:0}
+}
+.w,.g{fill:#FFFFFF}.f,#flag-i .k{fill:var(--sc-on-accent)}.s{fill:var(--sc-carbon)}.k{fill:none}
+
+/* On a narrow or tall screen the picture stands above the words. */
+@media(max-width:999px) and (min-height:501px),(max-aspect-ratio:1/1){
+  .hero{--headline:calc((100vw - var(--sc-gutter) - var(--band) - 12px)/7.25);--name:calc(1.64*var(--headline));--px:.5px;grid-template:"top" minmax(270px,1fr) "name" auto "ask" auto/minmax(0,1fr)}
+  .hero:before{grid-row:top/name}
+  .hero h1{margin-bottom:0;line-height:.82}
+  /* The lines cross the small text on their way down. They pass behind it, in carbon. */
+  .ask{grid-area:ask;z-index:3;width:auto;max-width:44em;margin:16px calc(var(--band) + 12px) 20px var(--sc-gutter)}
+  .intro,.actions a:not(.button){background:none}
+  .intro{line-height:1.4}
+  .actions{gap:4px 22px;margin-top:14px}
+  .hero:not(.printed) #labels>*{display:none}
+  .hero:not(.printed) #labels>:first-child{display:inline;transform:translate(88px,-24px)}
+  #flight{--nose:8px;--lift:24px;--scale:min(calc((100cqh - 32px)/249),calc(102cqw/345))}
+}
+/* In high contrast the sheets end above the headline there, so that the notes beside it stand on free ground. */
+@media(forced-colors:active) and (max-width:999px) and (min-height:501px),(forced-colors:active) and (max-aspect-ratio:1/1){
+  #stack{clip-path:url(#above)}
+  .hero:after,.hero.printed:after{display:none}
+}
+/* On a phone the picture and the headline leave room for the main action, also where the browser bars take their part. */
+@media(max-width:679px) and (max-aspect-ratio:1/1){
+  .hero{--air:12px;grid-template-rows:minmax(clamp(196px,31svh,270px),1fr) auto auto;--headline:min(18.6vw,calc((100vw - 213px)/2.42),9svh);--name:calc(3.28*var(--headline));--words:4;--px:1px}
+  .beat{max-width:4.4em;white-space:normal}
+}
+@media(max-width:359px){.hero{--headline:min(calc((100vw - 204px)/2.42),9svh)}}
+/* A phone on its side shows the whole poster, without the notes. There the plane hangs from its nose, beside the small text. */
+@media(max-height:500px) and (min-aspect-ratio:1/1){
+  .hero{--headline:min(9vw,17svh);--body:15px;--ask:262px;min-height:max(270px,calc(100svh - 79px))}
+  .hero h1{margin-bottom:12px}
+  .ask{margin-top:14px}
+  .actions{margin-top:8px}
+  .hoist svg{width:16px;width:round(down,min(62%,5.2svh),8px)}
+  #labels{visibility:hidden}
+  #flight{--nose:8px;--scale:min(calc((100cqh + 70px - var(--nose))/249),calc((100cqw - var(--sc-gutter) - 262px)/490));top:calc(var(--nose) - 43*var(--scale));bottom:auto}
+}
+@media(max-height:500px) and (min-width:820px){
+  .hero{--ask:400px}
+  #flight{--nose:max(8px,calc(142px - .267*(100cqw - var(--sc-gutter) - 400px)))}
+}
+@media(max-height:500px) and (min-aspect-ratio:1/1) and (max-width:819px){.actions a:not(.button){display:none}}
+/* Without a script the notes keep a size that people can read. */
+@media(min-width:1000px) and (max-width:1199px){.hero{--px:.65px}}
+@media(min-width:1200px) and (max-height:799px){.hero{--px:.56px}}
+@media(max-width:679px) and (max-height:760px){.hero{--px:1.4px}}
+/* Without container units the width of the window decides. */
+@supports not (width:1cqw){
+  #flight{--scale:.145vw}
+  @media(max-width:999px) and (min-height:501px),(max-aspect-ratio:1/1){#flight{--scale:.26vw}}
+}
+
+/* Drawings: flat faces, square dots, miter joins. */
+#flight,#route{overflow:visible}
+.dots{stroke:var(--sc-rule);stroke-width:1.6}
+/* Clears the ground on both sides of a line. */
+.gap{fill:none;stroke:var(--sc-canvas);stroke-width:6}
+.guide{fill:none;stroke:var(--sc-divider);stroke-width:1.5;stroke-dasharray:3 5}
+.wing{fill:var(--wing)}.keel{fill:var(--keel)}.inside{fill:var(--inside)}.front{fill:var(--front)}
+.fold{fill:var(--fold);stroke:var(--fold);stroke-width:var(--crease,0)}
+.edge{fill:none;stroke:var(--line);stroke-width:var(--weight,1.8)}
+.halo{fill:var(--sc-canvas);stroke:var(--sc-canvas);stroke-width:36;stroke-linejoin:round}
+.flame{--wing:var(--sc-accent);--keel:var(--flame-72);--inside:var(--flame-45);--front:var(--sc-accent);--fold:var(--sc-canvas);--line:var(--sc-accent)}
+.paper{--wing:var(--sc-tile);--keel:var(--sc-canvas);--inside:var(--sc-canvas);--front:var(--sc-tile);--fold:var(--sc-divider);--line:var(--sc-divider)}
+/* Without a script the three sheets are drawn with these dots. */
+.white,.orange{fill:var(--sc-text)}.orange{fill:var(--sc-accent)}pattern path:first-child{fill:var(--sc-canvas)}
+#blueprint{--fold:var(--sc-canvas);--line:var(--sc-text);--weight:1.2}
+#middle{--wing:url(#paper-1);--keel:url(#paper-3);--inside:url(#paper-4);--front:url(#paper-1)}
+#bottom{--wing:url(#paper-2);--keel:url(#paper-4);--inside:url(#paper-4);--front:url(#paper-2)}
+#airframe{--wing:url(#flame-1);--keel:url(#flame-2);--inside:url(#flame-3);--weight:1.2}
+/* The mark of this project, as it lies on the right wing. */
+#mark{fill:none;stroke:var(--sc-canvas);stroke-width:3;stroke-linecap:square}
+/* --px is one pixel of the page in units of the drawing, so the notes keep their size. The script sets it exactly. */
+#labels text{fill:var(--sc-text);font:500 calc(15*var(--px)) var(--sc-font-mono);letter-spacing:.02em}
+@media(max-width:1199px){#labels text{font-size:calc(13*var(--px));letter-spacing:0}}
+@media(max-width:359px){#labels text{font-size:calc(12*var(--px))}}
+#labels .lead{fill:none;stroke:var(--sc-text);stroke-width:calc(1.5*var(--px))}
+#labels circle{r:calc(5*var(--px));fill:var(--sc-canvas);stroke:var(--sc-text);stroke-width:calc(2*var(--px))}
+
+/* You closed the chat */
+.split{display:grid;grid-template-columns:38% 1fr;gap:5%;padding-block:clamp(56px,6.1vw,88px);border-bottom:1px solid var(--sc-rule)}
+.split>div{min-width:0}
+.split h2+p{max-width:34ch;margin:22px 0}
+/* Its headline fills the column in one, two or three lines: 10.3, 5.6 and 4.5 em. The lines from the plane run over it. */
+#pickup{--fill:10.32}
+/* The line above it takes no room, and leaves with the scroll. */
+#pickup:before{content:"";position:absolute;z-index:1;inset:0 0 auto;height:1px;background:var(--sc-rule)}
+#pickup .split{container-type:inline-size;row-gap:clamp(28px,3vw,44px);padding-block:clamp(48px,5vw,72px);border:0;background:var(--sc-canvas)}
+#pickup h2{grid-column:1/-1;margin-left:-.02em;font-size:calc(100cqw/var(--fill));line-height:.86;text-wrap:wrap}
+@media(max-width:999px){#pickup{--fill:5.7}}
+@media(max-width:679px){#pickup{--fill:4.55}}
+#pickup p{margin-top:14px}
+#pickup div p{max-width:44ch}
+#pickup div p:first-child{margin:0}
+#pickup figure{padding:clamp(20px,2.4vw,34px);border:1px solid var(--sc-divider);background:var(--sc-tile)}
+#pickup figcaption{display:flex;flex-wrap:wrap;align-items:center;gap:0 .7em;color:var(--sc-accent)}
+blockquote{margin:14px 0 0;font-size:clamp(23px,2.2vw,32px);font-weight:700;line-height:1.15;letter-spacing:-.03em}
+#pickup .evidence{max-width:none;margin-top:22px;padding-top:16px;border-top:1px solid var(--sc-rule);font-size:14px}
+.evidence code{display:block;font-size:13px;line-height:1.7}
+.evidence code:first-of-type{margin-top:8px}
+/* You ask, and then the answer comes. The letters that arrive are Flame. */
+.guided .asked{--to:calc(var(--said,1)*(100% + 3em));--from:calc(var(--said,1)*(100% + 3em) - 3em);color:transparent;background:linear-gradient(90deg,var(--sc-text) 0 var(--from),var(--sc-accent) var(--from) var(--to),transparent var(--to));-webkit-background-clip:text;background-clip:text}
+.guided :is(.answer,.evidence){opacity:var(--known,1)}
+#pickup .answer{font-size:clamp(17px,1.4vw,21px);line-height:1.5}
+#fly{margin-top:12px;text-align:left;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.22em}
+
+/* The task scene */
+#demo{display:grid;grid-template-columns:minmax(0,1fr);border-block:1px solid var(--sc-rule);background:var(--sc-canvas)}
+.stage{padding-block:24px}
+@media screen{.guided>#demo{border:0}}
+#demo h2{margin:0;font-size:clamp(24px,2.2vw,30px);font-weight:700;line-height:1.1;letter-spacing:-.03em;text-transform:none}
+.stage>.line{align-items:baseline;gap:0 14px;white-space:nowrap}
+.meta{color:var(--sc-muted)}
+.meta:before{content:"";display:inline-block;width:8px;height:8px;margin-right:10px;background:var(--sc-accent)}
+#scrub{height:2px;margin-top:12px;background:var(--sc-rule);overflow:hidden}
+#scrub div{height:100%;background:var(--sc-accent);transform:scaleX(0);transform-origin:left}
+#journey:not(.guided) #scrub{visibility:hidden}
+/* The drawing and its headline take the room that a tall window leaves. */
+#route{width:min(100%,max(820px,calc((100svh - 460px)*3.3)));margin:12px auto 0}
+#route text,#landing text{fill:var(--sc-divider);font:500 10px var(--sc-font-mono);text-anchor:middle}
+#route .who{fill:var(--sc-text);font:650 18px var(--sc-font-sans);letter-spacing:-.02em}
+#landing text{font-size:9px}
+#trail{fill:none;stroke:var(--sc-accent);stroke-width:4.4}
+#old-copy{--weight:15;--crease:12}
+/* The same dashes as the route below it. */
+#obsolete{stroke:var(--sc-accent);stroke-width:2.4;stroke-dasharray:4.4 3.6;stroke-dashoffset:.7}
+.station{fill:var(--sc-canvas);stroke:var(--sc-divider);stroke-width:1.8}
+.station.active{fill:var(--flame-25);stroke:var(--sc-accent)}
+.stop{fill:var(--sc-canvas);stroke:var(--sc-accent);stroke-width:2.4;stroke-linecap:square}
+.pin{fill:var(--sc-text)}
+/* The three steps stand side by side, with their numbers. In the scene each of them has the whole width, one after the other. */
+#acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px clamp(20px,3vw,44px);margin:20px 0 0;padding:0;list-style:none;counter-reset:act}
+#acts li:before{counter-increment:act;content:counter(act);display:block;margin-bottom:8px;color:var(--sc-divider);font:500 14px/1.5 var(--sc-font-mono)}
+#acts [data-now]:before{color:var(--sc-accent)}
+.phase{margin:0 0 10px -.03em;font-size:clamp(26px,2.5vw,36px);line-height:.95;text-wrap:balance}
+#acts p{max-width:62ch;font-size:clamp(17px,1.45vw,22px);line-height:1.5}
+@media screen{
+  .guided #acts{grid-template-columns:minmax(0,1fr);margin-top:8px}
+  .guided #acts li{grid-area:1/1}
+  .guided #acts li:before{display:none}
+  .guided #acts p{text-wrap:balance}
+  /* A screen reader still finds all three. */
+  .guided #acts li:not([data-now]){opacity:0;pointer-events:none;-webkit-user-select:none;user-select:none}
+  /* The longest headline is 12.3 em wide, and the column 1268 px at most. */
+  .guided .phase{font-size:clamp(40px,min(7.2vw,calc(11svh - 12px)),102px)}
+}
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.record{display:flex;align-items:center;gap:20px;margin-top:18px;padding-top:4px;border-top:1px solid var(--sc-rule)}
+dl{display:grid;flex:1;grid-template-columns:1fr .8fr 1.1fr 1.3fr;gap:12px;align-items:center;margin:26px 0 18px}
+dt{color:var(--sc-divider)}
+dd{margin-top:4px;color:var(--sc-muted);font:500 16px/1.5 var(--sc-font-mono);overflow-wrap:anywhere}
+[data-change]{color:var(--sc-accent)}
+.step{min-width:210px;min-height:48px;padding:0 20px;border:1px solid var(--sc-divider);font-size:16px;font-weight:600;text-align:center}
+@media(hover:hover){.step:hover{border-color:var(--sc-accent)}}
+
+/* Rows that open */
+details{border-bottom:1px solid var(--sc-rule)}
+summary{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:22px 0;font-size:21px;font-weight:600;line-height:1.3;letter-spacing:-.02em;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"+";color:var(--sc-accent);font:500 22px/1 var(--sc-font-mono)}
+details[open] summary:after{content:"−"}
+details p{padding-bottom:26px}
+.replay-log{padding-bottom:2px}
+.replay-log summary{font-size:17px;letter-spacing:-.01em}
+.replay-log pre{margin-bottom:20px}
+
+/* Setup */
+.host>.line,#setup-prompt>.line,#checkout>.line{gap:0 8px;min-height:48px;padding-inline:20px;border:1px solid var(--sc-divider);border-bottom:0;background:var(--sc-surface)}
+.line .tiny{padding-block:12px}
+.line+pre{border-top-color:var(--sc-rule)}
+#setup-prompt{margin-top:26px}
+#setup-prompt pre{color:var(--sc-text);font:inherit;font-size:16px;line-height:1.5}
+.copy{font-size:15px;font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.manual h3+p{margin-top:10px}
+#checkout{margin:24px 0 16px}
+.next{margin:34px 0 14px;color:var(--sc-text)}
+#choices{display:flex;border:1px solid var(--sc-divider)}
+#choices button{flex:1;min-height:48px;padding:0 12px;font-weight:600;white-space:nowrap}
+#choices button+button{border-left:1px solid var(--sc-divider)}
+#choices [aria-pressed=true]{background:var(--sc-accent);color:var(--sc-on-accent)}
+/* The cells touch, so their focus ring lies inside. */
+#choices button:focus-visible{outline-offset:-7px}
+#choices [aria-pressed=true]:focus-visible{outline-color:var(--sc-on-accent)}
+.host{padding-top:26px}
+.host h3,#verify h3{font-size:22px}
+.host p{margin-top:12px}
+.host .line{margin-top:20px}
+#verify{margin-top:26px;padding:24px 0;border-block:1px solid var(--sc-rule)}
+#verify p{margin-top:10px}
+.warning{margin-top:24px;font-size:16px}
+
+.questions details:first-child summary{padding-top:5px}
+/* A link to this answer leaves room for its question. */
+#connection-help{scroll-margin-top:96px}
+/* The tracker is a file. The picture is as wide as its column. While it stands still it is also as high as the window lets it be. A script prints the paper and the plane on a canvas. */
+#tracker .split{grid-template-columns:40% 1fr;align-items:center;border:0;background:var(--sc-canvas)}
+#tracker h2{font-size:clamp(44px,5.7vw,83px)}
+#tracker p{max-width:30ch;font-size:clamp(17px,1.45vw,22px);line-height:1.5}
+.file{position:relative;width:100%;max-width:560px;justify-self:center}
+.guided .file{max-width:max(300px,calc((100svh - 170px)*1.478))}
+#landing{width:100%;overflow:hidden}
+#landing [data-sheet]{transform-box:fill-box;transform-origin:50% 95%}
+#file-back,#file-front{fill:url(#paper-2);stroke:var(--sc-text);stroke-width:2.4}
+#file-front{fill:url(#paper-1)}
+#file-front .corner{fill:var(--sc-canvas)}
+#file-front use{fill:none;stroke:var(--sc-canvas);stroke-width:16}
+#file-front use+use{stroke:var(--sc-accent);stroke-width:9.6}
+
+#questions{border:0}
+/* The page brakes here, so edges stop between two pixels, and what lies under them shines through as a line. The dots reach into the last screen for that (scene.css), and the footer lies over its edge. */
+.last{position:absolute;inset:auto 0 0}
+
+/* The last screen. crew.css has the rest. The name is 7.08 em wide and runs from margin to margin. */
+.sc-end{container-type:inline-size;padding:0}
+.sc-name{--size:calc((100cqw - 2*var(--sc-gutter))/7.08)}
+.sc-crew{gap:0;margin:0;align-items:stretch}
+/* On a phone the names stand on two dark strips. Each is a background of its own: one that repeats also ends above the first row, and while the page brakes a line of it would show there. */
+@media(max-width:699px){.sc-end .sc-crew{background:linear-gradient(var(--sc-canvas) 0 0) 0 calc(var(--row) - 2px)/100% calc(var(--strip) + 2px) no-repeat,linear-gradient(var(--sc-canvas) 0 0) 0 100%/100% calc(var(--strip) + 2px) no-repeat}}
+
+footer{position:relative;flex-wrap:wrap;gap:4px 28px;margin-top:-2px;padding-block:22px;background:var(--sc-canvas)}
+footer nav{flex-wrap:wrap}
+.home{display:inline-flex;align-items:center;margin-right:auto;color:var(--sc-muted);font-size:15px}
+
+@media(min-width:1051px){#install>div:first-child{position:sticky;top:32px;align-self:start}}
+@media(max-width:1050px){
+  .split{grid-template-columns:33% 1fr}
+  #install{grid-template-columns:100%;gap:40px}
+  #install h2+p,.warning{max-width:64ch}
+  .record{display:block}
+  dl{grid-template-columns:1fr .7fr 1fr 1.3fr;margin:14px 0}
+}
+@media(max-width:900px){
+  #landing text{font-size:12px}
+  #acts{grid-template-columns:minmax(0,1fr)}
+  .split,#tracker .split{grid-template-columns:100%;gap:32px}
+  .split h2+p{max-width:48ch}
+  .meta{font:14px/1.5 var(--sc-font-sans);letter-spacing:0}
+}
+@media(max-width:780px){
+  :root{--bar:70px}
+  header nav a:first-child{display:none}
+  h3{font-size:24px}
+  .split,#pickup .split{padding-block:52px}
+  #pickup.guided .split{row-gap:24px;padding-block:24px}
+  .line{flex-wrap:wrap}
+  .stage{padding-block:16px}
+  #demo h2{font-size:21px}
+  #route{margin-block:12px 14px}
+  #route text{font-size:15px}
+  #route .who{font-size:24px}
+  .phase{letter-spacing:-.038em}
+  #acts p{font-size:16px}
+  /* Each headline has two lines, and the longest line fills the column: 6.5 em. */
+  .guided .phase{font-size:min(80px,calc(var(--column)/6.6),calc(14svh - 46px))}
+  .record{margin-top:10px}
+  dl{grid-template-columns:.9fr 1.1fr;gap:10px 12px}
+  dd{margin:0;font-size:14px}
+  .step{width:100%}
+  .host>.line,#setup-prompt>.line,#checkout>.line,pre{padding-inline:16px}
+  #choices button{flex:auto;padding:0 8px;font-size:15px}
+  footer nav{margin-left:-12px}
+}
+/* On a phone the planes are larger, and the names stand lower, so that no plane covers one. */
+@media(max-width:600px){
+  #route{margin-bottom:22px}
+  #route text{font-size:20px;translate:0 15px}
+  #route .who{font-size:30px;translate:0 11px}
+  #courier use{transform:scale(.27) translate(-300px,-168px)}
+  #old-copy use{transform:rotate(27deg) scale(.13) translate(-300px,-168px)}
+  #landing text{font-size:14.5px}
+  #tracker h2{font-size:calc(var(--column)/6.3)}
+}
+@media(max-width:780px) and (max-height:600px){.stage{padding-block:10px}#route{margin-block:8px 18px}dl{margin:10px 0}}
+@media(max-width:470px){.meta{font-size:13px}.meta:before{margin-right:7px}.line .tiny{letter-spacing:0}#pickup figcaption{gap:0 .4em;letter-spacing:0}#route text{font-size:22px;translate:0 20px}#route .who{font-size:34px;translate:0 13px}}
+@media(max-width:370px){
+  header{gap:12px}
+  .brand{gap:8px;font-size:20px}
+  nav{margin-right:-8px}
+  nav a{padding-inline:8px}
+  footer nav{margin-left:-8px}
+  .host>.line,#setup-prompt>.line,#checkout>.line,pre{padding-inline:12px}
+  .copy{font-size:14px}
+  #demo h2{font-size:19px}
+  #route .who{font-size:37px}
+  #landing text{font-size:17px}
+}
+@media(max-width:350px){
+  .brand{font-size:18px}
+  nav{font-size:14px}
+  dd{font-size:13px}
+}
+@media(pointer:coarse) and (forced-colors:none) and (prefers-reduced-motion:no-preference){
+  @supports(animation-timeline:scroll()){
+    html{scrollbar-width:none}
+    /* Half of it is ink, for the places where the page is Flame. */
+    [data-page-scrollbar]{position:fixed;z-index:6;right:0;top:0;width:4px;height:12dvh;border-left:2px solid var(--sc-canvas);background:var(--sc-accent);pointer-events:none;animation:track linear both;animation-timeline:scroll(root)}
+    @keyframes track{to{transform:translateY(88dvh)}}
+  }
+}
+@media(prefers-reduced-motion:no-preference){
+  html{scroll-behavior:smooth}
+  /* The dots of the last screen stand below the last question. On a phone they are half as high. */
+  @media screen and (forced-colors:none){
+    #questions{padding-bottom:calc(min(190px,20svh) + 40px)}
+    @media(max-width:760px){#questions{padding-bottom:calc(min(190px,10svh) + 40px)}}
+  }
+  /* An entrance holds its last frame. Without that, WebKit under load can compute an early one at the end. */
+  .beat{animation:rise var(--sc-motion-reveal) var(--sc-ease) both}
+  .beat+.beat{animation-delay:90ms}
+  @keyframes rise{from{opacity:0;transform:translateY(28px)}}
+  #blueprint{animation:unfold 1.15s var(--sc-ease)}
+  @keyframes unfold{from{transform:translateY(-32px);opacity:.45}}
+  /* The notes are drawn from their pins when the sheets are nearly in place. */
+  #labels path{animation:draw var(--sc-motion-reveal) var(--sc-ease) 520ms backwards}
+  #labels :is(circle,text){animation:appear var(--sc-motion-panel) var(--sc-ease) 480ms backwards}
+  #labels text{animation-delay:760ms}
+  @keyframes draw{from{stroke-dasharray:1 1;stroke-dashoffset:1}to{stroke-dasharray:1 1;stroke-dashoffset:0}}
+  @keyframes appear{from{opacity:0}}
+  /* The first screen often ends in this section, so it comes in with the headline. */
+  :where(#pickup .split)>*{animation:arrive var(--sc-motion-reveal) var(--sc-ease) 180ms both}
+  .arrive{animation:arrive var(--sc-motion-reveal) var(--sc-ease) var(--delay,0ms) both}
+  .waiting{opacity:0;animation:none}
+  @keyframes arrive{from{opacity:0;translate:0 19px}}
+  .host:not([hidden]) :is(h3,pre),.questions details[open] p,.guided [data-now]{animation:unpack var(--sc-motion-panel) var(--sc-ease)}
+  @keyframes unpack{from{opacity:.55;translate:0 9px}}
+  a,button,summary,summary:after{transition:color var(--sc-motion-fast),background-color var(--sc-motion-fast),border-color var(--sc-motion-fast),transform var(--sc-motion-fast)}
+  .station,dd{transition:fill var(--sc-motion-fast),stroke var(--sc-motion-fast),color var(--sc-motion-fast)}
+  .button svg{transition:translate var(--sc-motion-fast) var(--sc-ease)}
+  .button:active,button:active{transform:translateY(1px)}
+  @media(hover:hover){.button:hover svg{translate:3px 0}summary:hover:after{transform:scale(1.18)}}
+}
+/* High contrast paints a plate behind each line. Tight display lines would cover each other. */
+@media(forced-colors:active){
+  :root{--sc-canvas:Canvas;--sc-surface:Canvas;--sc-tile:Canvas;--sc-text:CanvasText;--sc-muted:CanvasText}
+  h1,h2,.phase{forced-color-adjust:none}
+  h1,h2,.phase,.beat+.beat{color:CanvasText}
+  .hoist{display:none}
+  #first.guided{background:none}
+  .hero:after{mix-blend-mode:normal}
+  .button,#choices [aria-pressed=true]{border:1px solid}
+}
+/* On paper the canvas is white. */
+@media print{
+  :root{color-scheme:light;--sc-canvas:#FFFFFF;--sc-surface:#FFFFFF;--sc-tile:#FFFFFF;--sc-text:#080B0D;--sc-muted:#22282D}
+  .waiting{opacity:1}
+  p .sc-mark{padding:0;margin:0}
+  .hero:after{background:#CAD0D3;mix-blend-mode:lighten}
+  .hero:after,.hoist{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .printed #labels{display:none}
+  /* A canvas keeps the size of the window, so paper gets the still print of the crew. The width of the paper decides about its rows. */
+  .sc-end{break-inside:avoid}
+  .sc-end .sc-crew{--n:6!important}
+  .sc-end .sc-crew canvas,.sc-pour{display:none}
+  .sc-end .sc-crew.live:before{display:block}
+  /* Chromium prints empty pages when a box contains its own size. */
+  .hero figure{container-type:inline-size}
+}
+@media print and (max-width:699px){
+  .sc-end .sc-crew{--n:3!important}
+  .sc-end .sc-crew.live:after{display:block;inset:calc(var(--row) + var(--strip)) 0 auto;height:var(--row);background-position:100% 0;background-size:200% auto}
+}
+</style>
+<link rel="stylesheet" href="scene.css">
+</head>
+<body id="top">
+<span data-page-scrollbar aria-hidden="true"></span>
+<a class="skip" href="#main">Skip to content</a>
+<header class="sc-start">
+<a class="brand" href="#top"><img src="badge.svg" width="44" height="44" alt="">agent inflight</a>
+<nav aria-label="Main"><a href="#questions">FAQ</a><a href="#install">Install</a><a href="https://github.com/scubamount/agent-inflight">GitHub</a></nav>
+</header>
+<main id="main">
+<div class="hold" id="first">
+<section class="hero scene sc-start" data-hero-short aria-labelledby="headline">
+<h1 id="headline"><span class="beat">New session.</span> <span class="beat">Same tas<span class="open">k</span>.</span></h1>
+<div class="ask">
+<p class="intro">Ask “Where did we leave off?” New sessions of Claude Code, Codex or Hermes automatically get a brief: open tasks and their next steps.</p>
+<div class="actions"><a class="button" href="#install">Connect your agent <svg width="21" height="16" aria-hidden="true"><path d="M1 8h17M13 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></a><a href="#pickup">See what it finds</a></div></div>
+<canvas id="picture" aria-hidden="true"></canvas>
+<figure><svg id="flight" viewBox="0 0 545 492" role="img" aria-labelledby="drawing" xmlns="http://www.w3.org/2000/svg">
+<title id="drawing">A paper plane of three sheets: a task, its branch and its next step.</title>
+<defs>
+  <!-- One sheet has four faces. All planes on this page use them, so the sheets close without a gap. -->
+  <g id="faces"><path class="wing" d="M55 174 545 43 206 203Z"/><path class="keel" d="M206 203 545 43 226 292Z"/><path class="inside" d="M226 292 545 43 254 224Z"/><path class="front" d="M254 224 545 43 411 289Z"/></g>
+  <g id="paper"><use href="#faces"/><path class="fold" d="M206.4 203.8L545 43 205.6 202.2ZM254.5 224.8L545 43 253.5 223.2Z"/><path class="edge" d="M226 292 254 224 411 289M55 174 545 43 411 289 292.6 240 226 292 206 203Z"/></g>
+  <!-- The small plane has wider folds and no dots: it is 80 px long on a wide screen and 40 px on a phone. -->
+  <g id="plane"><path class="halo" d="M55 174 545 43 411 289 292.6 240 226 292 206 203Z"/><use href="#faces"/><path class="fold" d="M209.4 210.2L545 43 202.6 195.8ZM258.2 230.8L545 43 249.8 217.2Z"/></g>
+  <pattern id="paper-1" class="white" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="scale(1.4)"><path d="M0 0h4v4H0z"/><path d="M0 0h4v1h-4zM0 1h2v1h-2zM3 1h1v1h-1zM0 2h4v1h-4zM1 3h1v1h-1zM3 3h1v1h-1z"/></pattern>
+  <pattern id="paper-2" class="white" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="scale(1.4)"><path d="M0 0h4v4H0z"/><path d="M0 0h1v1h-1zM2 0h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM1 3h1v1h-1zM3 3h1v1h-1z"/></pattern>
+  <pattern id="paper-3" class="white" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="scale(1.4)"><path d="M0 0h4v4H0z"/><path d="M0 0h1v1h-1zM2 0h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1z"/></pattern>
+  <pattern id="paper-4" class="white" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="scale(1.4)"><path d="M0 0h4v4H0z"/><path d="M0 0h1v1h-1zM2 2h1v1h-1z"/></pattern>
+  <pattern id="flame-1" class="orange" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="scale(1.4)"><path d="M0 0h4v4H0z"/><path d="M0 0h4v1h-4zM1 1h1v1h-1zM3 1h1v1h-1zM0 2h4v1h-4zM1 3h1v1h-1zM3 3h1v1h-1z"/></pattern>
+  <pattern id="flame-2" class="orange" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="scale(1.4)"><path d="M0 0h4v4H0z"/><path d="M0 0h1v1h-1zM2 0h1v1h-1zM1 1h1v1h-1zM3 1h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1zM1 3h1v1h-1zM3 3h1v1h-1z"/></pattern>
+  <pattern id="flame-3" class="orange" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="scale(1.4)"><path d="M0 0h4v4H0z"/><path d="M0 0h1v1h-1zM2 0h1v1h-1zM0 2h1v1h-1zM2 2h1v1h-1z"/></pattern>
+<clipPath id="above"><path d="M-300-300h1500v592H-300z"/></clipPath>
+</defs>
+<g id="stack">
+<path class="guide" id="guides" d="M55 174v145m151-116v145m20-56v145m28-213v145m157-80v145M545 43v145"/>
+<g id="blueprint" class="paper">
+<g id="bottom" transform="translate(0 145)"><use href="#paper"/></g>
+<g id="middle" transform="translate(0 73)"><use href="#paper"/></g>
+</g>
+<g id="airframe" class="flame">
+  <use href="#faces"/><path class="fold" d="M206.7 204.5L545 43 205.3 201.5ZM254.9 225.4L545 43 253.1 222.6Z"/>
+  <path class="edge" d="M254 224 411 289M55 174 545 43 411 289 292.6 240 226 292 206 203Z"/>
+  <path id="mark" d="M11 5H4v22h7M21 5h7v22h-7M9 16h13M18 11l5 5-5 5" transform="matrix(2.9 -2.9 2.8 1.15 292 235)"/>
+</g>
+</g>
+<g id="labels">
+  <g><path class="lead" pathLength="1" d="M212 142 182 112"/><circle cx="212" cy="142"/><text x="182" y="107" text-anchor="middle">task</text></g>
+  <g><path class="lead" pathLength="1" d="M66 247.5H46"/><circle cx="66" cy="247.5"/><text x="42" y="249.8" text-anchor="end">branch</text></g>
+  <g><path class="lead" pathLength="1" d="M447 360 463 384"/><circle cx="447" cy="360"/><text x="526" y="393" text-anchor="end"><tspan>next</tspan><tspan> step</tspan></text></g>
+</g></svg></figure>
+<canvas id="drip" aria-hidden="true"></canvas>
+<svg hidden>
+<symbol id="flag-a" viewBox="0 0 8 8"><path class="w" d="M0 0h4v8h-4z"/><path class="s" d="M4 0h4L5.8 4 8 8H4z"/></symbol>
+<symbol id="flag-g" viewBox="0 0 8 8"><path class="g" d="M0 0h1.33333v8h-1.33333zM2.66667 0h1.33333v8h-1.33333zM5.33333 0h1.33333v8h-1.33333z"/><path class="s" d="M1.33333 0h1.33333v8h-1.33333zM4 0h1.33333v8h-1.33333zM6.66667 0h1.33333v8h-1.33333z"/></symbol>
+<symbol id="flag-e" viewBox="0 0 8 8"><path class="s" d="M0 0h8v4h-8z"/><path class="f" d="M0 4h8v4h-8z"/></symbol>
+<symbol id="flag-n" viewBox="0 0 8 8"><path class="s" d="M0 0h2v2h-2zM4 0h2v2h-2zM2 2h2v2h-2zM6 2h2v2h-2zM0 4h2v2h-2zM4 4h2v2h-2zM2 6h2v2h-2zM6 6h2v2h-2z"/><path class="w" d="M2 0h2v2h-2zM6 0h2v2h-2zM0 2h2v2h-2zM4 2h2v2h-2zM2 4h2v2h-2zM6 4h2v2h-2zM0 6h2v2h-2zM4 6h2v2h-2z"/></symbol>
+<symbol id="flag-t" viewBox="0 0 8 8"><path class="f" d="M0 0h2.66667v8h-2.66667z"/><path class="w" d="M2.66667 0h2.66667v8h-2.66667z"/><path class="s" d="M5.33333 0h2.66667v8h-2.66667z"/></symbol>
+<symbol id="flag-i" viewBox="0 0 8 8"><path class="g" d="M0 0h8v8h-8z"/><path class="k" d="M4 1.9a2.1 2.1 0 1 1 0 4.2a2.1 2.1 0 1 1 0-4.2z"/></symbol>
+<symbol id="flag-f" viewBox="0 0 8 8"><path class="w" d="M0 0h8v8h-8z"/><path class="f" d="M4 0 8 4 4 8 0 4z"/></symbol>
+<symbol id="flag-l" viewBox="0 0 8 8"><path class="g" d="M0 0h4v4h-4zM4 4h4v4h-4z"/><path class="k" d="M4 0h4v4h-4zM0 4h4v4h-4z"/></symbol>
+<symbol id="flag-h" viewBox="0 0 8 8"><path class="w" d="M0 0h4v8h-4z"/><path class="f" d="M4 0h4v8h-4z"/></symbol>
+</svg>
+<p class="hoist" aria-hidden="true"><svg><use href="#flag-a"/></svg><svg><use href="#flag-g"/></svg><svg><use href="#flag-e"/></svg><svg><use href="#flag-n"/></svg><svg><use href="#flag-t"/></svg><svg><use href="#flag-i"/></svg><svg><use href="#flag-n"/></svg><svg><use href="#flag-f"/></svg><svg><use href="#flag-l"/></svg><svg><use href="#flag-i"/></svg><svg><use href="#flag-g"/></svg><svg><use href="#flag-h"/></svg><svg><use href="#flag-t"/></svg></p>
+</section>
+</div>
+<section class="hold over" id="pickup" aria-labelledby="pickup-title">
+<div class="split scene">
+<h2 id="pickup-title">You closed the chat.</h2>
+<div><p>Claude Code left a new file in your billing project and no task entry. Now you open Codex there. Both have the plugin.</p>
+<p>When Codex starts, the plugin looks for Git changes from the old chat. It can write them down. It doesn’t touch your code.</p></div>
+<figure><figcaption>Claude Code <svg width="20" height="14" role="img" aria-label="to"><path d="M1 7h15M12 2l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg> Codex · Example 1</figcaption>
+<blockquote><span class="asked">“What did I leave unfinished?”</span></blockquote>
+<p class="answer">Codex already knows. The billing project has <mark class="sc-mark">one new file</mark> that isn’t in Git yet. You don’t have to dig through the old chat.</p>
+<p class="evidence">What the plugin found:<code>audit: ~/billing: owed work.</code><code>uncommitted: 1 untracked</code></p>
+<button id="fly" hidden>See a saved next step</button></figure>
+</div>
+</section>
+<div class="rim" aria-hidden="true"></div>
+<div class="hold over" id="journey" data-moment="handoff">
+<section class="scene" id="demo" aria-label="Example handoff">
+<div class="stage">
+<div class="line"><h2>Fix invoice rounding</h2><span class="meta">Example 2 · <span id="count">3 / 3</span></span></div>
+<div id="scrub" aria-hidden="true"><div></div></div>
+<svg id="route" viewBox="0 0 720 216" aria-hidden="true">
+  <defs><path id="arc" d="M76 121 C215 2 505 2 644 121"/></defs>
+  <path class="dots" stroke-dasharray="1.6 16.15" d="M4.2 14.5h712M4.2 32.25h712M4.2 50h712M4.2 67.75h712M4.2 85.5h712M4.2 103.25h712M4.2 121h55M643.2 121h73M4.2 138.75h712"/>
+  <use class="gap" href="#arc"/><use class="guide" href="#arc"/><path class="guide" d="M76 121H644"/>
+  <use id="trail" href="#arc" stroke-dasharray="1000"/>
+  <g id="attempt">
+    <path id="obsolete" d="M76 121H336"/>
+    <g id="old-copy" class="paper" transform="translate(308 121)"><use href="#paper" transform="rotate(27) scale(.096) translate(-300 -168)"/></g>
+  </g>
+  <g id="retry">
+    <g class="stop" transform="translate(360 121)"><circle r="20"/><path d="M-6.5-6.5 6.5 6.5M-6.5 6.5 6.5-6.5"/></g>
+    <text class="who" x="360" y="180">Refused</text>
+  </g>
+  <circle class="station" id="source" cx="76" cy="121" r="27"/>
+  <circle class="station active" id="destination" cx="644" cy="121" r="27"/>
+  <circle class="pin" cx="76" cy="121" r="5"/><circle class="pin" cx="644" cy="121" r="5"/>
+  <text class="who" x="76" y="180">Old chat</text><text class="who" x="644" y="180">New chat</text>
+  <text x="76" y="202">build-7</text><text x="644" y="202">review-3</text>
+  <g id="courier" class="flame" transform="translate(644 121) rotate(44)"><use href="#plane" transform="scale(.2) translate(-300 -168)"/></g>
+</svg>
+<ol id="acts">
+<li><h3 class="phase">The task is saved.</h3><p>The tests passed. You ask the agent to save what comes next in the task tracker: <mark class="sc-mark">“Review the diff.”</mark></p></li>
+<li><h3 class="phase">A new chat gets it.</h3><p>The old chat hands the task over. When the new chat starts, the plugin puts it in the brief: <mark class="sc-mark">“Review the diff.”</mark></p></li>
+<li data-now><h3 class="phase">The old chat is too <span class="open">l</span>ate.</h3><p>It tried to change the task after the handoff. The&nbsp;tracker refused it. The task <mark class="sc-mark">stays with the new chat</mark>.</p></li>
+</ol>
+<div class="record"><dl><div><dt>Owner</dt><dd id="who" data-change>review-3</dd></div><div><dt>Revision</dt><dd id="rev" data-change>2</dd></div><div><dt>Branch</dt><dd>fix/rounding</dd></div><div><dt>Next step</dt><dd>Review the diff</dd></div></dl></div>
+<p class="unseen" id="said" role="status"></p>
+</div>
+</section>
+</div>
+<div class="rim" aria-hidden="true"></div>
+<details class="replay-log"><summary>The CLI commands behind this handoff</summary><pre id="commands">inflight add 'Fix invoice rounding' 'Tests passed locally' --next 'Review the diff' --evidence branch=fix/rounding --json
+inflight handoff 4e0028 --to review-3 --if-revision 1
+handoff OK: #4e0028 revision 2, owner review-3
+inflight update 4e0028 --state Retrying --if-revision 1
+REFUSED: revision changed (now 2); inspect the entry again</pre></details>
+<section class="split" id="install" data-moment="setup">
+<div><h2>Connect your agent.</h2><p>Set up the plugin <mark class="sc-mark sc-inked">once in each agent</mark> you use.</p>
+<div id="setup-prompt"><div class="line"><span class="tiny">Ask your agent</span><button hidden class="copy" aria-live="polite">Copy prompt</button></div>
+<pre>Set up agent-inflight for this agent from https://github.com/scubamount/agent-inflight. Check for an existing tracker and hooks first. Show me the changes before installing the CLI and native plugin. Preserve existing settings and avoid duplicate hooks. Tell me what to enable or trust and how to test the next session.</pre></div>
+</div>
+<div class="manual"><h3>Or set it up yourself</h3><p>Use Git and Python 3.9+ on macOS or Linux.</p>
+<div id="checkout">
+<div class="line"><span class="tiny">1. Get the code</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
+<pre>git clone https://github.com/scubamount/agent-inflight.git &amp;&amp;
+cd agent-inflight</pre>
+</div>
+<p>Keep this checkout. Put <code>~/.local/bin</code> on your PATH for each agent. If you added hooks by hand, remove them before you add a plugin.</p>
+<a href="https://github.com/scubamount/agent-inflight">Read the source on GitHub</a>
+<p class="next">2. Install from the checkout</p><div id="choices" aria-label="Installation target" role="group" hidden></div>
+<article class="host" data-name="Claude Code">
+<h3>Claude Code</h3><p>Start a fresh session after installation. Claude gets open work at startup and after compaction. It can flag unfinished Git work and warn about overlapping edits. Use <code>/agent-inflight:handoff</code> to hand off a task.</p>
+<div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
+<pre>./install.sh &amp;&amp;
+claude plugin marketplace add "$PWD" &amp;&amp;
+claude plugin install agent-inflight@inflight-local &amp;&amp;
+claude plugin details agent-inflight@inflight-local</pre>
+<p><strong>Disconnect:</strong> Run <code>claude plugin uninstall agent-inflight@inflight-local</code>, then <code>claude plugin marketplace remove inflight-local</code>.</p>
+<a href="https://github.com/scubamount/agent-inflight/blob/main/adapters/claude-code/README.md">Read the Claude Code guide</a>
+</article>
+<article class="host" data-name="Codex">
+<h3>Codex CLI</h3><p>After installation, open <code>/hooks</code> in a fresh session. Review and trust the four plugin commands. Start another session for the brief. Codex can flag unfinished Git work and warn about overlaps. Use <code>agent-inflight:inflight-handoff</code> for a transfer.</p>
+<div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
+<pre>./install.sh &amp;&amp;
+codex plugin marketplace add "$PWD" &amp;&amp;
+codex plugin add agent-inflight@inflight-local --json &amp;&amp;
+codex plugin list --marketplace inflight-local --json</pre>
+<p><strong>Disconnect:</strong> Outside the checkout, run <code>codex plugin remove agent-inflight@inflight-local</code>, then <code>codex plugin marketplace remove inflight-local</code>.</p>
+<a href="https://github.com/scubamount/agent-inflight/blob/main/adapters/codex/README.md">Read the Codex guide</a>
+</article>
+<article class="host" data-name="Hermes">
+<h3>Hermes</h3><p>Enable the plugin in your chosen profile, then restart Hermes. The first turn gets a brief on open work. Hermes brings it back after context compression. Run <code>inflight audit</code> separately to look for unfinished Git work.</p>
+<div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
+<pre>./install.sh --hermes &amp;&amp;
+hermes plugins enable agent-inflight --no-allow-tool-override &amp;&amp;
+hermes plugins show agent-inflight</pre>
+<p><strong>Disconnect:</strong> Run <code>hermes plugins disable agent-inflight</code> and start a fresh process. Removing the CLI also removes the unchanged plugin link.</p>
+<a href="https://github.com/scubamount/agent-inflight/blob/main/adapters/hermes/README.md">Read the Hermes guide</a>
+</article>
+<article class="host" data-name="CLI">
+<h3>Manual mode, without a plugin</h3><p>The CLI alone does not send briefs to your agent. Give each shell a distinct <code>INFLIGHT_SESSION_ID</code> before you add work.</p>
+<div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
+<pre>./install.sh &amp;&amp;
+export PATH="$HOME/.local/bin:$PATH" &amp;&amp;
+inflight doctor &amp;&amp;
+inflight check &amp;&amp;
+inflight path</pre>
+<p><strong>Remove:</strong> Preview <code>inflight uninstall</code>. Add <code>--apply</code> to remove unchanged files the installer owns. Installs without a manifest require manual review.</p>
+<a href="https://github.com/scubamount/agent-inflight/blob/main/docs/install.md">Read the CLI guide</a>
+</article>
+<div id="verify"><h3>Did the plugin work?</h3>
+<p>Ask your agent to save a harmless task with a distinctive next step in inflight. Confirm it saved the entry. Open a fresh chat in the same repo and ask:</p>
+<p><strong>“Before using any tools, what next step did you get in your inflight brief?”</strong></p>
+<p>The answer must name the step that you saved. Don’t tell the agent which one it was. If it’s missing, <a href="#connection-help">check the connection</a>.</p></div>
+<p class="warning">If agent-inflight is already installed, back up your tracker first. The installer won’t overwrite an installation it can’t verify.</p>
+</div></section>
+<section class="hold over" id="tracker" aria-labelledby="tracker-title">
+<div class="split scene">
+<div><h2 id="tracker-title">The t<span class="open">r</span>acker is a file.</h2><p>All your agents share <mark class="sc-mark">one text file</mark> on&nbsp;your computer. There is no server.</p></div>
+<div class="file"><svg id="landing" data-moment="landing" aria-hidden="true" viewBox="6 0 346 234">
+  <defs><path id="rows" d="M127 92H168M127 113H249M127 133H228M127 153H194"/></defs>
+  <path class="dots" stroke-dasharray="1.6 16.4" d="M6 11h346M6 29h346M6 47h346M6 65h346M6 83h346M6 101h346M6 119h346M6 137h346M6 155h346M6 173h346M6 191h346"/>
+  <path class="gap" d="M16.9 137Q108.5-62.2 200 106"/><path class="guide" d="M16.9 137Q108.5-62.2 200 106"/>
+  <g id="delivery" class="flame" transform="translate(200 106) rotate(88)"><use href="#plane" transform="scale(.18) translate(-300 -168)"/></g>
+  <path data-sheet id="file-back" d="M91 69H242L278 105V191H91Z"/>
+  <g data-sheet id="file-front"><path d="M103 56H254L290 92V191H103Z"/><path class="corner" d="M254 56V92H290Z"/><use href="#rows"/><use href="#rows"/></g>
+  <text x="195" y="223">inflight.md</text>
+</svg><canvas id="file" aria-hidden="true"></canvas></div>
+</div>
+</section>
+<div class="rim sc-stop" aria-hidden="true"></div>
+<!-- Only the last screen needs this file, so the first one does not wait for it. -->
+<link rel="stylesheet" href="crew.css">
+<section class="split sc-stop" id="questions" aria-labelledby="questions-title">
+<h2 id="questions-title">Questions</h2>
+<div class="questions">
+<details open><summary>Do I have to write a handoff every time?</summary><p><mark class="sc-mark sc-inked">No, you don’t.</mark> Plugins put relevant open entries into the agent’s context. Claude Code and Codex can also detect unfinished Git work in recorded repos on startup. That check has a time limit, and it skips changes that it can’t match to one chat. Ask your agent to save decisions and next steps that Git can’t show. A task changes hands only with a handoff or a claim.</p></details>
+<details><summary>Can I recover work from an offline Mac?</summary><p>Only if you <mark class="sc-mark sc-inked">already have a copy</mark>. The tracker doesn’t store your code or the chat. Back up the tracker and code separately. Compare both copies before you resume. The tracker refuses late changes only when both agents use the same file.</p></details>
+<details><summary>What does my agent see?</summary><p>A brief lists <mark class="sc-mark sc-inked">your work first</mark>, then relevant work in the project. Hooks can record session activity and warn about overlapping edits. The CLI has no network client, but your agent can send the brief to its model. Keep private data out of the file.</p></details>
+<details><summary>What if I don’t know the next owner?</summary><p><mark class="sc-mark sc-inked">Leave it open</mark> with <code>inflight release ID</code>. Once the next session checks the files, it can run <code>inflight claim ID</code>. An idle owner might still be working. Warnings do not lock your files.</p></details>
+<details id="connection"><summary>How do I check the connection?</summary><p id="connection-help">Ask both agents to check <code>inflight path</code> and <code>inflight me</code>. Expect <mark class="sc-mark sc-inked">one shared file</mark> and different session IDs. If <code>inflight brief</code> shows the task but the agent didn’t receive it, check plugin enablement, hook trust and the agent’s PATH. Start a fresh session. If the tracker is empty, the plugin may say nothing.</p></details>
+<details><summary>Can I keep my tracker after uninstalling?</summary><p><mark class="sc-mark sc-inked">Yes, you can.</mark> Disconnect each plugin first. Preview removal with <code>./uninstall.sh</code> in the checkout. Use <code>./uninstall.sh --apply</code> only after checking the plan. The tracker and archive stay on disk.</p></details>
+</div>
+<div class="rim last" aria-hidden="true"></div>
+</section>
+<section class="sc-end sc-stop" aria-labelledby="end-title">
+<h2 class="sc-name" id="end-title">Agent Inflight</h2>
+<nav class="sc-crew" aria-label="Scuba Labs projects"><canvas aria-hidden="true"></canvas>
+<a href="https://scubaos.pages.dev/" data-d="M4 6h24v17H4zM11 27h10M16 23v4M9 10.6l3.6 3.6L9 17.8M16.4 17.8h6.4">Scuba OS</a>
+<a href="https://scubamount.github.io/scubadive/" data-d="M8 4v23l6-6 5 8 4-3-5-7 9-3z">Scubadive</a>
+<a href="https://scubamount.github.io/agent-inflight/" data-d="M11 5H4v22h7M21 5h7v22h-7M9 16h13M18 11l5 5-5 5" aria-current="page">Agent Inflight</a>
+<a href="https://github.com/scubamount/scuba-replay" data-d="M5 5h22v22H5zM10 16l5 5 9-10">Scuba Replay</a>
+<a href="https://github.com/scubamount/scuba-filter" data-d="M4 5h24L19 16v7l-6 5V16z">Scuba Filter</a>
+<a href="https://github.com/scubamount/model-mesh" data-d="M4 4h7v7H4zM21 4h7v7h-7zM12.5 21h7v7h-7zM11 7.5h10M9 11l5 10M23 11l-5 10">Model Mesh</a>
+</nav>
+</section>
+</main>
+<footer class="sc-stop"><a class="brand" href="#top"><img src="badge.svg" width="44" height="44" alt="">agent inflight</a><a class="home" href="https://scubalabs.pages.dev/">Part of Scuba Labs</a><nav aria-label="Resources"><a href="https://github.com/scubamount/agent-inflight/blob/main/docs/reference.md">CLI reference</a><a href="https://github.com/scubamount/agent-inflight/blob/main/docs/hook-protocol.md">Hooks</a><a href="https://github.com/scubamount/agent-inflight/blob/main/LICENSE">Apache 2.0</a></nav></footer>
+<script id="replay" type="application/json">[
+  {
+    "command": "inflight add 'Fix invoice rounding' 'Tests passed locally' --next 'Review the diff' --evidence branch=fix/rounding --json",
+    "result": "{\"id\": \"4e0028\", \"creator\": \"build-7\", \"owner\": \"build-7\", \"revision\": 1}",
+    "id": "4e0028",
+    "owner": "build-7",
+    "creator": "build-7",
+    "revision": 1,
+    "next_step": "Review the diff",
+    "evidence": {
+      "branch": "fix/rounding"
+    }
+  },
+  {
+    "command": "inflight handoff 4e0028 --to review-3 --if-revision 1",
+    "result": "handoff OK: #4e0028 revision 2, owner review-3",
+    "id": "4e0028",
+    "owner": "review-3",
+    "creator": "build-7",
+    "revision": 2,
+    "next_step": "Review the diff",
+    "evidence": {
+      "branch": "fix/rounding"
+    }
+  },
+  {
+    "command": "inflight update 4e0028 --state Retrying --if-revision 1",
+    "result": "REFUSED: revision changed (now 2); inspect the entry again",
+    "id": "4e0028",
+    "owner": "review-3",
+    "creator": "build-7",
+    "revision": 2,
+    "next_step": "Review the diff",
+    "evidence": {
+      "branch": "fix/rounding"
+    }
+  }
+]</script>
+<script>
+const byId = id => document.getElementById(id);
+const steps = JSON.parse(byId('replay').textContent);
+const acts = [...byId('acts').children];
+const actions = ['See the new chat', 'Try the old chat', 'Play it again'];
+const stepButton = document.createElement('button');
+stepButton.className = 'step';
+const control = document.createElement('div');
+control.append(stepButton);
+document.querySelector('dl').after(control);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const paper = matchMedia('print');
+const stage = byId('demo');
+const arc = byId('arc');
+const lengthOfArc = arc.getTotalLength();
+const landing = byId('landing');
+const portion = (value, start, end) => Math.min(1, Math.max(0, (value - start) / (end - start)));
+// The place in the scene of the handoff where a button leads to, for each step.
+const stops = [.12, .52, .9];
+let current = -1;
+let queued = false;
+let lastProgress, lastFold, lastDrop;
+
+// The scenes. Each one stands still in a box that is longer than it, and the scroll plays it from 0 to 1.
+// It follows the scroll like an eye follows a hand: quickly, and never faster than the whole way in `pace` seconds. So after a fling people still see every step.
+// While the page still moves it may be 2.4 times as fast, and 2.8 times when it is behind, so that somebody who scrolls on and on sees how it ends.
+// done: from where to where a scene shows something finished. When the scroll rests between two of these, the scene plays on to the next one, the whole way in `own` seconds.
+const scenes = [
+  ['first', 1.4, 3.2, [[0, .02], [.58, 1]]],
+  ['pickup', 1.2, 3, [[.34, 1]]],
+  ['journey', 2.6, 7, [[.08, .21], [.43, .62], [.75, 1]]],
+  ['tracker', 1.5, 3.5, [[.72, 1]]],
+].map(([id, pace, own, done]) => ({box:byId(id), part:byId(id).querySelector('.scene'), pace, own, done}));
+const [poster, chat, handoff, tracker] = scenes;
+let scrolled = 0, resting;
+// How far below this moment a scene comes to a stand. Its part can be taller than the window, and then it stands with its lower end in it.
+const ahead = ({box, top}) => box.getBoundingClientRect().top - top;
+// Where a scene is for a place of the scroll. The scroll rested at `from`, and the scene has played on to `on`. What is left of the way then plays what is left of the scene.
+const reached = ({from, on}, goal) => !on ? goal : goal > from ? on + (goal - from) * (1 - on) / (1 - from) : from ? goal * on / from : on;
+// The other way round: the place of the scroll for a place in the scene.
+const sought = ({from, on}, spot) => !on ? spot : spot > on ? from + (spot - on) * (1 - from) / (1 - on) : spot * from / on;
+// True while a scene still has to catch up. A jump to another place is no fling, and shows its place at once.
+function follow(scene, seconds, now) {
+  const start = ahead(scene), {way} = scene;
+  const goal = portion(-start, 0, way);
+  const away = start > innerHeight || start + scene.box.offsetHeight < 0;
+  const jump = scene.goal === undefined || away || Math.abs(goal - scene.goal) * way > innerHeight * 1.2;
+  const moving = now - scrolled < 150;
+  // Back at its start a scene follows the scroll again from its beginning.
+  if (jump || start > innerHeight * .15 || !goal && scene.from) scene.on = 0;
+  if (jump || Math.abs(goal - scene.goal) > .0005) scene.alone = false;
+  scene.goal = goal;
+  const end = reached(scene, goal);
+  if (jump) Object.assign(scene, {now:end, until:0});
+  const was = scene.now;
+  // The page moves on, and the scene is behind.
+  const late = moving && end - was > .12;
+  const most = seconds / (scene.alone && end > was ? scene.own : scene.pace) * (late ? 2.8 : moving ? 2.4 : 1);
+  scene.now += Math.min(most, Math.max(-most, (end - was) * (1 - Math.exp(-seconds / .075))));
+  if (Math.abs(end - scene.now) < .0005) scene.now = end;
+  // On its way to a later result it stops for a moment at each one, so that people see all of them after a fling too. When it is late it stops only at the first one. Otherwise the next part would cover the last one.
+  const result = scene.done.slice(0, late ? 1 : -1).find(([from, to]) => to < 1 && was < from && scene.now > from);
+  if (result) Object.assign(scene, {now:result[0], until:now + (moving ? 200 : 500)});
+  else if (now < scene.until && scene.now > was) scene.now = was;
+  return scene.now !== end;
+}
+// The scroll rests. Nobody should look at half of something, so the scene that stands there plays on to its next result. The page does not move.
+function playOn() {
+  for (const scene of scenes) {
+    if (!scene.held || scene.goal === undefined || scene.goal === 1 || ahead(scene) > 2) continue;
+    const here = reached(scene, scene.goal);
+    if (scene.done.some(([from, to]) => here > from - .006 && here <= to)) continue;
+    Object.assign(scene, {from:scene.goal, on:scene.done.find(([from]) => from > here)[0], alone:true});
+    schedule();
+  }
+}
+function rest() {
+  clearTimeout(resting);
+  resting = setTimeout(playOn, 320);
+}
+
+// The first screen. The drawing in the page is the model, and this prints it: one pixel for each cell, shaded with ordered dots.
+const hero = document.querySelector('.hero');
+const title = byId('headline');
+const ask = hero.querySelector('.ask');
+const flight = byId('flight');
+const labels = byId('labels');
+const picture = byId('picture');
+const lines = byId('drip');
+const blank = (width = 1, height = 1) => Object.assign(document.createElement('canvas'), {width, height});
+// The parts that the page does not show: the picture in carbon and the places where it counts, two sets of lines, and the rows where these are carbon.
+const [under, veil, near, wide, shade] = Array.from({length:5}, () => blank());
+// A sheet starts at this point of the drawing. Its right edge rises from 411 289 to its nose at 545 43.
+const SHEET = {x:54, y:42, width:492, height:251};
+const RISE = 246 / 134;
+// Each face with its three corners, in the order of its path. The second one is the nose. A height goes from a corner to the opposite side.
+const faces = Array.from(document.querySelectorAll('#faces path'), path => {
+  const [a, b, c] = Array.from(path.getAttribute('d').matchAll(/([\d.]+) ([\d.]+)/g), pair => [+pair[1], +pair[2]]);
+  const area = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+  return {a, b, c, area, heights:[[b,c],[a,c],[a,b]].map(([p, q]) => Math.abs(area) / Math.hypot(p[0] - q[0], p[1] - q[1]))};
+});
+// What lies opposite to each corner: an edge, a fold or nothing.
+const SIDES = [['fold','edge','edge'],['','edge','fold'],['fold','edge','edge'],['edge','edge','fold']];
+// The light on the three corners of each face, from ink 0 to paper 1. First the bottom sheet, then the middle one and the top one.
+const LIGHT = [
+  [[.66,.1,.5],[.24,.05,.14],[.1,.02,.12],[.36,.1,.66]],
+  [[1.05,.22,.86],[.4,.1,.24],[.16,.04,.2],[.62,.2,1.08]],
+  [[1.1,.42,1.02],[.74,.34,.62],[.36,.12,.42],[1.2,.88,1.25]],
+];
+// The colours as numbers: opacity, blue, green and red.
+const INK = 0xff0d0b08, PAPER = 0xffffffff, FLAME = 0xff3978ff, CARBON = 0xff47413a;
+// A cell is light when its light is over the threshold of its place in a square of eight by eight.
+const DOTS = Array.from({length:64}, (_, i) => {
+  const row = i >> 3, x = i & 7 ^ row;
+  return ((x & 1) << 5 | (row & 1) << 4 | (x & 2) << 2 | (row & 2) << 1 | (x & 4) >> 1 | row >> 2) / 64 + 1 / 128;
+});
+const dot = (x, y) => DOTS[(y & 7) << 3 | x & 7];
+// A cell is a whole number of screen pixels, so that the dots are even at every scale.
+const cellSize = () => Math.max(1, Math.round((innerWidth < 700 ? 2 : 3) * (devicePixelRatio || 1))) / (devicePixelRatio || 1);
+// Carbon starts and ends at another row in each column, as on the other pictures of Scuba Labs. This is how much further it goes.
+const above = (column, most) => ragged(column, 6, most * .3), below = (column, most) => ragged(column, 9, most * .2);
+function ragged(column, seed, most) {
+  const value = Math.sin(column * 41.3 + seed * 289.1) * 43758.5453;
+  return Math.floor(most * (value - Math.floor(value)) ** 2);
+}
+// Cells under the lowest line. Each line ends up to a fifth of them higher.
+const SPARE = 150;
+// Which lines hang at rest depends on the number of the column. From this one on, some hang from each wing at every usual size.
+const START = 110;
+const flow = {run:1, rest:0, reach:0, fall:0, hold:1};
+let sheets, place, words, pour, lastFrame, drawn;
+let unfolding = true;
+
+// Where a point of the drawing lies on a sheet. The last face lies on top.
+function onSheet(x, y) {
+  for (let face = 3; face >= 0; face--) {
+    const {a, b, c, area} = faces[face];
+    const u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / area;
+    const v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / area;
+    if (Math.min(u, v, 1 - u - v) > -.002) return {face, weights:[u, v, 1 - u - v]};
+  }
+}
+
+// Gives a canvas one pixel for each of these numbers.
+function fill(canvas, cells, width, height) {
+  Object.assign(canvas, {width, height}).getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(cells.buffer), width, height), 0, 0);
+  return canvas;
+}
+
+// Prints the three sheets, each one also in carbon for the places under words. The last two are the parts of the top sheet that lines run from.
+// At rest that is its lower edge. While the page moves it is also the right edge, but not the nose and not the tip of the wing.
+function press(scale, tall) {
+  const cell = 1 / scale;
+  const width = Math.ceil(SHEET.width * scale) + 2;
+  const height = Math.ceil(SHEET.height * scale) + 2;
+  const mark = byId('mark');
+  const pen = blank(width, height).getContext('2d', {willReadFrequently:true});
+  const {a, b, c, d, e, f} = mark.transform.baseVal.consolidate().matrix;
+  pen.setTransform(scale, 0, 0, scale, -SHEET.x * scale, -SHEET.y * scale);
+  pen.transform(a, b, c, d, e, f);
+  pen.lineWidth = 3;
+  pen.lineCap = 'square';
+  pen.stroke(new Path2D(mark.getAttribute('d')));
+  const cut = pen.getImageData(0, 0, width, height).data;
+  const prints = LIGHT.map(() => [0,1].map(() => new Uint32Array(width * height)));
+  const sources = [440, tall ? 498 : 525].map(end => ({end, cells:new Uint32Array(width * height)}));
+  for (let i = 0; i < width * height; i++) {
+    const column = i % width, row = (i - column) / width;
+    const x = SHEET.x + (column + .5) * cell, y = SHEET.y + (row + .5) * cell;
+    const spot = onSheet(x, y);
+    if (!spot) continue;
+    const {face, weights} = spot;
+    const far = side => weights[side] * faces[face].heights[side];
+    const fold = SIDES[face].some((kind, side) => kind === 'fold' && far(side) < 3.4 * (1 - weights[1]) + cell * .3);
+    const edge = SIDES[face].some((kind, side) => kind === 'edge' && far(side) < cell * .8);
+    LIGHT.forEach((light, sheet) => {
+      const top = sheet === 2;
+      const tone = weights.reduce((sum, weight, corner) => sum + weight * light[face][corner], 0);
+      const lit = value => !fold && !(top && cut[i * 4 + 3] > 127) && (edge || value > dot(column, row));
+      prints[sheet][0][i] = lit(tone) ? top ? FLAME : PAPER : INK;
+      prints[sheet][1][i] = lit(tone * .6) ? CARBON : INK;
+    });
+    for (const {end, cells} of sources) if (x > 84 && x < end) cells[i] = FLAME;
+  }
+  return [...prints, sources.map(source => source.cells)].map(sides => sides.map(cells => fill(blank(), cells, width, height)));
+}
+
+// How far down a sheet lies at this moment.
+const down = id => byId(id).transform.baseVal.consolidate()?.matrix.f || 0;
+
+// Measures the first screen, and prints the sheets again when their size is new.
+function fit() {
+  const box = hero.getBoundingClientRect();
+  const plane = flight.getBoundingClientRect();
+  const cell = cellSize();
+  const pixel = plane.width / 545;
+  if (!pixel) return;
+  hero.classList.add('printed');
+  const tall = ask.offsetTop > title.offsetTop;
+  if (place?.pixel !== pixel || place.cell !== cell || place.tall !== tall) sheets = press(pixel / cell, tall);
+  // The parts of the headline. Its entrance does not count.
+  words = [...title.children].flatMap((beat, i) => {
+    const range = document.createRange();
+    range.selectNodeContents(beat);
+    const size = parseFloat(getComputedStyle(beat).fontSize);
+    const moved = beat.getBoundingClientRect().top - beat.offsetTop;
+    return Array.from(range.getClientRects(), part => ({beat:i, right:part.right - box.left, middle:(part.top + part.bottom) / 2 - moved, size}));
+  });
+  const next = byId('pickup-title');
+  // The second part of the headline has one line, or two on a phone.
+  const second = words.find(word => word.beat), last = words[words.length - 1];
+  place = {
+    cell, pixel, tall, second, last, left:plane.left - box.left, top:plane.top - box.top, right:flight.parentElement.offsetWidth, height:hero.offsetHeight,
+    // The picture ends with the screen, or above the small text. The lines can run over the next headline.
+    foot:tall ? last.middle + last.size * .42 : hero.offsetHeight,
+    floor:hero.offsetHeight + next.offsetTop + next.offsetHeight + 30,
+    // The bar lies over the upper end of the picture while the first screen stands still.
+    bar:parseFloat(getComputedStyle(hero).paddingTop),
+    // The lines are carbon in these rows, because small text lies on them.
+    quiet:tall ? [ask.offsetTop - 8, ask.offsetTop + ask.offsetHeight + 8] : [0, 0],
+  };
+  // The lines have columns of two cells. That gives them the weight of a curtain.
+  // The picture ends inside the first screen, so it does not cut the line below it.
+  for (const [canvas, height, column] of [[picture, Math.floor(place.foot / cell) * cell, 1], [lines, place.floor + SPARE * cell, 2]]) {
+    const size = [place.right / column, height].map(length => Math.ceil(length / cell));
+    if (canvas.width === size[0] && canvas.height === size[1]) continue;
+    [canvas.width, canvas.height] = size;
+    canvas.style.width = `${size[0] * column * cell}px`;
+    canvas.style.height = `${size[1] * cell}px`;
+  }
+  for (const [canvas, model, more] of [[under, picture, 0], [veil, picture, 0], [shade, lines, 0], [near, lines, START], [wide, lines, START + 5]]) Object.assign(canvas, {width:model.width + more, height:model.height});
+  hush();
+  annotate();
+  thin();
+  lastFold = drawn = undefined;
+}
+
+// Finds where the print is carbon. Under the headline its end thins out in dots, along the right edges of the sheets.
+function hush() {
+  const {cell, last, quiet} = place;
+  const {width, height} = veil;
+  const area = new ImageData(width, height);
+  const fade = innerWidth < 700 ? 14 : 24;
+  const foot = (last.middle + last.size * .435) / cell;
+  for (const {middle, size, right} of words) {
+    const [first, base, end] = [middle - size * .435, middle + size * .435, right + 9].map(length => length / cell);
+    for (let x = 0; x < width; x++) {
+      const low = Math.min(height, foot + below(x >> 1, size / cell));
+      for (let y = Math.max(0, Math.floor(first) - above(x >> 1, size / cell)); y < low; y++) {
+        if (1 - (x - end - (base - y) / RISE) / fade > dot(x, y)) area.data[(y * width + x) * 4 + 3] = 255;
+      }
+    }
+  }
+  veil.getContext('2d').putImageData(area, 0, 0);
+  const rows = shade.getContext('2d');
+  rows.fillStyle = '#3A4147';
+  const [from, to] = quiet.map(row => Math.round(row / cell));
+  if (to) for (let x = 0; x < shade.width; x++) {
+    const start = from - above(x, last.size / cell);
+    rows.fillRect(x, start, 1, to + below(x, last.size / cell) - start);
+  }
+}
+
+// The notes keep their size. A pin stays on its sheet, and the words stand on free ground.
+function annotate() {
+  const {pixel, tall, second, last, left, top, right, height} = place;
+  labels.style.setProperty('--px', `${1 / pixel}px`);
+  const units = ([x, y]) => [(x - left) / pixel, (y - top) / pixel];
+  const pin = (x, y) => [left + x * pixel, top + y * pixel];
+  const put = (note, line, word, anchor) => {
+    const [lead, circle, text] = note.children;
+    lead.setAttribute('d', `M${line.map(units).join('L')}`);
+    ['cx','cy'].forEach((name, i) => circle.setAttribute(name, units(line[0])[i]));
+    ['x','y'].forEach((name, i) => text.setAttribute(name, units(word)[i]));
+    text.setAttribute('text-anchor', anchor);
+  };
+  const [owner, branch, next] = labels.children;
+  const [x, y] = tall ? pin(300, 118) : pin(212, 142);
+  const step = tall ? 34 : 47;
+  put(owner, [[x, y], [x - step, y - step]], [x - step, y - step - 8], 'middle');
+  // The last note has two lines where one line does not fit: beside a headline of two lines, and beside the end of the lowest sheet.
+  const label = next.lastElementChild;
+  const size = parseFloat(getComputedStyle(label).fontSize) * pixel, length = label.getComputedTextLength() * pixel;
+  const edge = (sheet, at) => pin(0, 289 + sheet - (units([at, 0])[0] - 411) * RISE)[1];
+  const beside = at => pin(411 + Math.max(0, 434 - units([0, at])[1]) / RISE, 0)[0];
+  const tight = pin(0, 434)[1] > height - 26 - size && right - 10 - length < beside(height - 26 - size) + 8;
+  const split = tall ? second.middle !== last.middle : tight;
+  const wrap = split ? size * 1.35 : 0;
+  const [start, end] = label.children;
+  start.setAttribute('dy', -wrap / pixel);
+  end.setAttribute('dy', wrap / pixel);
+  end.removeAttribute('x');
+  if (tall) {
+    // Two rows beside the second part of the headline, on its base lines when it has two. Their lines come down from the right edges of the sheets.
+    const [upper, lower] = [second, last].map(word => word.middle + word.size * .355);
+    const first = Math.min(upper, lower - 27);
+    put(branch, [[right - 17, edge(73, right - 17) - 8], [right - 17, first - 16]], [right - 8, first], 'end');
+    put(next, [[right - 1, edge(145, right - 1) - 6], [right - 1, lower - wrap - 16]], [right + 4, lower], 'end');
+  } else {
+    const [tip, middle] = pin(66, 247.5);
+    put(branch, [[tip, middle], [tip - 42, middle]], [tip - 50, middle + 5], 'end');
+    // The upper end of its words, and a pin above it on the right edge of the lowest sheet.
+    const high = height - 20 - wrap - size * .75;
+    const from = right - 10 - length * (split ? .55 : 1);
+    const spot = Math.min(high - 45, pin(0, 434)[1] - 14);
+    put(next, [[beside(spot) - 5, spot], [from + 14, high - 7]], [right - 10, height - 20], 'end');
+  }
+  if (split) end.setAttribute('x', label.getAttribute('x'));
+  place.notes = getComputedStyle(labels).visibility === 'hidden' ? [] : Array.from(labels.querySelectorAll('text'), text => {
+    const {x, y, width, height} = text.getBBox();
+    return [left + x * pixel - 6, top + y * pixel, width * pixel + 12, height * pixel];
+  });
+}
+
+// Finds the dots of the grid that lie behind a note, or that the end of the carbon would cut. They are 3 px large and 39 px apart, from 12 and 36.
+function thin() {
+  const {cell, right, foot, notes} = place;
+  const {data} = veil.getContext('2d').getImageData(0, 0, veil.width, veil.height);
+  place.covered = [];
+  for (let x = 12; x < right; x += 39) for (let y = 36; y < foot; y += 39) {
+    const [column, row] = [x, y].map(length => Math.floor(length / cell));
+    const behind = notes.some(([left, top, width, height]) => x + 3 > left && x < left + width && y + 3 > top && y < top + height);
+    const cut = x > title.offsetLeft && [0,1,2].some(i => [0,1,2].some(j => data[((row + j) * veil.width + column + i) * 4 + 3]));
+    if (behind || cut) place.covered.push([column, row]);
+  }
+}
+
+// Puts the sheets on the picture where they lie now.
+function stamp(fold) {
+  const {cell, pixel, tall, second, last, left, top, right, height, bar, notes, covered} = place;
+  const {opacity, transform} = getComputedStyle(byId('blueprint'));
+  const late = transform === 'none' ? 0 : new DOMMatrix(transform).f;
+  const cells = (length, start) => Math.round((start + length * pixel) / cell);
+  const paper = picture.getContext('2d');
+  paper.clearRect(0, 0, picture.width, picture.height);
+  paper.fillStyle = '#080B0D';
+  for (const [column, row] of covered) paper.fillRect(column, row, 3, 3);
+  // Dashed lines join the corners of the sheets until these are close to each other. They end at the headline.
+  paper.fillStyle = '#8E9194';
+  const head = (words[0].middle - words[0].size * .435) / cell - 2;
+  if (fold < .45) for (const [x, y] of [[55,174],[206,203],[226,292],[411,289],[544,43]]) {
+    const end = Math.min(head, cells(y + down('bottom') + late, top));
+    for (let row = cells(y + down('airframe'), top); row < end; row += 4) paper.fillRect(cells(x, left), row, 1, 2);
+  }
+  // On a wide and high screen the grid of dots has a cross in each corner, but not close to a note. The dots are 39 px apart.
+  const end = (start, length) => start + 39 * Math.floor(length / 39);
+  if (!tall && notes.length) for (const x of [12, end(12, right - 24)]) for (const y of [end(36, bar + 38), end(36, height - 111)]) {
+    if (notes.some(([left, top, width, height]) => Math.abs(x - left - width / 2) < width / 2 + 24 && Math.abs(y - top - height / 2) < height / 2 + 24)) continue;
+    const [column, row] = [x, y].map(length => Math.round(length / cell));
+    paper.fillRect(column - 2, row, 5, 1);
+    paper.fillRect(column, row - 2, 1, 5);
+  }
+  const lay = (target, side) => ['bottom','middle','airframe'].forEach((id, i) => {
+    target.globalAlpha = i < 2 ? opacity : 1;
+    target.drawImage(sheets[i][side], cells(SHEET.x, left), cells(SHEET.y + down(id) + (i < 2 ? late : 0), top));
+  });
+  lay(paper, 0);
+  // The same sheets in carbon on ink, only where the words are.
+  const dull = under.getContext('2d');
+  dull.globalCompositeOperation = 'source-over';
+  dull.clearRect(0, 0, under.width, under.height);
+  dull.fillStyle = '#080B0D';
+  dull.fillRect(Math.floor(title.offsetLeft / cell), 0, under.width, under.height);
+  lay(dull, 1);
+  dull.globalAlpha = 1;
+  dull.globalCompositeOperation = 'destination-in';
+  dull.drawImage(veil, 0, 0);
+  paper.drawImage(under, 0, 0);
+  // Where two notes stand beside one line, the picture leaves that corner free.
+  if (tall && second.middle === last.middle) paper.clearRect(Math.round((last.right + 9) / cell), Math.round((last.middle - last.size * .4) / cell), picture.width, picture.height);
+  return late !== 0;
+}
+
+// Lines run from the lower edge of the top sheet. The scroll makes them longer, and then they let go. True while they move.
+// They run twice: over the headline while the first screen stands still, and over the next headline while it leaves. Where nothing holds they run once.
+function trickle(seconds) {
+  const {cell, pixel, left, top, height, floor} = place;
+  const gone = reduced.matches ? 0 : (poster.held ? -ahead(poster) - poster.way : scrollY) / height;
+  if (!pour || gone > 1.5) return false;
+  const step = poster.now;
+  const run = poster.held && gone <= 0 && step < .8 ? 1 : 2;
+  const goal = run === 1 ? {rest:1, reach:portion(step, .04, .3), fall:portion(step, .3, .54), hold:1 - portion(step, 0, .09)}
+    : {rest:poster.held ? portion(gone, 0, .08) : 1, reach:portion(gone, .02, .5), fall:portion(gone, .5, .98), hold:poster.held ? 0 : 1 - portion(gone, 0, .16)};
+  // Between the two no line hangs.
+  if (poster.held && run !== flow.run) Object.assign(flow, run === 1 ? {rest:1, reach:1, fall:1, hold:0} : {rest:0, reach:0, fall:0, hold:0});
+  flow.run = run;
+  const ease = reduced.matches ? 1 : 1 - Math.exp(-seconds / .13);
+  let far = 0;
+  for (const key in goal) {
+    flow[key] += (goal[key] - flow[key]) * ease;
+    far += Math.abs(goal[key] - flow[key]);
+  }
+  const running = far > .004;
+  if (!running) Object.assign(flow, goal);
+  // The picture changes only with these numbers.
+  const state = `${Object.values(flow)} ${down('airframe')}`;
+  if (state === drawn) return running;
+  drawn = state;
+  const low = Math.ceil(floor / cell);
+  const [x, y] = [(left + SHEET.x * pixel) / cell, (top + (SHEET.y + down('airframe')) * pixel) / cell].map(Math.round);
+  const front = lines.getContext('2d');
+  front.clearRect(0, 0, lines.width, lines.height);
+  // The first set hangs at rest. The second one comes with the scroll, five columns beside it, so that the lines close to curtains.
+  [near, wide].forEach((canvas, i) => {
+    const source = sheets[3][i], start = START + i * 5;
+    pour.draw(canvas, source, {
+      at:[x / 2 + start, y], size:[source.width / 2, source.height],
+      only:2, bleed:.7, cover:.8, drop:Math.round((low - (top + 230 * pixel) / cell) * 1.35), rest:i ? 0 : .24 * flow.rest, reach:flow.reach, fall:flow.fall,
+      // At rest they end on the first line of the headline.
+      stop:SPARE + (low - words[0].middle / cell) * flow.hold,
+    });
+    front.drawImage(canvas, -start, 0);
+  });
+  front.globalCompositeOperation = 'source-atop';
+  front.drawImage(shade, 0, 0);
+  front.globalCompositeOperation = 'source-over';
+  // No curtain is closed: there is air after every 7 to 15 columns.
+  for (let x = 5; x < lines.width; x += 8 + ragged(x, 3, 9)) front.clearRect(x, 0, 1, lines.height);
+  return running;
+}
+
+// The file that the plane lands in. This prints it like the first screen, once for each step of the scroll.
+const desk = byId('file');
+// The part of the drawing that shows, from its viewBox.
+const VIEW = landing.viewBox.baseVal;
+// The front sheet and the one behind it: its upper left corner, its height, how far it lies aside before the plane lands, and its light.
+const LEAVES = [{x:103, y:56, height:135, aside:42, turn:9, light:.66}, {x:91, y:69, height:122, aside:-28, turn:-8, light:.3}];
+const LEAF = 187;
+// The lines of text: how far each one lies down the sheet, and where it ends. The last one is written while the plane arrives.
+const ROWS = [[36,65],[57,146],[77,125],[97,91]];
+// Something that lies at x and y and has turned by some degrees.
+const turned = (x, y, degrees) => ({x, y, cos:Math.cos(degrees * Math.PI / 180), sin:Math.sin(degrees * Math.PI / 180)});
+function deliver(drop) {
+  const cell = cellSize();
+  const unit = cell * VIEW.width / landing.clientWidth;
+  if (!Number.isFinite(unit)) return;
+  const width = Math.ceil(VIEW.width / unit), height = Math.ceil(210 / unit);
+  const cells = new Uint32Array(width * height);
+  const open = 1 - drop;
+  const [front, back] = LEAVES.map(leaf => ({...leaf, ...turned(leaf.x + LEAF / 2 + leaf.aside * open, leaf.y + leaf.height * .95, leaf.turn * open)}));
+  const written = ROWS.map(([down, end], i) => [down, i < 3 ? end : 24 + (end - 24) * portion(drop, .7, 1)]);
+  const plane = turned(46 + 154 * drop, 83 + 23 * drop - 260 * drop * open, 116 * drop - 28);
+  // Each of these gives the colour of a cell, or 0 where nothing lies. This runs for some thousand cells in each step.
+  const onLeaf = (leaf, u, v, light) => {
+    const across = (u - leaf.x) * leaf.cos + (v - leaf.y) * leaf.sin + LEAF / 2;
+    const along = (v - leaf.y) * leaf.cos - (u - leaf.x) * leaf.sin + leaf.height * .95;
+    // The upper right corner is folded: 36 units of both sides.
+    const rim = Math.min(across, LEAF - across, along, leaf.height - along, (LEAF - 36 + along - across) * .7);
+    if (rim < 0) return 0;
+    const fold = Math.min(across - LEAF + 36, 36 - along);
+    if (rim < unit * 1.1 || fold >= 0 && fold < unit) return PAPER;
+    if (fold >= 0) return INK;
+    if (leaf === front && across > 24) for (const [down, end] of written) {
+      if (across < end && Math.abs(along - down) < 8) return Math.abs(along - down) < 4.8 ? FLAME : INK;
+    }
+    return leaf.light + .4 * across / LEAF - .12 * along / leaf.height > light ? PAPER : INK;
+  };
+  // The small plane is .18 of the drawing on the first screen. Its folds are one cell wide.
+  const onPlane = (u, v, light) => {
+    const [x, y] = [u - plane.x, v - plane.y];
+    const spot = onSheet((x * plane.cos + y * plane.sin) / .18 + 300, (y * plane.cos - x * plane.sin) / .18 + 168);
+    if (!spot) return 0;
+    const {face, weights} = spot;
+    if (face % 3) return light < .3 ? FLAME : INK;
+    const side = face ? 2 : 0;
+    return weights[side] * faces[face].heights[side] * .18 < unit * .9 ? INK : FLAME;
+  };
+  for (let row = 0; row < height; row++) for (let column = 0; column < width; column++) {
+    const u = VIEW.x + (column + .5) * unit, v = (row + .5) * unit, light = dot(column, row);
+    const close = Math.abs(u - plane.x) < 52 && Math.abs(v - plane.y) < 52;
+    cells[row * width + column] = onLeaf(front, u, v, light) || onLeaf(back, u, v, light) || close && onPlane(u, v, light);
+  }
+  fill(desk, cells, width, height).style.width = `${width * cell}px`;
+  desk.parentElement.classList.add('printed');
+}
+
+// A page from disk cannot load this part. Then the plane has no lines.
+import('./drip.js').then(({drip}) => {
+  pour = drip();
+  schedule();
+}).catch(() => {});
+// The parts that come up over the page have an edge of dots. And who turns a phone stays at the same place of the same part.
+import('./scene.js').then(({glow, stay}) => {
+  if (!reduced.matches) for (const rim of document.querySelectorAll('.rim')) glow(rim);
+  stay(document.querySelectorAll('main > .hold, main > .replay-log, main > #install, main > #questions, main > .sc-end'));
+}).catch(() => {});
+
+byId('commands').textContent = steps.map(s => `$ ${s.command}\n${s.result}`).join('\n\n');
+
+// The words of a step come when its plane takes off, and the entry changes when the plane has landed.
+function render(index, landed) {
+  const step = steps[landed ? index : 0];
+  byId('who').textContent = step.owner;
+  byId('rev').textContent = step.revision;
+  byId('source').classList.toggle('active', !landed);
+  byId('destination').classList.toggle('active', landed);
+  for (const id of ['who','rev']) byId(id).toggleAttribute('data-change', landed);
+  if (index === current) return;
+  current = index;
+  acts.forEach((act, i) => act.toggleAttribute('data-now', i === index));
+  byId('count').textContent = `${index + 1} / ${steps.length}`;
+  stepButton.textContent = actions[index];
+}
+
+function travel(progress) {
+  if (progress === lastProgress) return;
+  lastProgress = progress;
+  const distance = portion(progress, .21, .37) * lengthOfArc;
+  const point = arc.getPointAtLength(distance);
+  const attempt = portion(progress, .62, .7);
+  const reject = portion(progress, .68, .7);
+  render(progress >= .62 ? 2 : progress >= .21 ? 1 : 0, progress >= .37);
+  mark(acts[current], portion(progress, ...[[.02, .08], [.37, .43], [.7, .75]][current]));
+  byId('courier').setAttribute('transform', `translate(${point.x} ${point.y}) rotate(${distance / lengthOfArc * 54 - 10})`);
+  byId('trail').setAttribute('stroke-dasharray', `${distance} 1000`);
+  byId('attempt').style.opacity = portion(attempt, 0, .18);
+  byId('obsolete').setAttribute('d', `M76 121H${76 + 260 * attempt}`);
+  byId('old-copy').setAttribute('transform', `translate(${76 + 232 * attempt} 121)`);
+  byId('retry').style.opacity = reject;
+  byId('scrub').firstElementChild.style.transform = `scaleX(${portion(progress, 0, .75)})`;
+}
+
+// The marker runs over the words that matter.
+const mark = (part, share) => part.querySelector('mark').style.setProperty('--sc-ink', `${share * 100}%`);
+
+// You ask while this part comes up, and the answer comes before it stands. So the card is never empty.
+function answer(progress) {
+  const height = innerHeight - chat.part.querySelector('blockquote').getBoundingClientRect().top;
+  chat.part.style.setProperty('--said', Math.max(portion(height, innerHeight * .03, innerHeight * .18), portion(progress, 0, .06)));
+  chat.part.style.setProperty('--known', Math.max(portion(height, innerHeight * .18, innerHeight * .32), portion(progress, .02, .1)));
+  mark(chat.part, portion(progress, .1, .34));
+}
+
+function paint(now) {
+  queued = false;
+  const seconds = lastFrame ? Math.min(.05, (now - lastFrame) / 1000) : .016;
+  let running = false;
+  for (const scene of scenes) if (scene.held && follow(scene, seconds, now)) running = true;
+  const height = document.documentElement.clientHeight;
+  const plane = flight.getBoundingClientRect();
+  const file = landing.getBoundingClientRect();
+  // The page slows down at both ends (crew.css). So these two are read from the page itself: how far it still moves, and where the plane is at rest.
+  const end = document.querySelector('body > footer').getBoundingClientRect().bottom - height;
+  const rest = plane.top - document.querySelector('body > header').getBoundingClientRect().top;
+  const fold = still() ? 0 : poster.held ? portion(poster.now, .02, .4) : portion(-plane.top, -Math.min(rest, plane.height * .3), plane.height * .42);
+  // Finish even when the footer prevents the file from reaching the viewport centre.
+  const room = Math.max(1, Math.min(height * .32, end + height - file.bottom));
+  const drop = still() ? 1 : tracker.held ? portion(tracker.now, .03, .6) : portion(height - file.bottom, 0, room);
+
+  travel(handoff.held ? handoff.now : stops[current]);
+  if (chat.held) answer(chat.now);
+  if (tracker.held) mark(tracker.part, portion(tracker.now, .6, .72));
+  if (fold !== lastFold || unfolding) {
+    lastFold = fold;
+    byId('bottom').setAttribute('transform', `translate(0 ${145 - 72 * fold})`);
+    byId('airframe').setAttribute('transform', `translate(0 ${73 * fold})`);
+    labels.style.opacity = byId('guides').style.opacity = 1 - portion(fold, 0, .45);
+    unfolding = !!place && stamp(fold);
+  }
+  if (place && trickle(seconds)) running = true;
+  lastFrame = running && now;
+  if (running || unfolding) schedule();
+  if (drop === lastDrop) return;
+  lastDrop = drop;
+  // The same parabola as the dashed line in the drawing. The plane climbs, levels off and dives into the file.
+  byId('delivery').setAttribute('transform', `translate(${46 + 154 * drop} ${83 + 23 * drop - 260 * drop * (1 - drop)}) rotate(${116 * drop - 28})`);
+  byId('file-front').style.transform = `translateX(${(1 - drop) * 42}px) rotate(${(1 - drop) * 9}deg)`;
+  byId('file-back').style.transform = `translateX(${(drop - 1) * 28}px) rotate(${(drop - 1) * 8}deg)`;
+  deliver(drop);
+  landing.dataset.landed = String(drop >= .99);
+}
+
+function schedule() {
+  if (!queued) requestAnimationFrame(paint);
+  queued = true;
+}
+
+// With less motion and on paper every scene shows its end.
+const still = () => reduced.matches || paper.matches;
+
+function measure() {
+  const height = document.documentElement.clientHeight;
+  for (const scene of scenes) {
+    const {box, part} = scene;
+    // The handoff needs 48 px around its drawing and its words, which are lower while it holds. The other parts hold from a window of 620 px.
+    box.classList.add('guided');
+    scene.held = !still() && CSS.supports('height','1svh') && (scene === handoff ? height - stage.firstElementChild.offsetHeight >= 48 : height >= 620);
+    box.classList.toggle('guided', scene.held);
+    if (scene === poster) document.body.classList.toggle('poster', scene.held);
+    // The next part covers as much of the box as the margin at its end takes back: one window. Before that the scene rests for two fifths of one.
+    const cover = Math.max(0, -parseFloat(getComputedStyle(box).marginBottom));
+    let tall = part.offsetHeight;
+    // On a phone this scene is taller than the window, and its headline goes up out of it. It stands where no line of that is cut.
+    if (scene === chat && scene.held) {
+      const {offsetTop, offsetHeight} = byId('pickup-title');
+      const line = parseFloat(getComputedStyle(byId('pickup-title')).lineHeight);
+      const gone = (tall - cover - offsetTop) / line;
+      if (gone > 0 && gone * line < offsetHeight) tall += (Math.ceil(gone) - gone) * line;
+    }
+    box.style.setProperty('--tall', `${tall}px`);
+    const way = box.offsetHeight - tall - cover * 1.4;
+    // The address bar of a phone also changes the window. Then a scene goes on as before.
+    if (way !== scene.way) scene.goal = undefined;
+    scene.way = way;
+    scene.top = parseFloat(getComputedStyle(part).top) || 0;
+    // Where a scene does not hold, its marker has run.
+    if (!scene.held) for (const words of part.querySelectorAll('mark')) words.style.removeProperty('--sc-ink');
+  }
+  if (paper.matches) travel(stops[2]);
+  fit();
+  lastDrop = lastProgress = undefined;
+  // The browser takes a print before it draws the next frame.
+  if (paper.matches) paint(performance.now());
+  else {
+    schedule();
+    rest();
+  }
+}
+
+// The page goes to a place in a scene, or the drawing shows that step.
+function go(index) {
+  if (handoff.held) scrollTo({top:scrollY + ahead(handoff) + handoff.way * sought(handoff, stops[index]), behavior:'smooth'});
+  else {
+    travel(stops[index]);
+    stage.scrollIntoView({block:'nearest'});
+  }
+}
+stepButton.addEventListener('click', () => {
+  const next = (current + 1) % steps.length;
+  // For a screen reader. The words on the page change only when the scroll arrives.
+  byId('said').textContent = [...acts[next].children].map(part => part.textContent).join(' ');
+  go(next);
+});
+byId('fly').addEventListener('click', () => {
+  stepButton.focus({preventScroll:true});
+  go(1);
+});
+render(2, true);
+byId('fly').hidden = false;
+const choices = byId('choices');
+const hosts = [...document.querySelectorAll('.host')];
+for (const host of hosts) {
+  const select = document.createElement('button');
+  select.textContent = host.dataset.name;
+  select.addEventListener('click', () => {
+    for (const panel of hosts) panel.hidden = panel !== host;
+    byId('verify').hidden = host.dataset.name === 'CLI';
+    for (const button of choices.children) button.setAttribute('aria-pressed', button === select);
+  });
+  choices.append(select);
+}
+for (const host of [byId('setup-prompt'), byId('checkout'), ...hosts]) {
+  const copy = host.querySelector('.copy');
+  const label = copy.textContent;
+  copy.hidden = false;
+  copy.addEventListener('click', async () => {
+    const pre = host.querySelector('pre');
+    try {
+      await navigator.clipboard.writeText(pre.textContent);
+      copy.textContent = 'Copied';
+    } catch {
+      const selection = window.getSelection();
+      selection.selectAllChildren(pre);
+      copy.textContent = 'Selected: copy manually';
+    }
+    setTimeout(() => {copy.textContent = label;}, 3000);
+  });
+}
+choices.hidden = false;
+choices.firstElementChild.click();
+measure();
+// The Tab key can go back to a control that the next part already covers. Then the page goes back to where its scene rests.
+addEventListener('focusin', ({target}) => {
+  const scene = scenes.find(({held, part}) => held && part.contains(target));
+  const {left, top, width, height} = target.getBoundingClientRect();
+  if (scene && target.matches(':focus-visible') && !target.contains(document.elementFromPoint(left + width / 2, top + height / 2)) && ahead(scene) + scene.way < 0) scrollTo({top:scrollY + ahead(scene) + scene.way, behavior:'instant'});
+});
+addEventListener('scroll', () => {
+  scrolled = performance.now();
+  schedule();
+  rest();
+}, {passive:true});
+addEventListener('resize', measure);
+// Paper has no scenes, so the page is shorter while it prints. After that the reader is back at the same place.
+let before = 0;
+addEventListener('beforeprint', () => { before = scrollY; });
+addEventListener('afterprint', () => {
+  measure();
+  scrollTo({top:before, behavior:'instant'});
+});
+for (const query of [reduced, paper]) query.addEventListener('change', measure);
+document.fonts?.ready.then(measure);
+if ('ResizeObserver' in window) {
+  new ResizeObserver(schedule).observe(document.body);
+  new ResizeObserver(measure).observe(hero);
+}
+if ('IntersectionObserver' in window) {
+  const show = block => {
+    entrance.unobserve(block);
+    block.classList.remove('waiting');
+  };
+  const entrance = new IntersectionObserver(entries => {
+    entries.filter(entry => entry.isIntersecting).forEach(({target}, index) => {
+      show(target);
+      target.style.setProperty('--delay', `${Math.min(index,3) * 70}ms`);
+      if (!reduced.matches) target.classList.add('arrive');
+    });
+  }, {threshold:.12,rootMargin:'0px 0px -6% 0px'});
+  for (const block of document.querySelectorAll('.split h2, .split h2 ~ p, #pickup .split > :not(h2), #setup-prompt, .manual > :not(.host), .questions details')) {
+    // What is on screen already stays there.
+    if (block.getBoundingClientRect().top < innerHeight) continue;
+    block.classList.add('waiting');
+    entrance.observe(block);
+  }
+  // The Tab key can stop at a control before the observer sees its block.
+  addEventListener('focusin', ({target}) => {
+    const block = target.closest('.waiting');
+    if (block) show(block);
+  });
+}
+</script>
+<script type="module" src="crew.js"></script>
+</body>
+</html>

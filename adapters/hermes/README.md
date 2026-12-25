@@ -1,16 +1,25 @@
 # Hermes adapter
 
-`install.sh` does the Hermes wiring when it finds a Hermes home
-(`$HERMES_HOME` or `~/.hermes`):
+## Connect the native plugin
+
+The default CLI install does not attach to Hermes. From the checkout, select the intended Hermes profile (`$HERMES_HOME` or `~/.hermes`). Review the plugin, link it and use Hermes to enable it:
+
+```sh
+hermes plugins validate adapters/hermes/plugin
+./install.sh --hermes
+hermes plugins enable agent-inflight --no-allow-tool-override
+hermes plugins show agent-inflight
+```
+
+Look for `Status: enabled`. Start a fresh Hermes process for that profile. Check `inflight me`, `inflight path` and `inflight brief` there. The validator flags two optional Hermes internal imports for working-directory lookup. If those APIs disappear, project scoping may be unavailable. The plugin does not need to override built-in tools.
+
+## What changes
 
 - tracker file: normally `<hermes-home>/inflight.md`. Compare `inflight path`
   in each agent; if they differ, set `INFLIGHT_HOME` to the directory of
   the tracker you want to share in all of them.
-- skill: `<hermes-home>/skills/agent/inflight-tracker` (loaded on trigger).
-  If using `npx skills add . -g --skill inflight-tracker -a hermes-agent`
-  from the checkout, run `./install.sh --no-skill` to link just the plugin
-  alongside the CLI. A top-level `skills/inflight-tracker` installation
-  takes precedence over creating the offline copy.
+- skill: optional and separate. To install instructions on trigger, run
+  `npx skills add . -g --skill inflight-tracker -a hermes-agent` from the checkout.
 - session tags: `HERMES_SESSION_ID` is in every Hermes terminal's
   environment, so `inflight add` tags entries automatically
 - plugin: `<hermes-home>/plugins/agent-inflight` -> `adapters/hermes/plugin`
@@ -35,7 +44,7 @@
 - status backend: `inflight sessions` reads `<hermes-home>/state.db` and
   `profiles/*/state.db` read-only, and follows compression children
 
-## Make the agent read it every session
+## Optional instructions for every session
 
 The skill loads on trigger. To make the start/end steps unconditional, add
 two lines to `<hermes-home>/SOUL.md` (or the profile's SOUL.md):
@@ -56,9 +65,6 @@ Pick one:
 - **Your update script:** call `inflight trim --apply` after updating.
 - **crontab:** see `adapters/generic/AGENTS-snippet.md`.
 
-## Updating
+## Disconnect
 
-`git -C <checkout> pull --ff-only && <checkout>/install.sh`. The CLI is a
-symlink into the checkout, so the pull alone updates it; re-running
-`install.sh` refreshes the offline skill copy. For `npx skills`, update
-through the same tool instead.
+Run `hermes plugins disable agent-inflight` in the same profile. Verify `Status: disabled` with `hermes plugins show agent-inflight`, then start a fresh process. This keeps the CLI for other agents. If you added instructions, a cron job or an external skill, undo those separately. When you no longer need the CLI, [preview removal](../../docs/install.md#preview-and-remove). The installer tracks the plugin link, not your profile settings.

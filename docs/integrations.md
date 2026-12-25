@@ -1,6 +1,8 @@
-# OMP, Codex CLI and OpenCode
+# Connect a coding agent
 
-Install the CLI first. These integrations are opt-in. They run `inflight` from the host's PATH and use the [hook protocol](hook-protocol.md). Keep the checkout intact: the two TypeScript adapters share a subprocess helper. Neither needs an npm install in this repository.
+Choose one integration per host. Start with the native [Claude Code](../adapters/claude-code/README.md), [Codex](../adapters/codex/README.md) or [Hermes](../adapters/hermes/README.md) plugin. The manual Codex setup below is an alternative, not an extra step.
+
+Install the CLI first. The manual adapters below run `inflight` from the host's PATH and use the [hook protocol](hook-protocol.md). Keep the checkout intact: the two TypeScript adapters share a subprocess helper. Neither needs an npm install in this repository.
 
 Start in a throwaway checkout. Run `inflight me` inside the agent's shell and compare it with the session reported by `inflight sessions` after an `add`. Check `inflight path` in both harnesses; it must be the same file for a handoff. Never set one global `INFLIGHT_SESSION_ID` for all agents.
 
@@ -21,6 +23,8 @@ PATH="$HOME/agent-inflight/adapters/omp:$PATH" omp --extension "$HOME/agent-infl
 The extension queues one brief for the next prompt after start, switch, branch, clear or compaction. Edit-capable tools check for collisions and record activity. Session shutdown signals an end. To disconnect, omit the extension and PATH prefix on the next launch.
 
 ## Codex CLI
+
+Use these steps only if you cannot use the plugin. Disconnect any plugin first to avoid duplicate handlers.
 
 Use a Codex version supporting command hooks. The [example configuration](../adapters/codex/hooks.json) assumes the default `~/.codex` location. Review it and the [bridge](../adapters/codex/inflight.py) first.
 

@@ -1,5 +1,48 @@
 # Claude Code adapter
 
+Choose **one** installation method. The native plugin and the
+`settings.json` merge register the same five hooks. Uninstall the old method
+before switching to avoid duplicate hooks.
+
+## Native plugin (local marketplace)
+
+Keep this checkout in place. The plugin supplies hooks and a handoff skill,
+not the CLI. Make sure `inflight` is on the `PATH` Claude Code inherits.
+From the repository root, validate and install at user scope:
+
+```bash
+command -v inflight
+claude plugin validate .claude-plugin/marketplace.json --strict
+claude plugin validate ./plugins/claude-code --strict
+claude plugin marketplace add "$PWD"
+claude plugin install agent-inflight@inflight-local
+```
+
+Verify with Claude Code's plugin manager (tested with 2.1.348):
+
+```bash
+claude plugin marketplace list
+claude plugin list --json
+claude plugin details agent-inflight@inflight-local
+```
+
+Look for `inflight-local`, an enabled `agent-inflight@inflight-local` entry,
+and an inventory of five hooks and one skill (`handoff`). Start a new Claude
+Code session to use `/agent-inflight:handoff`. The hooks run
+`inflight hook <event> --harness claude-code` and silently return success if
+the CLI is missing or fails. The inventory verifies discovery, not execution.
+
+To uninstall and check that both entries are gone:
+
+```bash
+claude plugin uninstall agent-inflight@inflight-local
+claude plugin marketplace remove inflight-local
+claude plugin list --json
+claude plugin marketplace list
+```
+
+## `settings.json` merge
+
 Adds agent-inflight's hooks to your **user-level** `~/.claude/settings.json`.
 It never touches project `.claude/settings.json` files or managed settings.
 
@@ -10,11 +53,12 @@ inflight adapter status claude-code
 inflight adapter uninstall claude-code --apply  # removes only inflight's handlers
 ```
 
-## What gets added
-
 Each handler runs the pinned launcher (`<tracker dir>/inflight-state/inflight`)
 as `"<launcher>" hook <event> --harness claude-code`. That command string is
-the marker `uninstall` uses to find inflight's handlers.
+the marker `uninstall` uses to find inflight's handlers. These adapter commands
+do not manage or report the native plugin.
+
+## Hooks in both methods
 
 | Claude Code event | Matcher | inflight event | Mode |
 |---|---|---|---|
@@ -36,7 +80,7 @@ the marker `uninstall` uses to find inflight's handlers.
 
 Facts verified against code.claude.com/docs/en/hooks (Claude Code 2.1.284).
 
-## How install merges
+## How the `settings.json` merge works
 
 - Existing hook groups are never changed, reordered or removed. inflight's
   groups go at the end of each event's list.
@@ -48,7 +92,7 @@ Facts verified against code.claude.com/docs/en/hooks (Claude Code 2.1.284).
   pass `--allow-reformat`. The settings file itself is never deleted.
 - Running install again changes nothing (`no change`).
 
-## Managed settings
+## Managed settings for the `settings.json` merge
 
 If a managed source sets `allowManagedHooksOnly`, `strictPluginOnlyCustomization`
 covering hooks, or `disableAllHooks`, user hooks would never run. `install`

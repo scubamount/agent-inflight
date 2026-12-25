@@ -7,9 +7,8 @@ behavior, see [reference.md](reference.md).
 
 An AI coding agent has no memory between sessions. Whatever it did is in git
 (if it committed) and in its transcript (which the next session doesn't read).
-Everything in between — "committed but not pushed", "changed the config but
-didn't restart the service", "waiting for a human to pick option B" — lives
-nowhere.
+Everything in between is lost: "committed but not pushed", "changed the config
+but didn't restart the service", "waiting for a human to pick option B".
 
 That gap gets worse as soon as you run more than one session: a desktop tab,
 a terminal, a background worker, a second profile. Each one can leave work
@@ -63,13 +62,13 @@ The CLI enforces the parts agents get wrong when doing it by hand:
 The cost is that plain editor saves aren't locked. `add` detects a concurrent
 write and retries; `done` and `trim` refuse (exit 3). Keep hand edits short.
 
-## What it is not
+## Limits
 
-- Not a task manager. No priorities, assignees, or due dates. Use your issue
-  tracker for planned work; this is for state that is *in flight*.
-- Not a log. Resolved entries leave the file: `trim` moves them to the archive.
-  History is git log and the archive.
-- Not memory. It holds what is owed now, not facts to remember forever.
+- It has no priorities, assignees or due dates. Use your issue tracker for
+  planned work.
+- Resolved entries leave the file: `trim` moves them to the archive. History is
+  git log and the archive.
+- It holds what is owed now. Keep permanent facts somewhere else.
 
 ## Measuring whether it works
 

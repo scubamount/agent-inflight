@@ -6,7 +6,7 @@ from typing import List, Optional
 
 from . import __version__, paths
 
-USAGE = f"""inflight {__version__} — shared work tracker for agent sessions
+USAGE = f"""inflight {__version__}: shared work tracker for agent sessions
 
   inflight init                 create the file if missing
   inflight add "<head>" [body]  prepend a dated, session-tagged entry
@@ -26,6 +26,8 @@ USAGE = f"""inflight {__version__} — shared work tracker for agent sessions
   inflight log [query] [-n N]   list entries, open and archived, newest first
   inflight trim [--apply]       pause stale entries; archive done + over-budget ones
   inflight check                lint (exit 1 on findings)
+  inflight doctor               inspect the local installation and tracker path
+  inflight uninstall [--apply]  preview removal of unchanged installed files
   inflight path                 print the resolved file path
   inflight audit [--apply] [--catch-up] [--json]
                                 owed git work per session (dry run by default)
@@ -42,6 +44,9 @@ file: {{path}}
 def main(argv: Optional[List[str]] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     cmd = argv.pop(0) if argv else "help"
+    if cmd in ("doctor", "uninstall"):
+        from . import lifecycle
+        return lifecycle.main(paths.inflight_file().absolute(), cmd, argv)
     if cmd == "hook":  # fast path: imports only what the hook needs
         from . import hook
         return hook.run(argv)

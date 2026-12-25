@@ -1,0 +1,12 @@
+{
+  "name": "inflight-local",
+  "metadata": {"description": "Local Claude Code integration for agent-inflight."},
+  "owner": {"name": "agent-inflight maintainers"},
+  "plugins": [
+    {
+      "name": "agent-inflight",
+      "source": "./plugins/claude-code",
+      "description": "Resume unfinished work, warn about overlapping edits and hand off tasks. Requires inflight on PATH."
+    }
+  ]
+}

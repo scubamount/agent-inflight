@@ -1,0 +1,41 @@
+{
+  "hooks": {
+    "SessionStart": [{
+      "matcher": "startup|resume|clear|compact",
+      "hooks": [{
+        "type": "command",
+        "command": "inflight hook session-start --harness claude-code 2>/dev/null || :",
+        "timeout": 10
+      }]
+    }],
+    "PreToolUse": [{
+      "matcher": "^(Edit|Write|NotebookEdit|Bash)$",
+      "hooks": [{
+        "type": "command",
+        "command": "inflight hook pre-tool --harness claude-code 2>/dev/null || :",
+        "timeout": 5
+      }]
+    }],
+    "PostToolUse": [{
+      "matcher": "^(Edit|Write|NotebookEdit|Bash)$",
+      "hooks": [{
+        "type": "command",
+        "command": "inflight hook post-tool --harness claude-code 2>/dev/null || :",
+        "async": true
+      }]
+    }],
+    "CwdChanged": [{
+      "hooks": [{
+        "type": "command",
+        "command": "inflight hook cwd-changed --harness claude-code 2>/dev/null || :",
+        "async": true
+      }]
+    }],
+    "SessionEnd": [{
+      "hooks": [{
+        "type": "command",
+        "command": "inflight hook session-end --harness claude-code 2>/dev/null || :"
+      }]
+    }]
+  }
+}
