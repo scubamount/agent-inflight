@@ -51,23 +51,22 @@ class Site(unittest.TestCase):
             ("Branch", last["evidence"]["branch"]), ("Next step", last["next_step"]),
         ])
 
-    def test_preview_setup(self):
-        branch = "feat/native-integrations-site"
-        clone = f"git clone --branch {branch} --single-branch https://github.com/scubamount/agent-inflight.git agent-inflight-preview"
+    def test_setup(self):
+        clone = "git clone https://github.com/scubamount/agent-inflight.git"
         for source in (self.page, (ROOT / "README.md").read_text(encoding="utf-8")):
             self.assertIn(clone, source)
-            self.assertIn("cd agent-inflight-preview", source)
+            self.assertRegex(source, r"\ncd agent-inflight\b(?!-)")
+            self.assertNotRegex(source, r"native-integrations-site|--branch")
         self.assertEqual(re.findall(r'<article class="host" data-name="([^"]+)"', self.page),
                          ["Claude Code", "Codex", "Hermes", "CLI"])
-        self.assertNotIn("/blob/main/", self.page)
-        self.assertIn(f"/blob/{branch}/docs/install.md", self.page)
+        self.assertIn("/blob/main/docs/install.md", self.page)
 
     def test_destinations(self):
         for target in re.findall(r'href="([^"]+)"', self.page):
             if target.startswith("#"):
                 self.assertIn(f'id="{target[1:]}"', self.page)
             elif "/blob/" in target:
-                root = "https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/"
+                root = "https://github.com/scubamount/agent-inflight/blob/main/"
                 self.assertTrue(target.startswith(root), target)
                 self.assertTrue((ROOT / target[len(root):]).is_file(), target)
             elif ":" not in target:

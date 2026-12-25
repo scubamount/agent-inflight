@@ -14,14 +14,13 @@ Both sessions need the same local Markdown tracker. There’s no server or backg
 
 ## Install
 
-For automatic pickup, install the CLI once and enable [one plugin per agent](#connect-an-agent). The CLI alone is manual. Use the **preview branch**, not `main`. You need Git and Python 3.9+ on Linux or macOS. Keep the checkout and add `~/.local/bin` to each agent’s PATH.
+For automatic pickup, install the CLI once and enable [one plugin per agent](#connect-an-agent). The CLI alone is manual. You need Git and Python 3.9+ on Linux or macOS. Keep the checkout and add `~/.local/bin` to each agent’s PATH.
 
 <details>
 <summary>Setup prompt for your agent</summary>
 
 ```text
 Set up https://github.com/scubamount/agent-inflight for this agent only.
-Use the feat/native-integrations-site preview branch, not main.
 Inspect the checkout and existing integration first. Preserve my tracker,
 settings and other plugins. Show me the install and removal steps before
 making changes. Use this host's native plugin if supported. Do not duplicate
@@ -31,8 +30,8 @@ hooks. Tell me what to enable or trust and how to test the next session.
 </details>
 
 ```sh
-git clone --branch feat/native-integrations-site --single-branch https://github.com/scubamount/agent-inflight.git agent-inflight-preview
-cd agent-inflight-preview
+git clone https://github.com/scubamount/agent-inflight.git
+cd agent-inflight
 ./install.sh
 export PATH="$HOME/.local/bin:$PATH"
 inflight doctor

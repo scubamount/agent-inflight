@@ -525,7 +525,7 @@ footer nav{flex-wrap:wrap}
 <a class="skip" href="#main">Skip to content</a>
 <header class="sc-start">
 <a class="brand" href="#top"><img src="badge.svg" width="44" height="44" alt="">agent inflight</a>
-<nav aria-label="Main"><a href="#questions">FAQ</a><a href="#install">Install</a><a href="https://github.com/scubamount/agent-inflight/tree/feat/native-integrations-site">GitHub</a></nav>
+<nav aria-label="Main"><a href="#questions">FAQ</a><a href="#install">Install</a><a href="https://github.com/scubamount/agent-inflight">GitHub</a></nav>
 </header>
 <main id="main">
 <div class="hold" id="first">
@@ -641,16 +641,16 @@ REFUSED: revision changed (now 2); inspect the entry again</pre></details>
 <section class="split" id="install" data-moment="setup">
 <div><h2>Connect your agent.</h2><p>Set up the plugin <mark class="sc-mark sc-inked">once in each agent</mark> you use.</p>
 <div id="setup-prompt"><div class="line"><span class="tiny">Ask your agent</span><button hidden class="copy" aria-live="polite">Copy prompt</button></div>
-<pre>Set up agent-inflight for this agent from https://github.com/scubamount/agent-inflight on branch feat/native-integrations-site. Check for an existing tracker and hooks first. Show me the changes before installing the CLI and native plugin. Preserve existing settings and avoid duplicate hooks. Tell me what to enable or trust and how to test the next session.</pre></div>
+<pre>Set up agent-inflight for this agent from https://github.com/scubamount/agent-inflight. Check for an existing tracker and hooks first. Show me the changes before installing the CLI and native plugin. Preserve existing settings and avoid duplicate hooks. Tell me what to enable or trust and how to test the next session.</pre></div>
 </div>
 <div class="manual"><h3>Or set it up yourself</h3><p>Use Git and Python 3.9+ on macOS or Linux.</p>
 <div id="checkout">
 <div class="line"><span class="tiny">1. Get the code</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
-<pre>git clone --branch feat/native-integrations-site --single-branch https://github.com/scubamount/agent-inflight.git agent-inflight-preview &amp;&amp;
-cd agent-inflight-preview</pre>
+<pre>git clone https://github.com/scubamount/agent-inflight.git &amp;&amp;
+cd agent-inflight</pre>
 </div>
 <p>Keep this checkout. Put <code>~/.local/bin</code> on your PATH for each agent. If you added hooks by hand, remove them before you add a plugin.</p>
-<a href="https://github.com/scubamount/agent-inflight/tree/feat/native-integrations-site">Read the source on GitHub</a>
+<a href="https://github.com/scubamount/agent-inflight">Read the source on GitHub</a>
 <p class="next">2. Install from the checkout</p><div id="choices" aria-label="Installation target" role="group" hidden></div>
 <article class="host" data-name="Claude Code">
 <h3>Claude Code</h3><p>Start a fresh session after installation. Claude gets open work at startup and after compaction. It can flag unfinished Git work and warn about overlapping edits. Use <code>/agent-inflight:handoff</code> to hand off a task.</p>
@@ -660,7 +660,7 @@ claude plugin marketplace add "$PWD" &amp;&amp;
 claude plugin install agent-inflight@inflight-local &amp;&amp;
 claude plugin details agent-inflight@inflight-local</pre>
 <p><strong>Disconnect:</strong> Run <code>claude plugin uninstall agent-inflight@inflight-local</code>, then <code>claude plugin marketplace remove inflight-local</code>.</p>
-<a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/adapters/claude-code/README.md">Read the Claude Code guide</a>
+<a href="https://github.com/scubamount/agent-inflight/blob/main/adapters/claude-code/README.md">Read the Claude Code guide</a>
 </article>
 <article class="host" data-name="Codex">
 <h3>Codex CLI</h3><p>After installation, open <code>/hooks</code> in a fresh session. Review and trust the four plugin commands. Start another session for the brief. Codex can flag unfinished Git work and warn about overlaps. Use <code>agent-inflight:inflight-handoff</code> for a transfer.</p>
@@ -670,7 +670,7 @@ codex plugin marketplace add "$PWD" &amp;&amp;
 codex plugin add agent-inflight@inflight-local --json &amp;&amp;
 codex plugin list --marketplace inflight-local --json</pre>
 <p><strong>Disconnect:</strong> Outside the checkout, run <code>codex plugin remove agent-inflight@inflight-local</code>, then <code>codex plugin marketplace remove inflight-local</code>.</p>
-<a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/adapters/codex/README.md">Read the Codex guide</a>
+<a href="https://github.com/scubamount/agent-inflight/blob/main/adapters/codex/README.md">Read the Codex guide</a>
 </article>
 <article class="host" data-name="Hermes">
 <h3>Hermes</h3><p>Enable the plugin in your chosen profile, then restart Hermes. The first turn gets a brief on open work. Hermes brings it back after context compression. Run <code>inflight audit</code> separately to look for unfinished Git work.</p>
@@ -679,7 +679,7 @@ codex plugin list --marketplace inflight-local --json</pre>
 hermes plugins enable agent-inflight --no-allow-tool-override &amp;&amp;
 hermes plugins show agent-inflight</pre>
 <p><strong>Disconnect:</strong> Run <code>hermes plugins disable agent-inflight</code> and start a fresh process. Removing the CLI also removes the unchanged plugin link.</p>
-<a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/adapters/hermes/README.md">Read the Hermes guide</a>
+<a href="https://github.com/scubamount/agent-inflight/blob/main/adapters/hermes/README.md">Read the Hermes guide</a>
 </article>
 <article class="host" data-name="CLI">
 <h3>Manual mode, without a plugin</h3><p>The CLI alone does not send briefs to your agent. Give each shell a distinct <code>INFLIGHT_SESSION_ID</code> before you add work.</p>
@@ -690,7 +690,7 @@ inflight doctor &amp;&amp;
 inflight check &amp;&amp;
 inflight path</pre>
 <p><strong>Remove:</strong> Preview <code>inflight uninstall</code>. Add <code>--apply</code> to remove unchanged files the installer owns. Installs without a manifest require manual review.</p>
-<a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/install.md">Read the CLI guide</a>
+<a href="https://github.com/scubamount/agent-inflight/blob/main/docs/install.md">Read the CLI guide</a>
 </article>
 <div id="verify"><h3>Did the plugin work?</h3>
 <p>Ask your agent to save a harmless task with a distinctive next step in inflight. Confirm it saved the entry. Open a fresh chat in the same repo and ask:</p>
@@ -739,7 +739,7 @@ inflight path</pre>
 </nav>
 </section>
 </main>
-<footer class="sc-stop"><a class="brand" href="#top"><img src="badge.svg" width="44" height="44" alt="">agent inflight</a><a class="home" href="https://scubalabs.pages.dev/">Part of Scuba Labs</a><nav aria-label="Resources"><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/reference.md">CLI reference</a><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/docs/hook-protocol.md">Hooks</a><a href="https://github.com/scubamount/agent-inflight/blob/feat/native-integrations-site/LICENSE">Apache 2.0</a></nav></footer>
+<footer class="sc-stop"><a class="brand" href="#top"><img src="badge.svg" width="44" height="44" alt="">agent inflight</a><a class="home" href="https://scubalabs.pages.dev/">Part of Scuba Labs</a><nav aria-label="Resources"><a href="https://github.com/scubamount/agent-inflight/blob/main/docs/reference.md">CLI reference</a><a href="https://github.com/scubamount/agent-inflight/blob/main/docs/hook-protocol.md">Hooks</a><a href="https://github.com/scubamount/agent-inflight/blob/main/LICENSE">Apache 2.0</a></nav></footer>
 <script id="replay" type="application/json">[
   {
     "command": "inflight add 'Fix invoice rounding' 'Tests passed locally' --next 'Review the diff' --evidence branch=fix/rounding --json",
