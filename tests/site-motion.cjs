@@ -250,7 +250,7 @@ async function checkPicture(browser) {
     const errors = [];
     page.on('pageerror', err => errors.push(err.message));
     await serve(page);
-    await page.waitForFunction(() => pour && !unfolding);
+    await page.waitForFunction(() => pour && pour.ready !== false && !unfolding);
     const hero = await page.locator('.hero').evaluate(el => el.offsetHeight);
     // The first screen holds, and then it leaves from here.
     const [held, leaves] = await page.evaluate(() => [poster.held, poster.held ? poster.way - poster.top : 0]);
@@ -296,7 +296,7 @@ async function checkPicture(browser) {
   }
   const page = await browser.newPage({viewport:{width:1440,height:900}, reducedMotion:'reduce'});
   await serve(page);
-  await page.waitForFunction(() => pour);
+  await page.waitForFunction(() => pour && pour.ready !== false);
   const still = await lines(page, 0);
   assert.ok(still.all && !still.small);
   assert.deepEqual(await lines(page, 400), still, 'with less motion the lines stand still');
@@ -312,7 +312,7 @@ async function checkShort(browser) {
   for (const [width,height] of [[844,390],[667,375],[640,360],[720,450],[932,430],[960,500]]) {
     const page = await browser.newPage({viewport:{width,height}, reducedMotion:'reduce'});
     await serve(page);
-    await page.waitForFunction(() => pour && !unfolding);
+    await page.waitForFunction(() => pour && pour.ready !== false && !unfolding);
     const inside = await page.evaluate(() => ['.intro','.button','#headline'].filter(part => document.querySelector(part).getBoundingClientRect().bottom > innerHeight + 1));
     assert.deepEqual(inside, [], `below the window at ${width}x${height}`);
     const {all, small} = await lines(page, 0);

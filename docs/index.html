@@ -1256,7 +1256,11 @@ function deliver(drop) {
 
 // A page from disk cannot load this part. Then the plane has no lines.
 import('./drip.js').then(({drip}) => {
-  pour = drip();
+  // The page does not wait for the programs of the graphics card. The lines appear when these are there, also after the browser took the card away.
+  pour = drip(() => {
+    drawn = undefined;
+    schedule();
+  });
   schedule();
 }).catch(() => {});
 // The parts that come up over the page have an edge of dots. And who turns a phone stays at the same place of the same part.
