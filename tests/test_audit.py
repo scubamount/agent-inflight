@@ -1005,6 +1005,20 @@ class CatchUp(World):
         self.assertFalse(result["truncated"])
         self.assertEqual({r["repo"] for r in result["catch_up"]}, {str(slow), str(later)})
 
+    def test_a_scan_that_uses_its_whole_turn_is_still_recorded(self):
+        r = mkrepo(self.code / "proj", self.remote)
+        (r / "a.txt").write_text("dirty\n")
+        self.session("dead", [r], ended=True)
+        real, clock = audit.build, [1000.0]
+
+        def to_the_limit(*args, deadline, **options):
+            plan = real(*args, **options)
+            clock[0] = deadline + 0.05  # a busy computer hands the result over late
+            return plan
+
+        with mock.patch.object(audit, "build", to_the_limit), mock.patch("time.monotonic", lambda: clock[0]):
+            self.assertEqual(audit.catch_up(min_interval_s=0), {"added": 1, "updated": 0, "done": 0, "unchanged": 0})
+
     def test_busy_tracker_does_not_hold_up_start_or_write_after_return(self):
         r = mkrepo(self.code / "busy", self.remote)
         (r / "a.txt").write_text("changed\n")
