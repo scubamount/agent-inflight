@@ -55,7 +55,9 @@ If the task is missing, check `inflight path` and `inflight me` in each agent: e
 
 **If it is already installed,** read the [install and removal guide](docs/install.md) first. The installer refuses to replace a launcher or environment it cannot identify as its own. Older installs have no ownership manifest.
 
-**Upgrading from 1.x:** stop all writers first. Back up the tracker and archive. Review the [1.x installation](docs/install.md#preview-and-remove) before changing any paths. Do not run 1.x and 2.0 writers together: 1.x does not understand ownership transfers. Existing IDs and notes remain valid. A 1.x tag starts as both creator and owner. `claim` or `update` adds the new metadata when needed.
+**Updating from 2.0:** update the checkout in place. Your tracker and hooks stay as they are. To also use `inflight doctor` and the removal preview, [reinstall once](docs/install.md#update-from-20).
+
+**Upgrading from 1.x:** stop all writers first. Back up the tracker and archive. Review the [1.x installation](docs/install.md#preview-and-remove) before changing any paths. Do not run 1.x and 2.x writers together: 1.x does not understand ownership transfers. Existing IDs and notes remain valid. A 1.x tag starts as both creator and owner. `claim` or `update` adds the new metadata when needed.
 
 ## Hand off the review
 

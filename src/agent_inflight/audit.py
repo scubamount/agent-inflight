@@ -820,7 +820,7 @@ def catch_up(budget_s: float = 0.2, min_interval_s: float = 600.0) -> Optional[D
                     result.set_result(None)
                     return
                 tracked = tracked_repos(path)
-                plan = build(use_roots=False, deadline=deadline - min(0.03, budget_s / 5),
+                plan = build(use_roots=False, deadline=deadline - budget_s / 5,  # the rest is for writing
                              be=backends.chain(plugins=False) or False, tracked=tracked, start_at=start_at)
                 result.set_result((plan, tracked))
             except Exception as exc:

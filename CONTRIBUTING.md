@@ -61,8 +61,8 @@ The fonts, marks, README banner and signal flags are copies from [Scuba Labs](ht
 - One change per PR, with a test that fails without it.
 - Update the README, `docs/reference.md`, the other `docs/` and the skill when
   behavior changes, in the same PR.
-- Bump `VERSION`, `src/agent_inflight/__init__.py` and the skill's `version:`
-  together.
+- Bump `VERSION`, `src/agent_inflight/__init__.py`, the skill's `version:` and
+  the `version` in both `plugins/*/.*-plugin/plugin.json` together.
 - Security issues: see [SECURITY.md](SECURITY.md), not a public PR.
 
 ## License
