@@ -8,9 +8,9 @@ import { cells, diver } from './diver.js';
 import { drip, letters } from './drip.js';
 const still = matchMedia('(prefers-reduced-motion: reduce)'), hover = matchMedia('(hover: hover)');
 for (const crew of document.querySelectorAll('.sc-crew')) {
-  const canvas = crew.querySelector('canvas'), all = diver(canvas), links = [...crew.querySelectorAll('a')];
-  if (!all) continue; crew.classList.add('live');
-  canvas.addEventListener('webglcontextlost', () => crew.classList.remove('live')); canvas.addEventListener('webglcontextrestored', () => crew.classList.add('live'));
+  const canvas = crew.querySelector('canvas'), all = diver(canvas, (works = true) => crew.classList.toggle('live', works)), links = [...crew.querySelectorAll('a')];
+  if (!all) continue;  // the still print stays until the divers can draw, and it comes back when the graphics are lost
+  canvas.addEventListener('webglcontextlost', () => crew.classList.remove('live'));
   const now = { x: 0, y: 0, on: 0 }, goal = { x: 0, y: 0, on: 0 }, dark = crew.classList.contains('dark'); let size, seen = false, frame = 0, last = 0, places = 0, spot;
   // --n in the style sheet says how many stand in a row at this width. The links get as many columns as there are divers in a row, and a place without a link shows the family.
   const measure = () => { crew.style.removeProperty('--n'); const css = (name) => parseFloat(getComputedStyle(crew).getPropertyValue(name)), rows = Math.max(1, Math.ceil(links.length / css('--n'))), strip = css('--strip'), across = Math.ceil(links.length / rows); crew.style.setProperty('--n', across); const print = cells(canvas, crew.clientWidth, crew.clientHeight - (rows > 1 ? 0 : strip)); if (places !== across * rows) all.sign(Array.from({ length: places = across * rows }, (_, i) => links[i]?.dataset.d)); size = { ...print, rows, crew: across, tail: rows > 1 ? Math.round(strip / print.cell) : 0 }; };
@@ -36,5 +36,5 @@ if (pour) for (const end of document.querySelectorAll('.sc-end')) {
   const wake = () => { frame ||= requestAnimationFrame(tick); };
   addEventListener('scroll', () => { if (seen) wake(); }, { passive: true });
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) wake(); }, { rootMargin: '80px' }).observe(end);
-  new ResizeObserver(() => { measure(); wake(); }).observe(end); document.fonts.ready.then(() => { measure(); wake(); }); measure();
+  const sizes = new ResizeObserver(() => { measure(); wake(); }); for (const e of [end, name]) sizes.observe(e); document.fonts.ready.then(() => { measure(); wake(); }); measure();
 }
