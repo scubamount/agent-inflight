@@ -100,6 +100,14 @@ class Site(unittest.TestCase):
         self.assertNotRegex(self.page, r'(?:fill|stroke|color)="#')
         self.assertIn('<meta name="theme-color" content="#080B0D">', self.page)
 
+    def test_preview(self):
+        """The picture of the link preview is named by its content, so a new picture has a new address."""
+        site = r"https://scubamount\.github\.io/agent-inflight/"
+        names = re.findall(rf'(?:og|twitter):image" content="{site}([^"]+)"', self.page)
+        picture = (ROOT / "docs" / "share.png").read_bytes()
+        self.assertEqual(names, [f"share-{hashlib.sha256(picture).hexdigest()[:12]}.png"] * 2)
+        self.assertEqual((ROOT / "docs" / names[0]).read_bytes(), picture)
+
     def test_flags(self):
         """The first screen spells the name once in signal flags, drawn with the paths of the shared alphabet."""
         alphabet = json.loads((ROOT / "tests" / "flags.json").read_text(encoding="utf-8"))["flags"]
