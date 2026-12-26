@@ -63,8 +63,9 @@ python3 tests/test_audit.py   # one area
 7. **Docs ship with behavior.** When behavior changes, update
    `docs/reference.md`, the README if user-visible, the skill, and
    `docs/hook-protocol.md` for hook changes, in the same commit.
-8. **Version bumps** change `VERSION`, `src/agent_inflight/__init__.py` and the
-   skill's `version:` together.
+8. **Version bumps** change `VERSION`, `src/agent_inflight/__init__.py`, the
+   skill's `version:` and both `plugins/*/.*-plugin/plugin.json` together.
+   Installed plugins see an update only when their number changes.
 9. **Every fix comes with a test** that fails without it.
 
 ## Done when

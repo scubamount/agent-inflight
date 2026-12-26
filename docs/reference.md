@@ -1,6 +1,6 @@
 # Reference
 
-agent-inflight 2.0: commands, exit codes, entry
+agent-inflight 2.1: commands, exit codes, entry
 format, configuration, status backends, files and guarantees. For what it is
 and how to set it up, start with the [README](../README.md).
 
