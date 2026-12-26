@@ -1,5 +1,7 @@
 // Optional link preview. Run with Node and Playwright from the repository root.
 const {chromium} = require('playwright');
+const {createHash} = require('node:crypto');
+const {copyFileSync, readFileSync, writeFileSync} = require('node:fs');
 const {join, resolve} = require('node:path');
 
 async function render() {
@@ -27,6 +29,10 @@ async function render() {
       return cells.some((value, i) => i % 4 === 3 && value);
     });
     await page.screenshot({path:'docs/share.png'});
+    // Whoever shows a link preview keeps the picture by its address, so a new picture gets a new name, here and in the page.
+    const name = `share-${createHash('sha256').update(readFileSync('docs/share.png')).digest('hex').slice(0, 12)}.png`;
+    copyFileSync('docs/share.png', `docs/${name}`);
+    writeFileSync('docs/index.html', readFileSync('docs/index.html', 'utf8').replace(/share(?:-[0-9a-f]{12})?\.png/g, name));
   } finally {
     await browser.close();
   }
