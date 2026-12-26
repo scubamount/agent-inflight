@@ -35,6 +35,38 @@ the launcher warns and falls back to `python3` without those packages.
 missing, linked or changed, reinstalling stops rather than overwriting the
 environment. Extra backend packages alone do not make the install unhealthy.
 
+## Update from 2.0
+
+Update the checkout in place, for example with `git pull --ff-only`. The
+installed command runs the new version at once. The tracker, archive, hooks and
+Hermes plugin link stay as they are.
+
+A 2.0 install has no manifest, so `inflight doctor` and `inflight uninstall`
+report that there is none, and `./install.sh` leaves the existing command
+alone. To use them, reinstall once. Stop your agents, then run these commands
+in the checkout:
+
+```sh
+git checkout v2.0.0
+./uninstall.sh      # the 2.0 script; keeps the tracker, archive and sessions
+git checkout main
+git pull --ff-only
+./install.sh        # add --hermes if you use the Hermes plugin
+inflight doctor
+```
+
+The 2.0 script also removes the private Python environment, the offline Hermes
+skill copy and the trim script. Reinstall [backend packages](extending.md)
+afterwards. Add the skill again with `npx skills` if you want it, and the trim
+script with `--hermes-cron`.
+
+If you already use a native plugin, update its copy after the checkout:
+
+```sh
+claude plugin update agent-inflight@inflight-local
+codex plugin add agent-inflight@inflight-local
+```
+
 ## Optional Hermes integration
 
 With an existing `HERMES_HOME` (default `~/.hermes`), run:

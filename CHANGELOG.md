@@ -2,6 +2,28 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.1.0
+
+- Connect Claude Code and Codex with a native plugin. Each one brings the
+  hooks and a handoff skill, and installs from the marketplace file in the
+  checkout. The plugins call the CLI, so install that first. Use a plugin or
+  the manual hooks for one agent, not both.
+- `./install.sh` now sets up the command and the tracker only. Connect Hermes
+  with `./install.sh --hermes`. The older options still work.
+- `inflight doctor` checks the installation and shows which tracker is used.
+- `inflight uninstall` previews what it would remove. Add `--apply` to remove
+  it. The installer keeps a list of the files it created, and only those that
+  are still unchanged go. The tracker, archive, sessions and settings stay.
+  Both commands work without the checkout.
+- The installer stops at files it did not create and leaves them in place.
+- New guides for [installing, updating and removing](docs/install.md) and for
+  [Codex](adapters/codex/README.md). The
+  [handoff page](https://scubamount.github.io/agent-inflight/) replays a task
+  that moves from one session to the next.
+- Updating from 2.0: update the checkout in place. The tracker format is the
+  same. A 2.0 install needs [one reinstall](docs/install.md#update-from-20)
+  before `doctor` and `uninstall` can manage it.
+
 ## 2.0.0
 
 - Keep one work ID across updates, claims, handoffs and releases. The

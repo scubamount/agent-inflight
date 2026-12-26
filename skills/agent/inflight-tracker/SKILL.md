@@ -4,7 +4,7 @@ description: Resume unfinished work, check who owns a task before editing, and h
 license: Apache-2.0
 compatibility: Requires the agent-inflight 2.x CLI on Linux or macOS (Python 3.9+).
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
   author: scubamount
 ---
 
@@ -14,7 +14,7 @@ Track work that still needs a push, verification, restart or decision. Skip comp
 
 ## First use
 
-`npx skills` installs these instructions, not the `inflight` command. Check `inflight path` and `inflight me` in the agent's shell. If the CLI is missing or still on 1.x, follow the [preview setup guide](https://scubamount.github.io/agent-inflight/#install) with the user's approval. Keep the checkout, run `./install.sh` and verify `inflight check`. Hooks are optional. Check for existing hooks before adding a native plugin. Never install both variants for one host. A handoff requires the same tracker, not two independent copies.
+`npx skills` installs these instructions, not the `inflight` command. Check `inflight path` and `inflight me` in the agent's shell. If the CLI is missing or still on 1.x, follow the [setup guide](https://scubamount.github.io/agent-inflight/#install) with the user's approval. Keep the checkout, run `./install.sh` and verify `inflight check`. Hooks are optional. Check for existing hooks before adding a native plugin. Never install both variants for one host. A handoff requires the same tracker, not two independent copies.
 
 Use the same tracker across agents, but a distinct session ID per conversation. If `me` cannot identify this session, use the harness's stable ID as `INFLIGHT_SESSION_ID` for its commands only. If none is available, read the brief but don't take ownership until an ID is configured.
 

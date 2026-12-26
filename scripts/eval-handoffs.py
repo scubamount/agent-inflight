@@ -11,6 +11,14 @@ import tempfile
 from pathlib import Path
 
 BIN = Path(__file__).resolve().parents[1] / "bin" / "inflight"
+# The same CLI without the 200 ms limit on the startup scan: the recovery
+# must not depend on how fast this computer runs git.
+ROOMY = """import sys
+from functools import partial
+sys.path.insert(0, sys.argv.pop(1))
+from agent_inflight import audit, cli
+audit.catch_up = partial(audit.catch_up, budget_s=10)
+sys.exit(cli.main())"""
 
 
 def evaluate(home: Path) -> dict:
@@ -22,8 +30,8 @@ def evaluate(home: Path) -> dict:
 
     refused = []
 
-    def cli(sid, *args, cwd=a, payload=None, expect=0):
-        p = subprocess.run([sys.executable, str(BIN), *args], cwd=cwd, capture_output=True,
+    def cli(sid, *args, cwd=a, payload=None, expect=0, entry=(str(BIN),)):
+        p = subprocess.run([sys.executable, *entry, *args], cwd=cwd, capture_output=True,
                            input=json.dumps(payload) if payload else "", env={**env, "INFLIGHT_SESSION_ID": sid},
                            text=True, timeout=15)
         if p.returncode != expect:
@@ -80,15 +88,15 @@ def evaluate(home: Path) -> dict:
 
     # Abandon a file without adding a handoff. A fresh hook must recover it
     # from the ended session, not the new session opening the same checkout.
-    def event(event_name, sid):
-        return cli(sid, "hook", event_name, "--harness", "codex", cwd=b,
+    def event(event_name, sid, **options):
+        return cli(sid, "hook", event_name, "--harness", "codex", cwd=b, **options,
                    payload={"session_id": sid, "cwd": str(b), "source": "startup", "tool": "Edit"})
 
     event("session-start", "lost")
     (b / "README").write_text("unfinished\n")
     event("post-tool", "lost")
     event("session-end", "lost")
-    recovered = event("session-start", "new")
+    recovered = event("session-start", "new", entry=("-c", ROOMY, str(BIN.parents[1] / "src")))
     audit_ids = ids(recovered) - unrelated
     if len(audit_ids) != 1:
         raise RuntimeError("expected one recovered item")

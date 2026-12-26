@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Offline install and removal through the public entry points."""
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -9,6 +11,20 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class Version(unittest.TestCase):
+    def test_every_package_carries_the_same_version(self):
+        # An installed plugin or skill sees an update only when its number changes.
+        version = (ROOT / "VERSION").read_text().strip()
+        found = {}
+        for name in ("plugins/claude-code/.claude-plugin/plugin.json", "plugins/codex/.codex-plugin/plugin.json"):
+            found[name] = json.loads((ROOT / name).read_text())["version"]
+        for name, pattern in (("src/agent_inflight/__init__.py", r'__version__ = "(.+)"'),
+                              ("skills/agent/inflight-tracker/SKILL.md", r'version: "(.+)"'),
+                              ("CHANGELOG.md", r"## (\d.+)")):
+            found[name] = re.search(pattern, (ROOT / name).read_text(encoding="utf-8")).group(1)
+        self.assertEqual(found, dict.fromkeys(found, version))
 
 
 class Install(unittest.TestCase):

@@ -14,7 +14,9 @@ import tempfile
 import time
 import unittest
 from contextlib import redirect_stdout
+from functools import partial
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / "bin" / "inflight"
@@ -955,6 +957,17 @@ class Apply(World):
 
 
 class CatchUp(World):
+    """What a catch-up does once it gets to a repo. The 200 ms budget is lifted,
+    so a slow computer gets there too. The first test is about the budget
+    itself and puts the real one back."""
+
+    def setUp(self):
+        super().setUp()
+        self.real_catch_up = audit.catch_up
+        roomy = mock.patch.object(audit, "catch_up", partial(audit.catch_up, budget_s=60))
+        roomy.start()
+        self.addCleanup(roomy.stop)
+
     @unittest.skipUnless(hasattr(os, "mkfifo"), "requires a POSIX FIFO")
     def test_slow_git_cannot_block_brief_or_starve_later_repo(self):
         slow = mkrepo(self.code / "a-slow", self.remote)
@@ -969,13 +982,18 @@ class CatchUp(World):
         try:
             out = io.StringIO()
             started = time.monotonic()
-            with redirect_stdout(out):
+            with redirect_stdout(out), mock.patch.object(audit, "catch_up", self.real_catch_up):
                 rc = hook.run(["session-start"], stdin=io.StringIO('{"session_id":"new","source":"startup"}'))
             self.assertLess(time.monotonic() - started, 1.0)
             self.assertEqual(rc, 0)
             self.assertIn("read me.", out.getvalue())
             self.assertNotIn("audit: ", self.tracker.read_text())
-            audit.catch_up(budget_s=0.4, min_interval_s=0)
+            # A slow computer may need a longer turn. Without the rotation the
+            # first repo uses up every turn, however long.
+            for turn in range(1, 11):
+                audit.catch_up(budget_s=0.4 * turn, min_interval_s=0)
+                if str(later) in self.tracker.read_text():
+                    break
             self.assertIn(f"repo: {later}", self.tracker.read_text())
             self.assertNotIn(f"repo: {slow}", self.tracker.read_text())
         finally:
@@ -987,6 +1005,20 @@ class CatchUp(World):
         self.assertFalse(result["truncated"])
         self.assertEqual({r["repo"] for r in result["catch_up"]}, {str(slow), str(later)})
 
+    def test_a_scan_that_uses_its_whole_turn_is_still_recorded(self):
+        r = mkrepo(self.code / "proj", self.remote)
+        (r / "a.txt").write_text("dirty\n")
+        self.session("dead", [r], ended=True)
+        real, clock = audit.build, [1000.0]
+
+        def to_the_limit(*args, deadline, **options):
+            plan = real(*args, **options)
+            clock[0] = deadline + 0.05  # a busy computer hands the result over late
+            return plan
+
+        with mock.patch.object(audit, "build", to_the_limit), mock.patch("time.monotonic", lambda: clock[0]):
+            self.assertEqual(audit.catch_up(min_interval_s=0), {"added": 1, "updated": 0, "done": 0, "unchanged": 0})
+
     def test_busy_tracker_does_not_hold_up_start_or_write_after_return(self):
         r = mkrepo(self.code / "busy", self.remote)
         (r / "a.txt").write_text("changed\n")
@@ -995,7 +1027,7 @@ class CatchUp(World):
         with safety.locked(self.tracker):
             started = time.monotonic()
             self.assertIsNone(audit.catch_up())
-            self.assertLess(time.monotonic() - started, 1.0)
+            self.assertLess(time.monotonic() - started, safety.LOCK_TIMEOUT_S)  # did not wait for the lock
         self.assertEqual(self.tracker.read_bytes(), before)
         self.assertEqual(audit.catch_up(min_interval_s=0)["added"], 1)
 
