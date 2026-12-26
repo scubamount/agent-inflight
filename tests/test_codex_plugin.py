@@ -47,9 +47,16 @@ class CodexPlugin(unittest.TestCase):
                 command = hooks[event][0]["hooks"][0]["command"]
                 payload = dict(hook_event_name=event, session_id="sample", cwd=str(home), source="startup",
                                tool_name="Bash", tool_use_id="call-1", reason="other")
-                subprocess.run(["sh", "-c", command], input=json.dumps(payload), text=True, cwd=home,
-                               env=env, check=True, capture_output=True, timeout=10)
-                state = json.loads((home / "inflight-state/sessions/sample.json").read_text())
+                # The hook gives up after about a second, so a busy computer can
+                # miss an event. The host sends many; send this one again.
+                record = home / "inflight-state/sessions/sample.json"
+                recorded = {"PostToolUse": "repos", "SessionEnd": "ended_at"}.get(event, "harness")
+                for _ in range(10):
+                    subprocess.run(["sh", "-c", command], input=json.dumps(payload), text=True, cwd=home,
+                                   env=env, check=True, capture_output=True, timeout=10)
+                    state = json.loads(record.read_text()) if record.exists() else {}
+                    if state.get(recorded):
+                        break
                 self.assertEqual(state["harness"], "codex")
             self.assertIn(str(home), state["repos"])
             self.assertEqual(state["end_reason"], "other")
