@@ -1,0 +1,209 @@
+namespace inflight
+
+priv const UNPROVEN: str = " (still in the repo; maker not provable)"
+
+priv fn audit_id(sid: str, repo: str) -> str {
+    let digest = std.crypto.sha1("audit|$sid|$repo")
+    let id = ""
+    std.enc.push_hex(mut id, digest, 4)
+    id
+}
+
+priv fn audit_short(repo: str) -> str needs { Native, std.sys.Env } {
+    let dir = env("HOME")
+    if !dir.is_empty() && repo.starts_with("$dir/") { return audit_redact("~${repo[dir.len()..repo.len()]}") }
+    audit_redact(repo)
+}
+
+priv fn audit_entry(due: AuditDue, stamp: str) -> str needs { Native, std.sys.Env } {
+    let sid = due.session
+    let id = audit_id(sid, due.repo)
+    let text = "**$stamp [session $sid #$id] - audit: ${audit_short(due.repo)}: owed work.**\n"
+    text.push("Found by `inflight audit` (session ${due.status}): work this session made, by its recorded writes or its active hours; not verified by a person.\n")
+    text.push("repo: ${audit_redact(due.repo)}\n")
+    for finding in due.findings { text.push("- [ ] $finding\n") }
+    text.push("Next: verify on disk, then push / commit / drop. Taking it over: append `(took over $sid)` here.")
+    text
+}
+
+priv fn audit_repo(entry: str) -> str needs { Native } {
+    if !head(entry).contains("audit:") { return "" }
+    let sid = creator(entry)
+    if sid.is_empty() { return "" }
+    let fenced = false
+    for line in entry.lines() {
+        let trimmed = line.trim()
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") { fenced = !fenced }
+        if fenced || !line.starts_with("repo: /") { continue }
+        let path = line[6..line.len()].clone()
+        let canonical = real(path)
+        let repo = if canonical.is_empty() { path.clone() } else { canonical }
+        if entry.contains("\nFound by `inflight audit`") || entry_id(entry) == audit_id(sid, repo) { return repo }
+        break
+    }
+    ""
+}
+
+priv fn audit_tracked(tracker: str) -> Set<str> needs { Native, std.sys.Fs } {
+    let result: Set<str> = Set.new()
+    let stamp = Native.stamp(tracker)
+    if stamp == 0 || stamp == std.u64.MAX { return result }
+    let journal = parse_tracker(std.sys.Fs.read_text(tracker) ?? "")
+    for entry in journal.entries {
+        let repo = audit_repo(entry)
+        if !repo.is_empty() && parse(entry).state != "done" { let _ = result.insert(repo) }
+    }
+    result
+}
+
+priv fn audit_unsuffix(text: str, suffix: str) -> str {
+    if text.ends_with(suffix) { text[0..text.len() - suffix.len()].clone() } else { text.clone() }
+}
+
+priv fn finding_key(text: str) -> str needs { Native } {
+    let s = audit_unsuffix(text, UNPROVEN)
+    if s.starts_with("uncommitted: ") && Native.matches(s, "^uncommitted: ([0-9]+ modified(, [0-9]+ untracked)?|[0-9]+ untracked)$") == 1 { return "dirty" }
+    if Native.matches(s, "^[0-9]+ stash entr(y|ies)$") == 1 { return "stash" }
+    if Native.matches(s, "^[0-9]+ (unpushed|local-only) commit[(]s[)] on ") != 1 { return "" }
+    let start = (s.find(" on ") ?? s.len()) + 4
+    if start >= s.len() { return "" }
+    let name = audit_unsuffix(audit_unsuffix(s[start..s.len()].clone(), " (no remote-tracking refs)"), " (no upstream)")
+    if name.is_empty() || name.contains("\t") { return "" }
+    if name.contains(" ") && !(name.starts_with("[redacted: ") && name.ends_with("]") && !name[0..name.len() - 1].contains("]")) { return "" }
+    "branch:$name"
+}
+
+priv fn audit_takeover(entry: str) -> bool {
+    let pos: u64 = 0
+    while pos < entry.len() {
+        let i = entry.find_from("(took over ", pos) ?? entry.len()
+        if i == entry.len() { break }
+        if i == 0 || entry.byte(i - 1) != '`' { return true }
+        pos = i + 1
+    }
+    false
+}
+
+priv fn audit_reconcile(entry: str, share: Vec<str>, rest: Vec<str>, day: str) -> str needs { Native } {
+    let metadata = work(entry)
+    if metadata.invalid { return entry.clone() }
+    let progress = parse(entry)
+    let protected = metadata.revision > 0 || !progress.waiting.is_empty() || audit_takeover(entry)
+    let lines = entry.split("\n")
+    let machine: Set<u64> = Set.new()
+    let keys: Set<str> = Set.new()
+    let insert: u64 = 0
+    let in_block = false
+    let fenced = false
+    for i in 1..lines.len() {
+        let line = lines[i]
+        let trimmed = line.trim()
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") { fenced = !fenced; continue }
+        if fenced { continue }
+        if insert == 0 && line.starts_with("repo: ") {
+            insert = i + 1
+            in_block = true
+        } else if line.starts_with("Next:") { in_block = false }
+        else if in_block && line.starts_with("- [ ] ") {
+            let key = finding_key(line[6..line.len()].clone())
+            if key.is_empty() { continue }
+            if machine.len() == 0 { insert = i }
+            let _ = machine.insert(i)
+            let _ = keys.insert(key)
+        }
+    }
+    if insert == 0 { return entry.clone() }
+    if progress.open > machine.len() || progress.blocked > 0 { protected = true }
+    let now = share.clone()
+    for finding in rest {
+        if keys.contains(finding_key(finding)) { now.push("$finding$UNPROVEN") }
+    }
+    if now.is_empty() && !protected { return set_status(entry, "done", day) }
+    if machine.len() == now.len() {
+        let positions = machine.items_view()
+        let unchanged = for i in 0..positions.len() {
+            if lines[positions[i]] != "- [ ] ${now[i]}" { break false }
+        } else { true }
+        if unchanged {
+            if !protected && progress.state == "done" { return set_status(entry, "active", day) }
+            return entry.clone()
+        }
+    }
+    let result = ""
+    for i in 0..=lines.len() {
+        if i == insert { for f in now { result.push("\n- [ ] $f") } }
+        if i == lines.len() || machine.contains(i) { continue }
+        if i != 0 { result.push("\n") }
+        result.push(lines[i])
+    }
+    if !protected && progress.state == "done" { return set_status(result, "active", day) }
+    result
+}
+
+priv fn audit_safe(entry: str) -> bool needs { Native } {
+    let first = entry.find("\n") ?? entry.len()
+    if first == entry.len() || secret(entry) { return false }
+    let body = entry[first + 1..entry.len()]
+    if body.starts_with("inflight: ") && !work(entry).invalid {
+        let end = body.find("\n") ?? body.len()
+        return !forged("", body[end..body.len()])
+    }
+    !forged("", body)
+}
+
+priv fn audit_update(mut journal: Journal, plan: AuditPlan, stamp: str, deadline: u64) -> AuditCounts needs { Native, std.sys.Env } {
+    let counts = AuditCounts {}
+    let day = stamp[0..10]
+    let existing: Set<str> = Set.new()
+    for i in 0..journal.entries.len() {
+        if expired(deadline) { return counts }
+        let entry = journal.entries[i]
+        let repo = audit_repo(entry)
+        if repo.is_empty() { continue }
+        let sid = creator(entry)
+        let key = "$sid|$repo"
+        let _ = existing.insert(key)
+        let .Some(shares) = plan.checked.get_view(repo) else { continue }
+        let done = parse(entry).state == "done"
+        let due = for item in plan.report.catch_up {
+            if item.session == sid && item.repo == repo { break true }
+        } else { false }
+        if done && !due { continue }
+        let updated = audit_reconcile(entry, shares.get(sid) ?? [], shares.get("") ?? [], day)
+        if updated == entry {
+            if due { counts.unchanged += 1 }
+        } else if audit_safe(updated) {
+            if !done && parse(updated).state == "done" { counts.done += 1 } else { counts.updated += 1 }
+            journal.entries[i] = updated
+        }
+    }
+    for item in plan.report.catch_up {
+        if !valid_sid(item.session) || !plain(item.repo) || existing.contains("${item.session}|${item.repo}") { continue }
+        let entry = audit_entry(item, stamp)
+        if !audit_safe(entry) { continue }
+        if (try journal.entries.insert(0, entry)).is_ok() { counts.added += 1 }
+    }
+    counts
+}
+
+priv fn apply_audit(plan: AuditPlan, tracker: str, root: str, deadline: u64) -> Option<AuditCounts> needs { Native, std.sys.Fs, std.sys.Env } {
+    if Native.stamp(tracker) == 0 { return .Some(AuditCounts {}) }
+    let fd = Native.lock(tracker, if deadline == 0 { 250 } else { 1 })
+    if fd < 0 { return .None }
+    defer { Native.unlock(fd) }
+    let version = Native.stamp(tracker)
+    if version == 0 || version == std.u64.MAX { return .None }
+    let content: Option<str> = try std.sys.Fs.read_text(tracker)
+    let .Some(text) = content else { return .None }
+    let journal = parse_tracker(text)
+    let stamp = local_date(Native.now())
+    if stamp.len() < 16 { return .None }
+    let counts = audit_update(mut journal, plan, stamp[0..16].clone(), deadline)
+    if expired(deadline) { return .None }
+    if counts.added + counts.updated + counts.done > 0 {
+        let rendered = render(journal)
+        if expired(deadline) || Native.save(tracker, rendered, version) != 0 { return .None }
+        let _ = log_event(root, "audit-apply", "audit", LogFields { kind: "added=${counts.added} updated=${counts.updated} done=${counts.done} unchanged=${counts.unchanged}" })
+    }
+    .Some(counts)
+}

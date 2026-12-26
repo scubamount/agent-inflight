@@ -1,0 +1,203 @@
+namespace inflight
+
+priv fn fields(o: Options, mut w: Work) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+    if o.cmd == "add" || has(o, "repo") {
+        let path = if has(o, "repo") { expand(val(o, "repo")) } else { "." }
+        let repo = repo_root(path)
+        if repo.is_empty() && has(o, "repo") { return refuse(2, "--repo must name a Git checkout") }
+        if !plain(repo) || secret(repo) { return refuse(5, "unsafe checkout name") }
+        w.repo = optional(repo)
+    }
+    for flag in ["state", "next"] {
+        if !has(o, flag) { continue }
+        let s = val(o, flag)
+        if !plain(s) { return refuse(4, "work fields must fit on one line") }
+        if secret(s) { return refuse(5, "credential-like work field") }
+        if flag == "state" { w.summary = s.trim() } else { w.next_step = s.trim() }
+    }
+    for pair in o.evidence {
+        let i = pair.find("=") ?? pair.len()
+        if i == pair.len() || !key_ok(pair[0..i]) { return refuse(2, "expected --evidence name=value") }
+        let k = pair[0..i].clone()
+        let v = pair[i + 1..pair.len()].clone()
+        if !plain(v) { return refuse(4, "evidence must fit on one line") }
+        if secret(v) || secret(pair) { return refuse(5, "credential-like evidence") }
+        if v.trim().is_empty() { let _ = w.evidence.remove(k) } else { w.evidence.insert(k, v.trim()) }
+    }
+    0
+}
+
+priv fn day_for(o: Options) -> str needs { Native } {
+    if has(o, "today") { return val(o, "today") }
+    let stamp = local_date(Native.now())
+    if stamp.len() < 10 { return "" }
+    stamp[0..10].clone()
+}
+
+priv fn add_entry(o: Options, path: str, root: str) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let title = word(o, 0)
+    let body = word(o, 1)
+    if o.words.is_empty() {
+        let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?.trim()
+        title = head(input)
+        if title.len() < input.len() { body = input[title.len() + 1..input.len()].clone() }
+    }
+    title = std.text.trim_matches(title.trim(), "*").trim()
+    if title.is_empty() { return refuse(2, "no headline given") }
+    if forged(title, body) || forged(head(body.trim()), "") { return refuse(4, "text would forge or corrupt an entry") }
+    let kind = secret_kind("$title\n$body")
+    if !kind.is_empty() && !has(o, "force") { return refuse(5, "credential-like text ($kind); --force only for false positives") }
+    if !title.ends_with(".") && !title.ends_with("!") && !title.ends_with("?") { title.push(".") }
+    let sid = if has(o, "session") { val(o, "session") } else { session_id() }
+    if (!sid.is_empty() && (!valid_sid(sid) || secret(sid))) || (sid.is_empty() && !o.supersedes.is_empty()) { return refuse(4, "invalid or missing session id") }
+    let w = Work { owner: optional(sid) }
+    let rc = fields(o, mut w)
+    if rc != 0 { return rc }
+    let stamp = local_date(Native.now())
+    if stamp.len() < 16 { return refuse(2, "local clock unavailable") }
+    let day = stamp[0..10].clone()
+    let dir = std.path.parent(path) ?? "."
+    std.sys.Fs.make_dir_all(dir)?
+    let fd = Native.lock(path, 250)
+    if fd < 0 { return refuse(3, "tracker busy; retry") }
+    defer Native.unlock(fd)
+    for _ in 0..3 {
+        let before = Native.stamp(path)
+        if before == std.u64.MAX { return refuse(2, "expected a regular tracker") }
+        let text = if before == 0 { "# Inflight\n\n## Right now\n" } else { std.sys.Fs.read_text(path)? }
+        let j = parse_tracker(text)
+        let id = new_id(path, text)?
+        if id.is_empty() { return refuse(2, "could not allocate an entry id") }
+        let tag_text = if sid.is_empty() { "[#$id]" } else { "[session $sid #$id]" }
+        let line = "**${stamp[0..16]} $tag_text \u{2014} $title**"
+        if !body.trim().is_empty() { line.push(" ${body.trim()}") }
+        if !o.supersedes.is_empty() {
+            let mine = lineage(root, sid, false)
+            let seen: Set<str> = Set.new()
+            for old in o.supersedes {
+                if !seen.insert(old.clone()) { continue }
+                let hits = find_matches(j.entries, old, "update")
+                if hits.len() != 1 { return refuse(1, "superseded id not uniquely open; nothing written") }
+                let i = hits[0]
+                let prior = work(j.entries[i])
+                if prior.invalid || !mine.contains(prior.owner ?? "") || parse(j.entries[i]).state == "done" { return refuse(1, "no open entry of this session; nothing written") }
+                let changed = write_work(j.entries[i], prior, day)
+                j.entries[i] = set_status("$changed\nsuperseded by #$id", "done", day)
+            }
+        }
+        j.entries.insert(0, write_work(line, w, day)) ?? ()
+        let saved = Native.save(path, render(j), before)
+        if saved == 3 { continue }
+        if saved != 0 { return refuse(2, "could not save tracker") }
+        if !kind.is_empty() && !log_event(root, "secret-force", "add", LogFields { sid: sid.clone(), id: id.clone(), kind: kind.clone() }) { std.sys.Stdio.eprintln("entry saved but override log could not be written") }
+        if has(o, "json") {
+            let who = std.json.encode(w.owner)
+            output("{\"id\":\"$id\",\"creator\":$who,\"owner\":$who,\"revision\":1}")?
+        } else { output("added #$id to $path")? }
+        return 0
+    }
+    refuse(3, "tracker changed while writing; retry")
+}
+
+priv fn assign_id(entry: str, id: str) -> str {
+    let s = creator(entry)
+    if !s.is_empty() {
+        let token = "[session $s]"
+        let pos = entry.find(token) ?? entry.len()
+        if pos < entry.len() { return "${entry[0..pos]}[session $s #$id]${entry[pos + token.len()..entry.len()]}" }
+    }
+    let end = date_end(entry, skip_space(entry, 2)) ?? 2
+    "${entry[0..end]} [#$id]${entry[end..entry.len()]}"
+}
+
+priv fn edit_entry(o: Options, path: str, root: str) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let fd = Native.lock(path, 250)
+    if fd < 0 { return refuse(3, "tracker busy; retry") }
+    defer Native.unlock(fd)
+    let before = Native.stamp(path)
+    if before == 0 || before == std.u64.MAX { return refuse(1, "tracker missing or not a regular file") }
+    let text = std.sys.Fs.read_text(path)?
+    let j = parse_tracker(text)
+    let query = word(o, 0)
+    let hits = find_matches(j.entries, query, o.cmd)
+    if hits.is_empty() {
+        for row in history(path, j, query)? {
+            if row.location != "tracker" { return refuse(1, "entry archived in ${row.location}") }
+        }
+        return refuse(1, "no matching live entry")
+    }
+    if hits.len() != 1 {
+        for i in hits {
+            let label = head(j.entries[i])
+            let display = if secret(label) { "[credential-like text omitted]" } else { clipped(label, 120) }
+            std.sys.Stdio.eprintln("#${entry_id(j.entries[i])} $display")
+        }
+        return refuse(2, "multiple entries match; use an exact ID")
+    }
+    let i = hits[0]
+    let entry = j.entries[i].clone()
+    let w = work(entry)
+    if w.invalid { return refuse(1, "damaged inflight: line; repair the tracker first") }
+    let sid = session_id()
+    if !sid.is_empty() && (!valid_sid(sid) || secret(sid)) { return refuse(1, "invalid session id") }
+    let owner = w.owner ?? ""
+    let mine = !owner.is_empty() && (owner == sid || lineage(root, sid, false).contains(owner))
+    let day = day_for(o)
+    let old_state = parse(entry).state
+    let changed = entry.clone()
+    if o.cmd == "done" || o.cmd == "wait" {
+        if !mine && (!sid.is_empty() || (w.revision > 0 && !owner.is_empty())) { return refuse(1, "not your work; claim it first") }
+        if o.cmd == "done" {
+            let target = if has(o, "reopen") { "active" } else { "done" }
+            if target != old_state { changed = set_status(entry, target, day) }
+        } else {
+            let reason = word(o, 1)
+            if !plain(reason) || forged("", reason) { return refuse(4, "invalid waiting text") }
+            if secret(reason) { return refuse(5, "credential-like waiting text") }
+            changed = replace_line(entry, "waiting on:", reason.trim())
+        }
+        if changed != entry && w.revision > 0 { changed = write_work(changed, w, day) }
+    } else {
+        if sid.is_empty() { return refuse(1, "set INFLIGHT_SESSION_ID") }
+        if old_state == "done" { return refuse(1, "work is done; reopen it first") }
+        if has(o, "if-revision") && amount(o, "if-revision", 0) != w.revision { return refuse(1, "revision changed; inspect the entry again") }
+        let prior = std.json.encode(w)
+        if o.cmd == "claim" {
+            if has(o, "from") && val(o, "from") != owner { return refuse(1, "owner changed") }
+            if !mine && !owner.is_empty() {
+                let st = status(lookup(root, owner), 15, true)
+                if st == "ACTIVE" { return refuse(1, "owner is active; request a handoff") }
+                if st != "ENDED" && !has(o, "from") { return refuse(1, "verify on disk, then claim --from OWNER") }
+            }
+            w.owner = .Some(sid.clone())
+            if entry_id(entry).is_empty() {
+                let id = new_id(path, text)?
+                if id.is_empty() { return refuse(2, "could not allocate an entry id") }
+                changed = assign_id(entry, id)
+            }
+        } else {
+            if !mine { return refuse(1, "not your work; claim it first") }
+            if o.cmd == "handoff" {
+                let to = val(o, "to")
+                if !valid_sid(to) || secret(to) || to == sid { return refuse(1, "invalid handoff target") }
+                w.owner = .Some(to)
+            } else if o.cmd == "release" { w.owner = .None } else {
+                let repo = w.repo.clone()
+                let rc = fields(o, mut w)
+                if rc != 0 { return rc }
+                if head(entry).contains("audit: ") && w.repo != repo { return refuse(1, "audit work cannot change repositories") }
+            }
+        }
+        if w.revision == 0 || prior != std.json.encode(w) || old_state != "active" || changed != entry {
+            changed = set_status(write_work(changed, w, day), "active", day)
+        }
+    }
+    let id = entry_id(changed)
+    if changed == entry { output("unchanged #$id")?; return 0 }
+    if has(o, "dry-run") { output("would ${o.cmd} #$id\n$changed")?; return 0 }
+    j.entries[i] = changed
+    let saved = Native.save(path, render(j), before)
+    if saved != 0 { return refuse(saved.to_u8(), "save failed or tracker changed; retry") }
+    output("${o.cmd} OK: #$id revision ${work(j.entries[i]).revision}")?
+    0
+}

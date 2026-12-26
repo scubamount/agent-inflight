@@ -1,0 +1,159 @@
+namespace inflight
+
+@derive(std.Json)
+priv struct Landed { branch: str, commits: str, default: str }
+
+priv struct GitFact {
+    kind: str
+    time: f64
+    path: str = ""
+    finding: str = ""
+}
+
+priv struct Inspection {
+    facts: Vec<GitFact> = []
+    merged: Vec<Landed> = []
+    notes: Vec<str> = []
+}
+
+priv fn audit_redact(text: str) -> str needs { Native } {
+    let kind = secret_kind(text)
+    if kind.is_empty() { text.clone() } else { "[redacted: $kind]" }
+}
+
+priv fn audit_matches(patterns: Vec<str>, text: str, repo: i32) -> bool needs { Native } {
+    for pattern in patterns {
+        if Native.glob(pattern, text, repo) == 1 { return true }
+    }
+    false
+}
+
+priv fn status_facts(raw: str, repo: str, deadline: u64) -> Vec<GitFact> needs { std.sys.Fs } fails { GitError } {
+    let fields = raw.split("\0")
+    let facts: Vec<GitFact> = []
+    let i: u64 = 0
+    while i < fields.len() {
+        if expired(deadline) { fail GitError { message: "audit deadline reached" } }
+        let rec = fields[i]
+        i += 1
+        if rec.is_empty() && i == fields.len() { break }
+        if rec.len() < 4 || rec.byte(2) != ' ' { fail GitError { message: "invalid git status" } }
+        let xy = rec[0..2]
+        let kind = if xy == "??" { "untracked" } else { "modified" }
+        let path = "$repo/${rec[3..rec.len()]}"
+        let time = 0.0
+        if !path.ends_with("/") {
+            if (try std.sys.Fs.lstat(path)) is .Ok(stat) { time = stat.modified.ns.to_f64() / 1_000_000_000.0 }
+        }
+        facts.push(GitFact { kind, path, time })
+        if xy.contains("R") || xy.contains("C") { i += 1 }
+    }
+    facts
+}
+
+priv fn audit_default(g: SafeGit) -> str needs { std.sys.Process, std.sys.Fs } {
+    for remote in ["origin", "upstream"] {
+        for branch in ["HEAD", "main", "master"] {
+            let name = "refs/remotes/$remote/$branch"
+            if (try git_read(g, ["rev-parse", "--verify", "--quiet", name.clone()])).is_ok() { return name }
+        }
+    }
+    ""
+}
+
+// Compare the resulting mode, blob, status and path. The old blob can differ
+// when the receiving branch moved before a squash landed.
+priv fn raw_change(line: str) -> str {
+    let tab = line.find("\t") ?? line.len()
+    if tab == line.len() || !line.starts_with(":") { return "" }
+    let parts = line[0..tab].clone().split(" ")
+    if parts.len() != 5 { return "" }
+    "${parts[1]} ${parts[3]} ${parts[4]}${line[tab..line.len()]}"
+}
+
+priv fn same_squash(want: Vec<str>, log: str) -> bool {
+    if want.is_empty() { return false }
+    let block: Vec<str> = []
+    for line in log.lines() {
+        if line.starts_with(":") {
+            let change = raw_change(line)
+            if change.is_empty() { return false }
+            block.push(change)
+        } else if !block.is_empty() {
+            block.sort()
+            if block == want { return true }
+            block.clear()
+        }
+    }
+    block.sort()
+    block == want
+}
+
+priv fn squash_landed(g: SafeGit, target: str, branch: str) -> bool needs { std.sys.Process, std.sys.Fs } fails { GitError } {
+    let base = git_read(g, ["merge-base", target.clone(), branch.clone()])?.trim()
+    if base.is_empty() { return false }
+    let changes = git_read(g, ["diff-tree", "-r", "--no-renames", "--no-abbrev", "--no-ext-diff", "--no-textconv", base.clone(), branch.clone()])?
+    let want: Vec<str> = []
+    for line in changes.lines() {
+        let change = raw_change(line)
+        if change.is_empty() { return false }
+        want.push(change)
+    }
+    if want.is_empty() { return false }
+    want.sort()
+    let count = git_read(g, ["rev-list", "--count", "--no-merges", "$base..$target"])?.trim()
+    let n = std.num.parse_u64(count) ?? 0
+    if n == 0 || n > 500 { return false }
+    let log = git_read(g, ["log", "--no-merges", "--raw", "--no-renames", "--no-abbrev", "--no-ext-diff", "--no-textconv", "--format=%H", "$base..$target"])?
+    same_squash(want, log)
+}
+
+priv fn audit_landed(g: SafeGit, target: str, branch: str) -> bool needs { std.sys.Process, std.sys.Fs } {
+    if target.is_empty() { return false }
+    let count = git_read(g, ["rev-list", "--count", "--cherry-pick", "--right-only", "$target...$branch"]) ?? ""
+    count.trim() == "0" || (squash_landed(g, target, branch) ?? false)
+}
+
+priv fn inspect_git(repo: str, ignore: Vec<str>, deadline: u64) -> Inspection needs { Native, std.sys.Fs, std.sys.Env, std.sys.Process } fails { GitError } {
+    let g = safe_git(repo, deadline)?
+    let raw = git_read(g, ["status", "--porcelain=v1", "-z", "--untracked-files=all"])?
+    let found = Inspection { facts: status_facts(raw, repo, deadline)? }
+    let local = git_read(g, ["for-each-ref", "--count=1", "--format=%(refname)", "refs/remotes"])?.trim().is_empty()
+    let target = if local { "" } else { audit_default(g) }
+    let branches = git_read(g, ["for-each-ref", "--format=%(refname:strip=2)\t%(upstream)\t%(upstream:track)\t%(committerdate:unix)", "refs/heads"])?
+    for line in branches.lines() {
+        let cols = line.split("\t")
+        if cols.len() != 4 { fail GitError { message: "invalid git branch listing" } }
+        let name = cols[0]
+        if audit_matches(ignore, name, 0) { continue }
+        let branch = "refs/heads/$name"
+        let n = git_read(g, ["rev-list", "--count", branch.clone(), "--not", "--remotes"])?.trim()
+        let count: Option<u64> = try std.num.parse_u64(n)
+        if count.is_none() { fail GitError { message: "invalid git commit count" } }
+        let label = audit_redact(name)
+        if n == "0" {
+            if !cols[1].is_empty() && cols[2].contains("ahead ") {
+                let tail = cols[2].split("ahead ")[1]
+                let ahead = tail.split(",")[0].replace("]", "")
+                let upstream = audit_redact(cols[1].replace("refs/remotes/", ""))
+                found.notes.push("$label: $ahead ahead of $upstream, all on another remote (upstream ref stale; `git fetch` to refresh)")
+            }
+        } else if audit_landed(g, target, branch) {
+            found.merged.push(Landed { branch: label, commits: n, default: target.replace("refs/remotes/", "") })
+        } else {
+            let kind = if local { "local-only" } else { "unpushed" }
+            let finding = "$n $kind commit(s) on $label"
+            if cols[1].is_empty() { finding.push(" (no upstream)") }
+            if local { finding.push(" (no remote-tracking refs)") }
+            found.facts.push(GitFact { kind: "branch", time: std.num.parse_f64(cols[3]) ?? 0.0, finding })
+        }
+    }
+    if !git_read(g, ["for-each-ref", "--format=%(refname)", "refs/stash"])?.trim().is_empty() {
+        let reflog = git_read(g, ["rev-list", "--walk-reflogs", "--format=%ct", "refs/stash"])?
+        for line in reflog.lines() {
+            let parsed: Option<u64> = try std.num.parse_u64(line)
+            if parsed is .Some(t) { found.facts.push(GitFact { kind: "stash", time: t.to_f64() }) }
+        }
+    }
+    found
+}

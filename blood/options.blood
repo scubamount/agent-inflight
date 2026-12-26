@@ -1,0 +1,93 @@
+namespace inflight
+
+priv struct Options {
+    cmd: str = ""
+    words: Vec<str> = []
+    values: Map<str, str> = Map.new()
+    evidence: Vec<str> = []
+    supersedes: Vec<str> = []
+    error: str = ""
+}
+
+priv fn has(o: Options, flag: str) -> bool { o.values.contains(flag) }
+priv fn val(o: Options, flag: str) -> str { o.values.get(flag) ?? "" }
+priv fn word(o: Options, i: u64) -> str { o.words.get_cloned(i) ?? "" }
+priv fn amount(o: Options, flag: str, fallback: u64) -> u64 needs { std.sys.Env } {
+    let key = std.text.upper(flag.replace("-", "_"))
+    let s = if has(o, flag) { val(o, flag) } else { env("INFLIGHT_$key") }
+    std.num.parse_u64(s) ?? fallback
+}
+
+priv fn options(args: Vec<str>) -> Options {
+    let o = Options { cmd: args.get_cloned(0) ?? "help" }
+    let flags = match o.cmd {
+        "add" => "session json force supersedes repo next evidence",
+        "claim" => "from if-revision dry-run",
+        "handoff" => "to if-revision dry-run",
+        "release" => "if-revision dry-run",
+        "update" => "if-revision dry-run state next repo evidence",
+        "done" => "reopen dry-run today",
+        "wait" => "clear dry-run",
+        "show" => "json",
+        "log" => "n",
+        "brief" => "mine all orphaned repo session json",
+        "check" => "max-bytes",
+        "trim" => "apply dry-run today days stale-days done-grace-days paused-days max-bytes max-lines min-entries",
+        "sessions" => "active-min children json",
+        "hook" => "harness",
+        "init" | "path" | "doctor" | "me" | "--version" | "-V" | "help" | "--help" | "-h" => "",
+        _ => { o.error = "unknown command"; return o },
+    }
+    let allowed = "$flags file help".split(" ")
+    let switches = "json force dry-run reopen clear apply children mine all orphaned help".split(" ")
+    let numbers = "if-revision n max-bytes max-lines days stale-days done-grace-days paused-days min-entries active-min".split(" ")
+    let i: u64 = 1
+    let positional = false
+    while i < args.len() {
+        let arg = args[i].clone()
+        i += 1
+        if !positional && arg == "--" { positional = true; continue }
+        if positional || !arg.starts_with("-") { o.words.push(arg); continue }
+        let flag = if arg == "-n" { "n" } else if arg == "-h" { "help" } else if arg.starts_with("--") { arg[2..arg.len()].clone() } else { "" }
+        if flag.is_empty() || !allowed.contains(flag) { o.error = "unexpected option"; return o }
+        if flag == "help" { o.cmd = "help"; return o }
+        let v = ""
+        if !switches.contains(flag) {
+            if i >= args.len() { o.error = "missing value for --$flag"; return o }
+            v = args[i].clone()
+            i += 1
+        }
+        if numbers.contains(flag) {
+            let number: Option<u64> = try std.num.parse_u64(v)
+            if number.is_none() { o.error = "expected a nonnegative integer for --$flag"; return o }
+        }
+        if flag == "today" && (try std.time.parse_date(v)).is_err() { o.error = "expected YYYY-MM-DD"; return o }
+        if flag == "evidence" { o.evidence.push(v.clone()) }
+        if flag == "supersedes" { o.supersedes.push(normalized(v)) }
+        o.values.insert(flag, v)
+    }
+    let n = o.words.len()
+    let valid = match o.cmd {
+        "add" => n <= 2,
+        "log" => n <= 1,
+        "handoff" => n == 1 && has(o, "to"),
+        "update" => n == 1 && (has(o, "state") || has(o, "repo") || has(o, "next") || has(o, "evidence")),
+        "claim" | "release" | "done" | "show" | "hook" => n == 1,
+        "wait" => (n == 1 && has(o, "clear")) || (n == 2 && !has(o, "clear") && !word(o, 1).trim().is_empty()),
+        _ => n == 0,
+    }
+    if !valid { o.error = "invalid arguments for ${o.cmd}" }
+    let scopes: u64 = 0
+    for k in ["repo", "mine", "all", "orphaned"] { if has(o, k) { scopes += 1 } }
+    if scopes > 1 { o.error = "choose one brief scope" }
+    o
+}
+
+priv fn refuse(code: u8, message: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("inflight: $message")
+    code
+}
+
+priv fn output(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("$s\n")?
+}

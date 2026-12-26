@@ -1,0 +1,40 @@
+namespace inflight
+
+test "legacy text and metadata survive a transfer" {
+    let j = parse_tracker("# Title\n## Right now\n**2026-11-01 [session A #aabbcc] work**\n**Note:** keep\n**2026-11-02 [#ff1122] second**\n## More\nnotes")
+    assert j.entries.len() == 2
+    assert creator(j.entries[0]) == "A"
+    assert entry_id(j.entries[1]) == "ff1122"
+    let w = work(j.entries[0])
+    w.owner = .Some("B")
+    w.evidence.insert("pr", "9")
+    let text = write_work(j.entries[0], w, "2026-11-02")
+    let saved = work(text)
+    assert !saved.invalid
+    assert saved.revision == 1
+    assert saved.owner == .Some("B")
+    assert (saved.evidence.get("pr") ?? "") == "9"
+    assert text.ends_with("**Note:** keep")
+    assert render(j).ends_with("## More\nnotes\n")
+}
+
+test "missing owner and unknown fields cannot silently release work" {
+    for json in [r#"{"revision":1,"updated":"2026-01-01"}"#, r#"{"owner":null,"revision":1,"updated":"2026-01-01","extra":2}"#] {
+        assert work("**2026-01-01 [session A]**\ninflight: $json").invalid
+    }
+}
+
+test "half-written fences cannot swallow a close or erase prose" {
+    let e = "**2026-01-01**\nstatus: deployment awaiting review\n```\nstatus: active"
+    let closed = set_status(e, "done", "2026-01-02")
+    assert parse(closed).state == "done"
+    assert closed.contains("status: deployment awaiting review")
+    assert parse(replace_line(e, "waiting on:", "CI")).waiting == "CI"
+}
+
+test "editing status preserves fenced examples" {
+    let text = "**2026-01-01**\n~~~\nstatus: done 2026-01-05\n~~~\nstatus: paused 2026-01-02"
+    let changed = set_status(text, "active", "")
+    assert changed.contains("status: done")
+    assert parse(changed).state == "active"
+}

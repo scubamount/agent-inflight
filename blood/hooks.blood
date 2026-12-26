@@ -1,0 +1,111 @@
+namespace inflight
+
+priv fn collision(root: str, sid: str, repo: str) -> str needs { Native, std.sys.Fs, std.sys.Env } {
+    let dir = "$root/inflight-state/sessions"
+    let files = std.sys.Fs.list(dir) ?? []
+    let cutoff = Native.now() - 900.0
+    let rivals: Vec<str> = []
+    for f in files {
+        if !f.name.ends_with(".json") { continue }
+        let other = f.name[0..f.name.len() - 5].clone()
+        if other == sid || !valid_sid(other) || secret(other) { continue }
+        let rec = heartbeat(root, other)
+        if rec.ended_at.is_some() || rec.heartbeat_at <= cutoff { continue }
+        let touched = for path in rec.repos.keys_view() {
+            if (rec.repos.get(path) ?? 0.0) > cutoff && (path == repo || real(path) == repo) { break true }
+        } else { false }
+        if !touched { continue }
+        if rec.harness == "hermes" {
+            let wrote = for path in rec.writes.keys_view() {
+                if path.starts_with("$repo/") && (rec.writes.get(path) ?? 0.0) > cutoff { break true }
+            } else { false }
+            if !wrote || lookup(root, other).ended_at.is_some() { continue }
+            let a = lineage(root, sid, true)
+            let b = lineage(root, other, true)
+            if !a.is_empty() && !b.is_empty() && a[a.len() - 1] == b[b.len() - 1] { continue }
+        }
+        rivals.push(other)
+        if rivals.len() == 3 { break }
+    }
+    if rivals.is_empty() { return "" }
+    "[inflight] another active session (${std.text.join(rivals, ", ")}) touched $repo in the last 15 min. Coordinate before editing the same files (inflight sessions)."
+}
+
+priv fn hook_reply(harness: str, event: str, text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if text.is_empty() { return }
+    if harness != "claude-code" { output(text)?; return }
+    let name = if event == "session-start" { "SessionStart" } else { "PreToolUse" }
+    output("{\"hookSpecificOutput\":{\"hookEventName\":\"$name\",\"additionalContext\":${std.json.encode(text)}}}")?
+}
+
+priv fn hook(o: Options, path: str, root: str) needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
+    let event = word(o, 0)
+    let events: Vec<str> = ["session-start", "session-end", "pre-tool", "post-tool", "cwd-changed", "heartbeat"]
+    if !events.contains(event) { return }
+    let raw = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+    let payload = std.json.Cursor.new(raw)
+    let doc = std.json.Cursor.new(raw)
+    if (try doc.skip_value()).is_err() || !doc.at_end() || (try payload.get_field("session_id")).is_err() {
+        let _ = log_event(root, "hook-error", event, LogFields {})
+        return
+    }
+    let sid = payload.str_or("session_id", session_id()) ?? ""
+    if !valid_sid(sid) || secret(sid) { let _ = log_event(root, "hook-refused", event, LogFields {}); return }
+    let cwd = payload.str_or("cwd", "") ?? ""
+    if event == "cwd-changed" { cwd = payload.str_or("new_cwd", cwd) ?? "" }
+    if !cwd.starts_with("/") || !plain(cwd) || secret(cwd) { cwd = "" }
+    let source = payload.str_or("source", "new") ?? "new"
+    let harness = payload.str_or("harness", val(o, "harness")) ?? ""
+    if !plain(harness) || secret(harness) { harness = "" }
+    if !std.sys.Fs.exists(root)? { std.sys.Fs.make_dir_all(root)? }
+    let state = "$root/inflight-state"
+    let sessions_dir = "$state/sessions"
+    if Native.directory(state) == 0 || Native.directory(sessions_dir) == 0 { return }
+    let file = "$sessions_dir/$sid.json"
+    let warning = ""
+    {
+        let fd = Native.lock(file, 50)
+        if fd < 0 { return }
+        defer Native.unlock(fd)
+        let stamp = Native.stamp(file)
+        let rec = heartbeat(root, sid)
+        let now = Native.now()
+        if stamp != 0 && rec.session.is_empty() { let _ = log_event(root, "hook-error", event, LogFields { sid: sid.clone() }); return }
+        if rec.session.is_empty() { rec.session = sid.clone(); rec.started_at = now }
+        rec.heartbeat_at = now
+        if !harness.is_empty() { rec.harness = clipped(harness, 40) }
+        if event == "session-start" {
+            rec.ended_at = .None
+            rec.end_reason = .None
+            if source != "compact" { rec.warned.clear() }
+        } else if event == "session-end" {
+            let reason = payload.str_or("reason", "end") ?? "end"
+            rec.ended_at = .Some(now)
+            rec.end_reason = .Some(if plain(reason) && !secret(reason) { clipped(reason, 40) } else { "end" })
+        } else if event != "heartbeat" && !cwd.is_empty() {
+            let repo = repo_root(cwd)
+            if !repo.is_empty() && !secret(repo) {
+                if event == "pre-tool" {
+                    if !rec.warned.contains(repo) {
+                        warning = collision(root, sid, repo)
+                        if !warning.is_empty() { rec.warned.push(repo.clone()) }
+                    }
+                } else { rec.repos.insert(repo, now) }
+            }
+        }
+        if Native.save(file, "${std.json.encode(rec)}\n", stamp) != 0 { return }
+    }
+    if event == "session-end" { let _ = log_event(root, "session-end", event, LogFields { sid: sid.clone() }) }
+    if !warning.is_empty() {
+        let _ = log_event(root, "collision-warning", event, LogFields { sid: sid.clone() })
+        hook_reply(harness, event, warning)?
+    }
+    if event == "session-start" {
+        if source == "startup" || source == "new" || source == "clear" { startup_audit(path) }
+        let stamp = Native.stamp(path)
+        if stamp == std.u64.MAX || stamp == 0 { return }
+        let j = parse_tracker(std.sys.Fs.read_text(path)?)
+        let reason = if source == "compact" { "compaction" } else if source == "resume" { "resume" } else { "session start" }
+        hook_reply(harness, event, brief(o, j, root, Reader { sid, cwd, reason }))?
+    }
+}

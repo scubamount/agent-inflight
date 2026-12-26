@@ -1,0 +1,328 @@
+namespace inflight
+
+@derive(std.Json)
+priv struct AuditRoot { path: str, depth: i64 = 3 }
+
+priv struct AuditConfig {
+    roots: Vec<AuditRoot> = []
+    ignore_branches: Vec<str> = []
+    ignore_repos: Vec<str> = []
+}
+
+priv fn audit_globs(c: std.json.Cursor, key: str) -> Vec<str> needs { std.sys.Env } {
+    let patterns: Vec<str> = []
+    let .Ok(list) = try c.field(key) else { return patterns }
+    while true {
+        let .Some(item) = list.next_elem() ?? .None else { break }
+        let pattern = item.as_str() ?? ""
+        if pattern.is_empty() { continue }
+        if key == "ignore_repos" {
+            let path = expand(pattern)
+            let end = path.len()
+            while end > 1 && path.byte(end - 1) == '/' { end -= 1 }
+            patterns.push(path[0..end].clone())
+        } else { patterns.push(pattern) }
+    }
+    patterns
+}
+
+priv fn audit_config(root: str) -> AuditConfig needs { std.sys.Fs, std.sys.Env } {
+    let path = "$root/inflight-state/config.json"
+    let text = if (try std.sys.Fs.lstat(path)) is .Ok(info) {
+        if info.kind == .File { std.sys.Fs.read_text(path) ?? "{}" } else { "{}" }
+    } else { "{}" }
+    let c = std.json.Cursor.new(text).field("audit") ?? std.json.Cursor.new("{}")
+    let cfg = AuditConfig { ignore_branches: audit_globs(c, "ignore_branches"), ignore_repos: audit_globs(c, "ignore_repos") }
+    if (try c.field("roots")) is .Ok(list) {
+        let roots = list
+        while true {
+            let .Some(item) = roots.next_elem() ?? .None else { break }
+            let path = item.as_str() ?? (item.str_or("path", "") ?? "")
+            if path.is_empty() { continue }
+            cfg.roots.push(AuditRoot { path: expand(path), depth: item.i64_or("depth", 3) ?? 3 })
+        }
+    } else { cfg.roots.push(AuditRoot { path: expand("~/code") }) }
+    cfg
+}
+
+priv fn scan_audit_root(root: AuditRoot, mut repos: Set<str>) needs { Native, std.sys.Fs } {
+    let path = real(root.path)
+    if path.is_empty() { return }
+    let stack: Vec<AuditRoot> = [AuditRoot { path, depth: root.depth }]
+    let skip: Vec<str> = ["node_modules", ".venv", "venv", "__pycache__", "site-packages"]
+    while !stack.is_empty() {
+        let .Ok(dir) = try stack.pop() else { break }
+        if std.sys.Fs.exists("${dir.path}/.git") ?? false {
+            let _ = repos.insert(dir.path.clone())
+            continue
+        }
+        if dir.depth <= 0 { continue }
+        let kids = std.sys.Fs.list(dir.path) ?? []
+        kids.sort_by { a, b => std.text.cmp(b.name, a.name) }
+        for child in kids {
+            if child.kind != .Dir || child.name.starts_with(".") || skip.contains(child.name) { continue }
+            stack.push(AuditRoot { path: std.path.join(dir.path, child.name), depth: dir.depth - 1 })
+        }
+    }
+}
+
+@derive(std.Json)
+priv struct AuditPair { repo: str, session: str }
+@derive(std.Json)
+priv struct AuditDue { session: str, repo: str, findings: Vec<str>, status: str }
+@derive(std.Json)
+priv struct AuditUnowned { repo: str, findings: Vec<str>, notes: Vec<str>, already_on_default: Vec<Landed> }
+@derive(std.Json)
+priv struct AuditRest { repo: str, findings: Vec<str> }
+@derive(std.Json)
+priv struct AuditNotes { repo: str, notes: Vec<str> }
+@derive(std.Json)
+priv struct AuditMerged { repo: str, branches: Vec<Landed> }
+@derive(std.Json)
+priv struct AuditFailure { repo: str, error: str }
+@derive(std.Json, Copy)
+priv struct AuditCounts { added: u64 = 0, updated: u64 = 0, done: u64 = 0, unchanged: u64 = 0 }
+@derive(std.Json)
+priv struct AuditReport {
+    catch_up: Vec<AuditDue> = []
+    in_use: Vec<AuditPair> = []
+    waiting: Vec<AuditPair> = []
+    pending: Vec<AuditPair> = []
+    ignored: Vec<str> = []
+    unowned: Vec<AuditUnowned> = []
+    unattributed: Vec<AuditRest> = []
+    already_on_default: Vec<AuditMerged> = []
+    notes: Vec<AuditNotes> = []
+    clean: u64 = 0
+    errors: Vec<AuditFailure> = []
+    resolved: Vec<str> = []
+    truncated: bool = false
+    written: Option<AuditCounts> = .None
+}
+
+priv struct AuditPlan {
+    report: AuditReport = AuditReport {}
+    checked: Map<str, Map<str, Vec<str>>> = Map.new()
+    resume: u64 = 0
+}
+
+priv struct AuditRecorder {
+    sid: str
+    start: f64
+    end: f64
+    writes: Map<str, f64> = Map.new()
+    hermes: bool = false
+    live: bool = false
+    why: str = ""
+}
+
+@derive(Copy)
+priv struct AuditMember { index: u64, last: f64 }
+
+priv struct AuditRoster {
+    people: Vec<AuditRecorder> = []
+    repos: Map<str, Vec<AuditMember>> = Map.new()
+}
+
+priv fn audit_owner(fact: GitFact, people: Vec<AuditRecorder>, members: Vec<AuditMember>) -> str {
+    if fact.time <= 0.0 { return "" }
+    let latest = 0.0
+    let writer = ""
+    let spanning: u64 = 0
+    let candidate = ""
+    for member in members {
+        let .Some(s) = people.get_view(member.index) else { return "" }
+        if !fact.path.is_empty() {
+            let t = s.writes.get(fact.path) ?? 0.0
+            if t > 0.0 && t >= fact.time - 120.0 {
+                if t > latest {
+                    latest = t
+                    writer = s.sid.clone()
+                } else if t == latest { writer = "" }
+            }
+        }
+        if s.start > 0.0 && s.end > 0.0 && s.start <= fact.time && fact.time <= s.end + 120.0 {
+            spanning += 1
+            if fact.path.is_empty() || !s.hermes { candidate = s.sid.clone() }
+        }
+    }
+    // A tie is evidence of multiple writers, not permission to switch to time inference.
+    if latest > 0.0 { return writer }
+    if spanning == 1 { candidate } else { "" }
+}
+
+priv struct AuditShare {
+    modified: u64 = 0
+    untracked: u64 = 0
+    stashes: u64 = 0
+    branches: Vec<str> = []
+}
+
+priv fn audit_findings(share: AuditShare) -> Vec<str> {
+    let result: Vec<str> = []
+    let dirty: Vec<str> = []
+    if share.modified > 0 { dirty.push("${share.modified} modified") }
+    if share.untracked > 0 { dirty.push("${share.untracked} untracked") }
+    if !dirty.is_empty() { result.push("uncommitted: ${std.text.join(dirty, ", ")}") }
+    for branch in share.branches { result.push(branch.clone()) }
+    if share.stashes == 1 { result.push("1 stash entry") }
+    if share.stashes > 1 { result.push("${share.stashes} stash entries") }
+    result
+}
+
+priv fn audit_attribute(facts: Vec<GitFact>, people: Vec<AuditRecorder>, members: Vec<AuditMember>) -> Map<str, Vec<str>> {
+    let groups: Map<str, AuditShare> = Map.new()
+    for fact in facts {
+        let sid = audit_owner(fact, people, members)
+        let share = groups.remove(sid) ?? AuditShare {}
+        match fact.kind {
+            "modified" => share.modified += 1,
+            "untracked" => share.untracked += 1,
+            "stash" => share.stashes += 1,
+            _ => share.branches.push(fact.finding.clone()),
+        }
+        groups.insert(sid, share)
+    }
+    let result: Map<str, Vec<str>> = Map.new()
+    for sid in groups.keys_view() {
+        if groups.get_view(sid) is .Some(share) { result.insert(sid.clone(), audit_findings(share)) }
+    }
+    result
+}
+
+priv fn audit_when(ts: f64) -> str needs { Native } {
+    let s = local_date(ts)
+    if s.len() >= 16 { s[5..16].clone() } else { "" }
+}
+
+priv fn audit_roster(root: str, stale: f64, deadline: u64) -> AuditRoster needs { Native, std.sys.Fs, std.sys.Env } {
+    let roster = AuditRoster {}
+    let dir = "$root/inflight-state/sessions"
+    let entries = std.sys.Fs.list(dir) ?? []
+    let now = Native.now()
+    for entry in entries {
+        if expired(deadline) { break }
+        if entry.kind != .File || !entry.name.ends_with(".json") { continue }
+        let sid = entry.name[0..entry.name.len() - 5].clone()
+        if !valid_sid(sid) { continue }
+        let hours = original(root, sid)
+        if hours.repos.len() == 0 { continue }
+        let repos = std.mem.take(mut hours.repos)
+        let writes = std.mem.take(mut hours.writes)
+        let info = if hours.end_reason == .Some("compression") { lookup(root, sid) } else { hours.clone() }
+        let last = if info.heartbeat_at > 0.0 { info.heartbeat_at } else { info.started_at }
+        let ended = info.ended_at ?? 0.0
+        let live = !info.session.is_empty() && ended <= 0.0 && now - last < 900.0
+        let why = if info.session.is_empty() || live { "" } else if ended > 0.0 { "ended ${audit_when(ended)}" }
+            else if last > 0.0 && now - last >= stale { "idle since ${audit_when(last)}" } else { "" }
+        let index = roster.people.len()
+        roster.people.push(AuditRecorder { sid, start: hours.started_at, end: hours.ended_at ?? hours.heartbeat_at,
+            hermes: hours.harness == "hermes", writes, live, why })
+        for path in repos.keys_view() {
+            let repo = real(path)
+            if repo.is_empty() { continue }
+            let members = roster.repos.remove(repo) ?? []
+            let ts = repos.get(path) ?? 0.0
+            if !members.is_empty() && members[members.len() - 1].index == index {
+                let end = members.len() - 1
+                if ts > members[end].last { members[end].last = ts }
+            } else { members.push(AuditMember { index, last: ts }) }
+            roster.repos.insert(repo, members)
+        }
+    }
+    roster
+}
+
+priv fn audit_classify(mut plan: AuditPlan, repo: str, people: Vec<AuditRecorder>, members: Vec<AuditMember>, recheck: bool, found: Inspection) {
+    let shares = audit_attribute(found.facts, people, members)
+    let rest = shares.get("") ?? []
+    if found.facts.is_empty() {
+        plan.report.clean += 1
+        if !found.notes.is_empty() { plan.report.notes.push(AuditNotes { repo: repo.clone(), notes: found.notes.clone() }) }
+    }
+    if !found.merged.is_empty() { plan.report.already_on_default.push(AuditMerged { repo: repo.clone(), branches: found.merged.clone() }) }
+    if members.is_empty() {
+        if !rest.is_empty() {
+            plan.report.unowned.push(AuditUnowned { repo: repo.clone(), findings: rest, notes: found.notes.clone(), already_on_default: found.merged.clone() })
+        }
+    } else {
+        if !rest.is_empty() { plan.report.unattributed.push(AuditRest { repo: repo.clone(), findings: rest }) }
+        if shares.len() == 0 { plan.report.resolved.push(repo.clone()) }
+        if !recheck {
+            for member in members {
+                let person = people[member.index]
+                let .Some(share) = shares.get_view(person.sid) else { continue }
+                if person.why.is_empty() {
+                    plan.report.waiting.push(AuditPair { repo: repo.clone(), session: person.sid.clone() })
+                } else {
+                    plan.report.catch_up.push(AuditDue { repo: repo.clone(), session: person.sid.clone(), findings: share.to_owned(), status: person.why.clone() })
+                }
+            }
+        }
+    }
+    if !members.is_empty() || recheck { plan.checked.insert(repo.clone(), shares) }
+}
+
+priv fn plan_audit(root: str, tracked: Set<str>, stale: f64, roots: bool, deadline: u64, start: u64) -> AuditPlan needs { Native, std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let cfg = audit_config(root)
+    let roster = audit_roster(root, stale, deadline)
+    if expired(deadline) { return AuditPlan { report: AuditReport { truncated: true }, resume: start.wrapping_add(1) } }
+    let unique = tracked.clone()
+    for path in roster.repos.keys_view() { let _ = unique.insert(path.clone()) }
+    let paths: Vec<str> = []
+    for repo in unique.items_view() { paths.push(repo.clone()) }
+    paths.sort()
+    if roots {
+        let n = unique.len()
+        for dir in cfg.roots { scan_audit_root(dir, mut unique) }
+        let all = unique.items_view()
+        for i in n..all.len() { paths.push(all[i].clone()) }
+    }
+    let plan = AuditPlan {}
+    for i in 0..paths.len() {
+        let index = (start % paths.len() + i) % paths.len()
+        if expired(deadline) {
+            plan.report.truncated = true
+            plan.resume = index
+            break
+        }
+        let repo = paths[index]
+        if audit_matches(cfg.ignore_repos, repo, 1) {
+            plan.report.ignored.push(repo.clone())
+            plan.report.resolved.push(repo.clone())
+            plan.checked.insert(repo.clone(), Map.new())
+            continue
+        }
+        let members = roster.repos.remove(repo) ?? []
+        let active = ""
+        let latest = ""
+        let last = -1.0
+        let live_at = -1.0
+        let dead = false
+        for member in members {
+            let s = roster.people[member.index]
+            if member.last > last { latest = s.sid.clone(); last = member.last }
+            if s.live && member.last > live_at { active = s.sid.clone(); live_at = member.last }
+            if !s.why.is_empty() { dead = true }
+        }
+        let busy = !active.is_empty() || (!roots && !members.is_empty() && !dead)
+        let tracked_here = tracked.contains(repo)
+        if busy && !tracked_here {
+            if !active.is_empty() { plan.report.in_use.push(AuditPair { repo: repo.clone(), session: active }) }
+            else { plan.report.pending.push(AuditPair { repo: repo.clone(), session: latest }) }
+            continue
+        }
+        let inspected = try inspect_git(repo, cfg.ignore_branches, deadline)
+        if expired(deadline) {
+            plan.report.truncated = true
+            plan.resume = if i == 0 { index + 1 } else { index }
+            break
+        }
+        match inspected {
+            .Ok(found) => audit_classify(mut plan, repo, roster.people, members, busy || (tracked_here && members.is_empty()), found),
+            .Err(error) => plan.report.errors.push(AuditFailure { repo: repo.clone(), error: error.message }),
+        }
+    }
+    plan.report.resolved.sort()
+    plan
+}

@@ -108,7 +108,7 @@ nav a{padding-inline:12px}
   #pickup.guided{scroll-margin-top:calc(min(0px,100svh - var(--tall,100svh)) - .6*var(--w)*100svh)}
 }
 /* What comes later in the page lies over what still stands. So nothing here has a level of its own, and nothing shows through a part that is lower than the window. */
-.replay-log,#install,#questions{position:relative;background:var(--sc-canvas)}
+.replay-log,#install,#blood,#questions{position:relative;background:var(--sc-canvas)}
 
 /* The first screen is a poster. The plane flies behind the headline, and signal flags spell the name down the edge. --air lies between its nose and the flags. */
 .hero{--air:24px;--headline:min(9.6vw,18svh);--body:clamp(17px,1.3vw,21px);--ask:clamp(340px,27.5vw,500px);--name:calc(1.68*var(--headline) + 26px);--px:.45px;
@@ -323,7 +323,7 @@ details p{padding-bottom:26px}
 .replay-log pre{margin-bottom:20px}
 
 /* Setup */
-.host>.line,#setup-prompt>.line,#checkout>.line{gap:0 8px;min-height:48px;padding-inline:20px;border:1px solid var(--sc-divider);border-bottom:0;background:var(--sc-surface)}
+.host>.line,#setup-prompt>.line,#checkout>.line,#blood-run>.line{gap:0 8px;min-height:48px;padding-inline:20px;border:1px solid var(--sc-divider);border-bottom:0;background:var(--sc-surface)}
 .line .tiny{padding-block:12px}
 .line+pre{border-top-color:var(--sc-rule)}
 #setup-prompt{margin-top:26px}
@@ -346,6 +346,27 @@ details p{padding-bottom:26px}
 #verify{margin-top:26px;padding:24px 0;border-block:1px solid var(--sc-rule)}
 #verify p{margin-top:10px}
 .warning{margin-top:24px;font-size:16px}
+#blood{row-gap:32px}
+#blood .timing{border-top:1px solid var(--sc-rule);padding-top:26px}
+#blood .timing p,#blood .timing pre{margin-top:14px}
+#blood table{width:100%;margin-top:14px;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#blood caption{text-align:left;font-size:16px;color:var(--sc-muted);margin-bottom:8px}
+#blood th,#blood td{font-weight:500;padding:10px 0;border-bottom:1px solid var(--sc-rule)}
+#blood th:first-child{text-align:left}
+#blood td{font:500 clamp(13px,1.1vw,16px) var(--sc-font-mono);padding-left:10px}
+#blood td:last-child{color:var(--sc-accent)}
+#blood-run{margin-block:22px}
+#blood-run>.line{flex-wrap:wrap}
+#blood .meta{display:block;margin-bottom:16px}
+#blood .outcome{padding-block:20px;border-top:1px solid var(--sc-rule)}
+#blood .outcome p{margin-top:10px}
+#blood .outcome code{color:var(--sc-text)}
+#blood details{border-top:1px solid var(--sc-rule)}
+#blood summary{font-size:18px;padding-inline:8px}
+#blood summary:focus-visible{outline-offset:-3px}
+#blood details p{padding-bottom:14px}
+#blood details pre{margin-bottom:20px}
+#blood pre{font-size:clamp(12px,1vw,14px)}
 
 .questions details:first-child summary{padding-top:5px}
 /* A link to this answer leaves room for its question. */
@@ -396,7 +417,7 @@ footer nav{flex-wrap:wrap}
 }
 @media(max-width:780px){
   :root{--bar:70px}
-  header nav a:first-child{display:none}
+  header nav a:first-child,header nav a[href="#blood"]{display:none}
   h3{font-size:24px}
   .split,#pickup .split{padding-block:52px}
   #pickup.guided .split{row-gap:24px;padding-block:24px}
@@ -525,7 +546,7 @@ footer nav{flex-wrap:wrap}
 <a class="skip" href="#main">Skip to content</a>
 <header class="sc-start">
 <a class="brand" href="#top"><img src="badge.svg" width="44" height="44" alt="">agent inflight</a>
-<nav aria-label="Main"><a href="#questions">FAQ</a><a href="#install">Install</a><a href="https://github.com/scubamount/agent-inflight">GitHub</a></nav>
+<nav aria-label="Main"><a href="#questions">FAQ</a><a href="#blood">Blood CLI</a><a href="#install">Install</a><a href="https://github.com/scubamount/agent-inflight">GitHub</a></nav>
 </header>
 <main id="main">
 <div class="hold" id="first">
@@ -643,7 +664,7 @@ REFUSED: revision changed (now 2); inspect the entry again</pre></details>
 <div id="setup-prompt"><div class="line"><span class="tiny">Ask your agent</span><button hidden class="copy" aria-live="polite">Copy prompt</button></div>
 <pre>Set up agent-inflight for this agent from https://github.com/scubamount/agent-inflight. Check for an existing tracker and hooks first. Show me the changes before installing the CLI and native plugin. Preserve existing settings and avoid duplicate hooks. Tell me what to enable or trust and how to test the next session.</pre></div>
 </div>
-<div class="manual"><h3>Or set it up yourself</h3><p>Use Git and Python 3.9+ on macOS or Linux.</p>
+<div class="manual"><h3>Or set it up yourself</h3><p>Use Git and Python 3.9+ on macOS or Linux. To try the tracker without installing a plugin, <a href="#blood">run the Blood example</a>.</p>
 <div id="checkout">
 <div class="line"><span class="tiny">1. Get the code</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
 <pre>git clone https://github.com/scubamount/agent-inflight.git &amp;&amp;
@@ -698,6 +719,86 @@ inflight path</pre>
 <p>The answer must name the step that you saved. Don’t tell the agent which one it was. If it’s missing, <a href="#connection-help">check the connection</a>.</p></div>
 <p class="warning">If agent-inflight is already installed, back up your tracker first. The installer won’t overwrite an installation it can’t verify.</p>
 </div></section>
+<section class="split" id="blood" aria-labelledby="blood-title">
+<div>
+<span class="meta">Native Blood CLI</span>
+<h2 id="blood-title">Who owns the review?</h2>
+<p>Atlas hands a release check to Beacon. Then Atlas adds another review. See what happens when a command names both tasks.</p>
+<div class="outcome">
+<h3>Atlas → Beacon</h3>
+<p><code>handoff</code> uses the task ID. Beacon’s <code>brief --mine</code> shows <strong>Review release</strong> with the next step <strong>Run the smoke test</strong>.</p>
+</div>
+<div class="outcome">
+<h3>Two matches. Neither closed.</h3>
+<p><code>done Review</code> matches both <strong>Review release</strong> and <strong>Review docs</strong>. The command exits with status <strong>2</strong>. Check the titles, then use the ID of the task you finished.</p>
+</div>
+<details>
+<summary>Inspect the recorded handoff</summary>
+<p>These fields come from Beacon’s brief. The task IDs change on each run.</p>
+<pre>handoff OK: #13ee4a revision 2
+{
+  "id": "13ee4a",
+  "creator": "Atlas",
+  "owner": "Beacon",
+  "revision": 2,
+  "next_step": "Run the smoke test",
+  "state": "active",
+  "mine": true
+}</pre>
+<p>The second task got ID <code>49ec84</code>. The tracker listed both IDs and printed this message. Its contents were identical before and after the command.</p>
+<pre>inflight: multiple entries match; use an exact ID</pre>
+</details>
+</div>
+<div>
+<h3>Try it in a temporary tracker</h3>
+<p>Open a Bash shell in the <a href="https://github.com/scubamount/agent-inflight">project checkout</a>. You’ll need Blood 0.0.23, a C compiler, SQLite and <code>jq</code>. The tracker settings apply only inside the parentheses.</p>
+<div id="blood-run">
+<div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
+<pre>(
+  set -e
+  cd blood
+  work=$(mktemp -d)
+  blood build -o "$work/inflight"
+  cd "$work"
+  export INFLIGHT_HOME="$work"
+  unset INFLIGHT_FILE
+  export HERMES_ROOT="$work"
+  export INFLIGHT_SESSION_ID=Atlas
+  id=$(./inflight add \
+    'Review release' \
+    --next 'Run the smoke test' \
+    --json | jq -er .id)
+  ./inflight handoff "$id" \
+    --to Beacon
+  INFLIGHT_SESSION_ID=Beacon \
+    ./inflight brief --mine --json
+  ./inflight add 'Review docs'
+  ./inflight done Review
+)</pre>
+</div>
+<p>Expect the last command to stop. The tracker stays in the temporary directory. This example runs the CLI directly. It does not install agent hooks.</p>
+</div>
+<div class="timing">
+<h3>Time to read 32 tasks</h3>
+<table>
+<caption>Median elapsed time in milliseconds</caption>
+<thead><tr><th scope="col">Command</th><th scope="col">Python</th><th scope="col">Blood</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>--version</code></th><td>57.47</td><td>3.43</td></tr>
+<tr><th scope="row"><code>brief --all --json</code></th><td>54.68</td><td>4.10</td></tr>
+</tbody>
+</table>
+<p>Each command started a fresh process on one Apple silicon Mac. After a warm-up, the runners alternated order for seven pairs. The times include startup, not plugin or chat latency.</p>
+</div>
+<div class="timing">
+<h3>What matched?</h3>
+<p>Both briefs returned the same IDs, owners, revisions and next steps for 32 synthetic tasks. Both CLIs left the tracker unchanged after an ambiguous match, a release by the wrong owner, a forged section heading and text resembling a credential.</p>
+<p>To repeat the comparison, start in the project checkout with Python 3 and Blood 0.0.23.</p>
+<pre>cd blood &amp;&amp;
+blood build -o inflight &amp;&amp;
+python3 compare.py</pre>
+</div>
+</section>
 <section class="hold over" id="tracker" aria-labelledby="tracker-title">
 <div class="split scene">
 <div><h2 id="tracker-title">The t<span class="open">r</span>acker is a file.</h2><p>All your agents share <mark class="sc-mark">one text file</mark> on&nbsp;your computer. There is no server.</p></div>
@@ -1266,7 +1367,7 @@ import('./drip.js').then(({drip}) => {
 // The parts that come up over the page have an edge of dots. And who turns a phone stays at the same place of the same part.
 import('./scene.js').then(({glow, stay}) => {
   if (!reduced.matches) for (const rim of document.querySelectorAll('.rim')) glow(rim);
-  stay(document.querySelectorAll('main > .hold, main > .replay-log, main > #install, main > #questions, main > .sc-end'));
+  stay(document.querySelectorAll('main > .hold, main > .replay-log, main > #install, main > #blood, main > #questions, main > .sc-end'));
 }).catch(() => {});
 
 byId('commands').textContent = steps.map(s => `$ ${s.command}\n${s.result}`).join('\n\n');
@@ -1433,7 +1534,7 @@ for (const host of hosts) {
   });
   choices.append(select);
 }
-for (const host of [byId('setup-prompt'), byId('checkout'), ...hosts]) {
+for (const host of [byId('setup-prompt'), byId('checkout'), byId('blood-run'), ...hosts]) {
   const copy = host.querySelector('.copy');
   const label = copy.textContent;
   copy.hidden = false;

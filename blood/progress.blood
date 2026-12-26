@@ -1,0 +1,145 @@
+namespace inflight
+
+@derive(std.Json)
+priv struct Record {
+    done: u64 = 0
+    open: u64 = 0
+    blocked: u64 = 0
+    state: str = "active"
+    since: str = ""
+    invalid: bool = false
+    waiting: str = ""
+}
+
+priv fn space(c: std.text.Char) -> bool {
+    // Python's \s also includes the four ASCII information separators.
+    std.text.is_whitespace(c) || (c >= 28 && c <= 31)
+}
+
+priv fn skip_space(s: str, start: u64) -> u64 {
+    let i = start
+    while i < s.len() {
+        let d = std.text.decode_char(s, i)
+        if !space(d.c) { break }
+        i += d.len
+    }
+    i
+}
+
+priv fn waiting_value(s: str, start: u64) -> str {
+    let first = skip_space(s, start)
+    let end = s.len()
+    while end > first {
+        let prev = std.text.char_start_before(s, end)
+        if !space(std.text.decode_char(s, prev).c) { break }
+        end = prev
+    }
+    s[first..end].clone()
+}
+
+priv fn count_box(mut p: Record, line: str) {
+    let i = skip_space(line, 1)
+    if i == 1 || i + 3 >= line.len() || line.byte(i) != '[' || line.byte(i + 2) != ']' { return }
+    if !space(std.text.decode_char(line, i + 3).c) { return }
+    let mark = line.byte(i + 1)
+    if mark == 'x' || mark == 'X' { p.done += 1 }
+    if mark == ' ' { p.open += 1 }
+    if mark == '~' { p.blocked += 1 }
+}
+
+// Return a byte offset even when Python's re.I matches a multi-byte variant.
+priv fn prefix(s: str, lower: str) -> Option<u64> {
+    let i: u64 = 0
+    for j in 0..lower.len() {
+        if i == s.len() { return .None }
+        let b = s.byte(i)
+        let want = lower.byte(j)
+        if b < 128 {
+            if std.text.ascii_lower(b) != want { return .None }
+            i += 1
+        } else {
+            let d = std.text.decode_char(s, i)
+            if !(want == 's' && d.c == 383) && !(want == 'i' && (d.c == 304 || d.c == 305)) { return .None }
+            i += d.len
+        }
+    }
+    .Some(i)
+}
+
+priv fn decimal(c: std.text.Char) -> bool {
+    if c < 128 { return c >= 48 && c <= 57 }
+    // Each Unicode decimal digit set consists of ten consecutive scalars.
+    for zero in "٠۰߀०০੦૦୦௦౦೦൦෦๐໐༠၀႐០᠐᥆᧐᪀᪐᭐᮰᱀᱐꘠꣐꤀꧐꧰꩐꯰０𐒠𐴰𑁦𑃰𑄶𑇐𑋰𑑐𑓐𑙐𑛀𑜰𑣠𑥐𑱐𑵐𑶠𖩠𖫀𖭐𝟎𝟘𝟢𝟬𝟶𞅀𞋰𞥐🯰".chars() {
+        if c >= zero && c < zero + 10 { return true }
+    }
+    false
+}
+
+priv fn date_end(s: str, start: u64) -> Option<u64> {
+    let i = start + 2
+    for j in 2..10 {
+        if i == s.len() { return .None }
+        let d = std.text.decode_char(s, i)
+        if j == 4 || j == 7 {
+            if d.c != 45 { return .None }
+        } else if !decimal(d.c) { return .None }
+        i += d.len
+    }
+    .Some(i)
+}
+
+priv fn lifecycle(mut p: Record, entry: str, first: u64, last: u64) {
+    let s = entry[first..last]
+    for state in ["active", "paused", "done"] {
+        let .Some(end) = prefix(s, state) else { continue }
+        if end < s.len() {
+            let next = std.text.decode_char(s, end).c
+            if next == 95 || std.text.is_alphanumeric(next) { return }
+        }
+        p.state = std.text.lower(s[0..end])
+        p.invalid = false
+        p.since = ""
+        let pos = end
+        while pos + 10 <= s.len() {
+            let start = s.find_from("20", pos) ?? s.len()
+            if start == s.len() { return }
+            pos = start + 2
+            let .Some(stop) = date_end(s, start) else { continue }
+            let date = s[start..stop]
+            if (try std.time.parse_date(date)).is_err() {
+                p.invalid = true
+                p.state = "active"
+            } else {
+                p.since = date.clone()
+            }
+            break
+        }
+        return
+    }
+}
+
+priv fn parse(entry: str) -> Record {
+    let p = Record {}
+    let fenced = false
+    let end = entry.find("\n") ?? entry.len()
+    while end < entry.len() {
+        let start = end + 1
+        end = entry.find_from("\n", start) ?? entry.len()
+        let raw = entry[start..end]
+        let first = start + skip_space(raw, 0)
+        let line = entry[first..end]
+        if line.starts_with("```") || line.starts_with("~~~") {
+            fenced = !fenced
+        } else if !fenced {
+            if line.starts_with("-") || line.starts_with("*") {
+                count_box(mut p, line)
+            } else if prefix(line, "status:") is .Some(after) {
+                lifecycle(mut p, entry, first + skip_space(line, after), end)
+            } else if prefix(line, "waiting on:") is .Some(after) {
+                p.waiting = waiting_value(line, after)
+            }
+        }
+    }
+    p
+}
+

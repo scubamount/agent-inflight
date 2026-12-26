@@ -12,6 +12,30 @@ For example, you close Claude Code with a new file still uncommitted. Start Code
 
 Both sessions need the same local Markdown tracker. There’s no server or background process. The tracker doesn’t copy code, back up chat history or sync machines.
 
+## Native CLI with Blood
+
+Build the standalone tracker with Blood 0.0.23, Clang 16+ and the system SQLite development library. No Python or host plugin is needed for the native CLI. This example uses a disposable tracker and leaves existing hooks alone:
+
+```sh
+(
+  set -eu
+  cd blood
+  blood build -o inflight
+  bin="$PWD/inflight"
+  scratch=$(mktemp -d)
+  cd "$scratch"
+  unset INFLIGHT_FILE
+  export HOME="$scratch" INFLIGHT_HOME="$scratch" HERMES_ROOT="$scratch" HERMES_HOME="$scratch"
+  export INFLIGHT_SESSION_ID=Atlas
+  "$bin" add 'Review release' --next 'Run the smoke test' --json
+  "$bin" brief --mine
+)
+```
+
+[Native install, handoff, hooks and measured comparisons](blood/README.md) · [Native Git audit](blood/AUDIT.md) · [Handoff walkthrough](docs/index.html#blood)
+
+The installation instructions below are for the original Python distribution.
+
 ## Install
 
 For automatic pickup, install the CLI once and enable [one plugin per agent](#connect-an-agent). The CLI alone is manual. You need Git and Python 3.9+ on Linux or macOS. Keep the checkout and add `~/.local/bin` to each agent’s PATH.

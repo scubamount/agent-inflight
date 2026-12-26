@@ -1,0 +1,205 @@
+namespace inflight
+
+priv fn first_date(text: str) -> str {
+    let i: u64 = 0
+    while i + 10 <= text.len() {
+        let pos = text.find_from("20", i) ?? text.len()
+        if pos == text.len() { break }
+        i = pos + 2
+        if date_end(text, pos) is .Some(end) {
+            let date = text[pos..end].clone()
+            if (try std.time.parse_date(date)).is_ok() { return date }
+            return ""
+        }
+    }
+    ""
+}
+
+priv fn age(today: str, date: str) -> u64 {
+    let a: Option<std.time.Date> = try std.time.parse_date(today)
+    let b: Option<std.time.Date> = try std.time.parse_date(date)
+    let .Some(end) = a else { return 0 }
+    let .Some(start) = b else { return 0 }
+    let delta = std.time.days_from_civil(end) - std.time.days_from_civil(start)
+    if delta > 0 { delta.to_u64() } else { 0 }
+}
+
+priv fn check_tracker(o: Options, path: str, text: str, j: Journal) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let issues: Vec<str> = []
+    if !j.found { issues.push("no ## Right now section") }
+    for line in j.after.lines() { if right(line) { issues.push("duplicate ## Right now section") } }
+    let live = false
+    for line in j.before.lines() {
+        if right(line) { live = true }
+        if live && line.starts_with("**") { issues.push("bold line before first dated entry") }
+    }
+    let seen: Set<str> = Set.new()
+    let bytes: u64 = 0
+    for e in j.entries {
+        let id = entry_id(e)
+        let w = work(e)
+        let p = parse(e)
+        if !id.is_empty() && !seen.insert(id.clone()) { issues.push("duplicate work id #$id") }
+        if w.invalid { issues.push("#$id: invalid inflight: metadata") }
+        if p.invalid { issues.push("#$id: invalid status date") }
+        if first_date(head(e)).is_empty() { issues.push("#$id: invalid entry date") }
+        if head(e).contains(r"[session $") || head(e).contains(r"[$") { issues.push("#$id: unexpanded session variable") }
+        let kind = secret_kind(e)
+        if !kind.is_empty() { issues.push("#$id: credential-looking text ($kind)") }
+        if w.revision == 0 && p.state != "done" { bytes += headline(e, w, p, "UNKNOWN").len() + 1 }
+    }
+    if bytes > 5000 { issues.push("legacy headlines exceed 5000 bytes") }
+    if text.len() > amount(o, "max-bytes", 64000) { issues.push("file over byte budget") }
+    if Native.is_private(path) == 0 { issues.push("tracker is not private; use chmod 600") }
+    output("${j.entries.len()} entries, ${text.len()} bytes, $bytes legacy headline bytes")?
+    let config = audit_config(state_root())
+    if !config.ignore_branches.is_empty() { output("note: audit.ignore_branches configured")? }
+    if !config.ignore_repos.is_empty() { output("note: audit.ignore_repos configured")? }
+    for issue in issues { output("error: $issue")? }
+    if issues.is_empty() { 0 } else { 1 }
+}
+
+priv struct Candidate {
+    index: u64
+    rank: u64
+    date: str
+    bytes: u64
+    lines: u64
+    headlines: u64
+}
+
+priv fn older(a: Candidate, b: Candidate) -> Ordering {
+    if a.rank != b.rank { return if a.rank < b.rank { .Less } else { .Greater } }
+    if a.date != b.date { return std.text.cmp(a.date, b.date) }
+    if a.index == b.index { .Equal } else if a.index > b.index { .Less } else { .Greater }
+}
+
+priv fn sections(text: str, today: str, days: u64, mut archived: Vec<str>, first: bool) -> str {
+    let kept = ""
+    let section = ""
+    let header = ""
+    let lines = text.lines()
+    for i in 0..=lines.len() {
+        let line = lines.get_cloned(i) ?? ""
+        if i == lines.len() || line.starts_with("## ") {
+            let date = first_date(clipped(section, 403))
+            if header.is_empty() || (first && right(header)) || (!right(header) && !date.is_empty() && age(today, date) <= days) {
+                kept.push(section)
+            } else { archived.push(clean_lines(section)) }
+            header = line.clone()
+            section = ""
+        }
+        section.push("$line\n")
+    }
+    kept
+}
+
+priv fn trim(o: Options, path: str, root: str) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let before = Native.stamp(path)
+    if before == 0 { return 0 }
+    if before == std.u64.MAX { return refuse(2, "expected a regular tracker") }
+    let raw = std.sys.Fs.read_text(path)?
+    let j = parse_tracker(raw)
+    let today = day_for(o)
+    let stale = amount(o, "stale-days", 3)
+    let paused = amount(o, "paused-days", 7)
+    let grace = amount(o, "done-grace-days", 1)
+    let days = amount(o, "days", 7)
+    let retained = amount(o, "min-entries", 3)
+    let max_bytes = amount(o, "max-bytes", 64000)
+    let max_lines = amount(o, "max-lines", 200)
+    let latest: Map<str, u64> = Map.new()
+    let dates: Vec<str> = []
+    let archived: Vec<str> = []
+    let candidates: Vec<Candidate> = []
+    let live: Vec<Candidate> = []
+    let remove: Set<u64> = Set.new()
+    let protected: Set<u64> = Set.new()
+    let changes: u64 = 0
+    let bytes: u64 = 13
+    let lines: u64 = 1
+    let headlines: u64 = 0
+    for i in 0..j.entries.len() {
+        let e = j.entries[i]
+        let w = work(e)
+        let date = w.updated ?? first_date(head(e))
+        dates.push(date.clone())
+        if w.owner is .Some(owner) {
+            let prev = latest.get(owner) ?? i
+            if parse(e).state != "done" && (prev == i || dates[prev] < date) { latest.insert(owner.clone(), i) }
+        }
+    }
+    for i in 0..j.entries.len() {
+        let e = j.entries[i].clone()
+        let w = work(e)
+        let p = parse(e)
+        let touched = dates[i].clone()
+        if w.owner is .Some(owner) {
+            if (latest.get(owner) ?? j.entries.len()) == i {
+                let ts = lookup(root, owner).heartbeat_at
+                if ts > 0.0 {
+                    let active = first_date(local_date(ts))
+                    if active > touched { touched = active }
+                }
+            }
+        }
+        if !w.invalid && !p.invalid {
+            let close_date = if p.since.is_empty() { first_date(head(e)) } else { p.since.clone() }
+            let expired = p.state == "done" && age(today, close_date) > grace
+            let abandoned = p.state == "paused" && w.revision == 0 && paused > 0 && !p.since.is_empty() && age(today, p.since) > paused && age(today, touched) > paused
+            if expired || abandoned { let _ = remove.insert(i); continue }
+            if p.state == "active" && !touched.is_empty() && touched <= today && age(today, touched) >= stale {
+                j.entries[i] = set_status(e, "paused", today)
+                p = parse(j.entries[i])
+                changes += 1
+                output("pause: #${entry_id(e)} ${clipped(head(e), 100)}")?
+            }
+        }
+        let h = if w.revision == 0 && p.state != "done" { headline(j.entries[i], w, p, "UNKNOWN").len() + 1 } else { 0 }
+        let rank: u64 = if p.state == "done" { 0 } else if p.state == "paused" { 1 } else { 2 }
+        let date = if rank == 1 && !p.since.is_empty() { p.since.clone() } else { first_date(head(e)) }
+        let candidate = Candidate { index: i, rank, date, bytes: j.entries[i].len() + 2, lines: j.entries[i].lines().len() + 1, headlines: h }
+        bytes += candidate.bytes
+        lines += candidate.lines
+        headlines += h
+        if rank != 0 { live.push(Candidate { index: i, rank: 0, date: first_date(head(e)), bytes: 0, lines: 0, headlines: 0 }) }
+        if !w.invalid && !p.invalid && (w.revision == 0 || rank == 0) { candidates.push(candidate) }
+    }
+    live.sort_by { a, b => older(b, a) }
+    for i in 0..std.num.min(retained, live.len()) { let _ = protected.insert(live[i].index) }
+    candidates.sort_by { a, b => older(a, b) }
+    for c in candidates {
+        if bytes <= max_bytes && lines <= max_lines && headlines <= 5000 { break }
+        if protected.contains(c.index) { continue }
+        let _ = remove.insert(c.index)
+        bytes -= c.bytes
+        lines -= c.lines
+        headlines -= c.headlines
+    }
+    let keep: Vec<str> = []
+    for i in 0..j.entries.len() {
+        if remove.contains(i) { archived.push(j.entries[i].clone()) } else { keep.push(j.entries[i].clone()) }
+    }
+    j.entries = keep
+    j.before = sections(j.before, today, days, mut archived, true)
+    j.after = sections(j.after, today, days, mut archived, false)
+    for block in archived { output("archive: ${clipped(head(block), 100)}")? }
+    output("$changes to pause, ${archived.len()} blocks to archive")?
+    if changes == 0 && archived.is_empty() { return 0 }
+    if !has(o, "apply") || has(o, "dry-run") { output("dry run; pass --apply to write")?; return 0 }
+    let fd = Native.lock(path, 250)
+    if fd < 0 { return refuse(3, "tracker busy; retry") }
+    defer Native.unlock(fd)
+    if Native.stamp(path) != before { return refuse(3, "tracker changed while trimming; retry") }
+    if !archived.is_empty() {
+        let dir = "${std.path.parent(path) ?? "."}/inflight-archive"
+        if Native.directory(dir) == 0 { return refuse(2, "cannot create private archive") }
+        let name = local_date(Native.now()).replace(" ", "-").replace(":", "")
+        let nonce = Native.random()
+        let file = "$dir/inflight-$name-$nonce.md"
+        if Native.save(file, "${std.text.join(archived, "\n\n")}\n", 0) != 0 { return refuse(2, "archive not written; tracker unchanged") }
+    }
+    let rc = Native.save(path, render(j), before)
+    if rc != 0 { return refuse(rc.to_u8(), "could not replace tracker; archive kept") }
+    0
+}
