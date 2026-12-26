@@ -60,6 +60,13 @@ skill copy and the trim script. Reinstall [backend packages](extending.md)
 afterwards. Add the skill again with `npx skills` if you want it, and the trim
 script with `--hermes-cron`.
 
+If you already use a native plugin, update its copy after the checkout:
+
+```sh
+claude plugin update agent-inflight@inflight-local
+codex plugin add agent-inflight@inflight-local
+```
+
 ## Optional Hermes integration
 
 With an existing `HERMES_HOME` (default `~/.hermes`), run:
