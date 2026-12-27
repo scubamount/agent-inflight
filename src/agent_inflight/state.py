@@ -5,8 +5,8 @@ Layout (next to the tracker, never inside a harness's own folders):
   <tracker dir>/inflight-state/            0700
       sessions/<session-id>.json           0600  heartbeat, ended flag, repos
       config.json                          0600  plugin allowlist
-      venv/                                     pinned interpreter (install.sh)
-      interpreter                               path install.sh pinned
+      venv/                                     pinned interpreter (install-python.sh)
+      interpreter                               path install-python.sh pinned
   <tracker dir>/inflight-archive/hooks.log 0600  one JSON line per action
 
 `<tracker dir>/sessions/` is NOT used: under Hermes that is the harness's

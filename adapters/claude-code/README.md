@@ -43,6 +43,8 @@ claude plugin marketplace list
 
 ## `settings.json` merge
 
+This alternative requires the [Python reference installation](../../docs/install.md#python-reference). For the native Blood CLI, use the marketplace plugin above.
+
 Adds agent-inflight's hooks to your **user-level** `~/.claude/settings.json`.
 It never touches project `.claude/settings.json` files or managed settings.
 

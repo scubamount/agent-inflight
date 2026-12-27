@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--launcher", default=str(ROOT / "bin" / "inflight"))
+    ap.add_argument("--launcher", default=str(ROOT / "bin" / "inflight-python"))
     ap.add_argument("-n", type=int, default=100)
     args = ap.parse_args()
     with tempfile.TemporaryDirectory() as t:

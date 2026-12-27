@@ -16,7 +16,44 @@ ADAPTERS = ROOT / "adapters"
 CODEX = ADAPTERS / "codex"
 
 
-class ModernAdapters(unittest.TestCase):
+class TypeScriptHost(unittest.TestCase):
+    runtime = None
+
+    def javascript(self, host):
+        if self.runtime is None:
+            type(self).runtime = self.find_runtime()
+        self.run_cmd([*self.runtime, str(ROOT / "tests" / "modern_adapters.mjs"), host])
+
+    def find_runtime(self):
+        for name in ("bun", "node"):
+            binary = shutil.which(name)
+            if not binary:
+                continue
+            probe = subprocess.run(
+                [binary, "--version"],
+                env=self.env,
+                cwd=self.repo,
+                capture_output=True,
+                text=True,
+                timeout=12,
+                check=False,
+            )
+            if probe.returncode:
+                continue
+            runtime = [binary]
+            if name == "bun":
+                runtime.append("--no-install")
+            else:
+                version = tuple(map(int, probe.stdout.strip().lstrip("v").split(".")[:2]))
+                if version < (22, 6):
+                    continue
+                if version < (22, 18) or (23, 0) <= version < (23, 6):
+                    runtime.append("--experimental-strip-types")
+            return runtime
+        self.skipTest("TypeScript callbacks require Bun or Node >=22.6")
+
+
+class ModernAdapters(TypeScriptHost):
     def setUp(self):
         temp = tempfile.TemporaryDirectory(dir=ROOT / "tests")
         self.addCleanup(temp.cleanup)
@@ -41,10 +78,13 @@ class ModernAdapters(unittest.TestCase):
             "    assert p['session_id'] == os.environ['INFLIGHT_SESSION_ID']\n"
             "    assert set(p) <= {'session_id', 'cwd', 'tool', 'call_id', 'reason', 'source'}\n"
             "    sys.stdin = io.StringIO(json.dumps(p))\n"
-            f"runpy.run_path({str(ROOT / 'bin' / 'inflight')!r}, run_name='__main__')\n")
+            f"runpy.run_path({str(ROOT / 'bin' / 'inflight-python')!r}, run_name='__main__')\n"
+        )
         self.launcher.chmod(0o700)
-        self.run_cmd([sys.executable, str(ROOT / "bin" / "inflight"), "hook", "post-tool"],
-                     json.dumps({"session_id": "peer", "cwd": str(self.repo)}))
+        self.run_cmd(
+            [sys.executable, str(ROOT / "bin" / "inflight-python"), "hook", "post-tool"],
+            json.dumps({"session_id": "peer", "cwd": str(self.repo)}),
+        )
         hooks = self.home / ".codex" / "hooks"
         hooks.mkdir(parents=True)
         (hooks / "inflight.py").symlink_to(CODEX / "inflight.py")
@@ -98,36 +138,6 @@ class ModernAdapters(unittest.TestCase):
             path = str(ADAPTERS / adapter) + os.pathsep + self.env["PATH"]
             command = ["sh", "-c", 'inflight me && echo "$INFLIGHT_SESSION_ID"']
             self.assertEqual(self.run_cmd(command, PATH=path, **env), f"[session {expected}]\nouter")
-
-    # Probe once per test process, not once per host. An executable on
-    # PATH can just be an inactive version-manager shim in the clean home.
-    runtime = None
-
-    def javascript(self, host):
-        if self.runtime is None:
-            type(self).runtime = self.find_runtime()
-        self.run_cmd([*self.runtime, str(ROOT / "tests" / "modern_adapters.mjs"), host])
-
-    def find_runtime(self):
-        for name in ("bun", "node"):
-            binary = shutil.which(name)
-            if not binary:
-                continue
-            probe = subprocess.run([binary, "--version"], env=self.env, cwd=self.repo,
-                                   capture_output=True, text=True, timeout=12, check=False)
-            if probe.returncode:
-                continue
-            runtime = [binary]
-            if name == "bun":
-                runtime.append("--no-install")
-            else:
-                version = tuple(map(int, probe.stdout.strip().lstrip("v").split(".")[:2]))
-                if version < (22, 6):
-                    continue
-                if version < (22, 18) or (23, 0) <= version < (23, 6):
-                    runtime.append("--experimental-strip-types")
-            return runtime
-        self.skipTest("TypeScript callbacks require Bun or Node >=22.6")
 
     def test_omp(self):
         self.javascript("omp")

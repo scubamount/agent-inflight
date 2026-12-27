@@ -1,8 +1,37 @@
 PY ?= python3
+BLOOD ?= blood
+PREFIX ?= $(HOME)/.local
+INFLIGHT_BIN_DIR ?= $(PREFIX)/bin
 
-.PHONY: test check lint eval
+.PHONY: build install check-blood check-python test check lint eval
 # A developer may be running this from an agent with its own session.
 unexport PI_SESSION_ID CODEX_SESSION_ID CODEX_THREAD_ID INFLIGHT_SESSION_ID HERMES_SESSION_ID CLAUDE_CODE_SESSION_ID
+
+build: blood/inflight
+
+blood/inflight: $(wildcard blood/*.blood) blood/platform.c
+	cd blood && $(BLOOD) build -o inflight
+
+install: build
+	@set -eu; dir="$(DESTDIR)$(INFLIGHT_BIN_DIR)"; dst="$$dir/inflight"; \
+	mkdir -p "$$dir"; \
+	if [ -e "$$dst" ] || [ -L "$$dst" ]; then \
+		echo "Refusing to replace $$dst; choose another prefix or remove it first" >&2; exit 1; \
+	fi; \
+	tmp=$$(mktemp "$$dir/.inflight.XXXXXXXX"); trap 'rm -f "$$tmp"' EXIT; \
+	install -m 755 blood/inflight "$$tmp"; ln "$$tmp" "$$dst"; \
+	echo "Installed $$dst"
+
+check-blood: build
+	cd blood && $(BLOOD) check && $(BLOOD) lint
+	cd blood && $(BLOOD) test progress_tests.blood journal_tests.blood audit_tests.blood --engine native
+	cd blood && $(PY) test_cli.py
+	cd blood && $(PY) test_transfer.py
+	cd blood && $(PY) test_handoffs.py
+	cd blood && bash audit_cli_tests.sh ./inflight
+	$(PY) tests/test_native_adapter.py
+
+check-python: check
 
 # Never pipe these targets: a pipe reports the last command's exit code.
 test:
@@ -27,6 +56,9 @@ eval:
 check: test eval
 	sh -n install.sh
 	sh -n uninstall.sh
+	sh -n install-python.sh
+	sh -n uninstall-python.sh
+	sh -n bin/inflight
 	sh -n adapters/hermes/inflight-trim.sh
 	sh -n adapters/codex/inflight
 	sh -n adapters/omp/inflight

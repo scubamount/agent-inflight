@@ -23,14 +23,14 @@ priv fn options(args: Vec<str>) -> Options {
     let flags = match o.cmd {
         "add" => "session json force supersedes repo next evidence",
         "claim" => "from if-revision dry-run",
-        "handoff" => "to if-revision dry-run",
-        "release" => "if-revision dry-run",
+        "handoff" => "to if-revision dry-run state next evidence",
+        "release" => "if-revision dry-run state next evidence",
         "update" => "if-revision dry-run state next repo evidence",
-        "done" => "reopen dry-run today",
-        "wait" => "clear dry-run",
+        "done" => "reopen dry-run today if-revision",
+        "wait" => "clear dry-run if-revision",
         "show" => "json",
         "log" => "n",
-        "brief" => "mine all orphaned repo session json",
+        "brief" => "mine all orphaned handoffs repo session json",
         "check" => "max-bytes",
         "trim" => "apply dry-run today days stale-days done-grace-days paused-days max-bytes max-lines min-entries",
         "sessions" => "active-min children json",
@@ -39,7 +39,7 @@ priv fn options(args: Vec<str>) -> Options {
         _ => { o.error = "unknown command"; return o },
     }
     let allowed = "$flags file help".split(" ")
-    let switches = "json force dry-run reopen clear apply children mine all orphaned help".split(" ")
+    let switches = "json force dry-run reopen clear apply children mine all orphaned handoffs help".split(" ")
     let numbers = "if-revision n max-bytes max-lines days stale-days done-grace-days paused-days min-entries active-min".split(" ")
     let i: u64 = 1
     let positional = false
@@ -55,6 +55,10 @@ priv fn options(args: Vec<str>) -> Options {
         if !switches.contains(flag) {
             if i >= args.len() { o.error = "missing value for --$flag"; return o }
             v = args[i].clone()
+            if v == "-h" || v == "-n" || (v.starts_with("--") && !v.contains(" ")) {
+                o.error = "missing value for --$flag"
+                return o
+            }
             i += 1
         }
         if numbers.contains(flag) {
@@ -78,7 +82,7 @@ priv fn options(args: Vec<str>) -> Options {
     }
     if !valid { o.error = "invalid arguments for ${o.cmd}" }
     let scopes: u64 = 0
-    for k in ["repo", "mine", "all", "orphaned"] { if has(o, k) { scopes += 1 } }
+    for k in ["repo", "mine", "all", "orphaned", "handoffs"] { if has(o, k) { scopes += 1 } }
     if scopes > 1 { o.error = "choose one brief scope" }
     o
 }

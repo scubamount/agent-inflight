@@ -1,6 +1,6 @@
 #!/bin/sh
 # Hermes cron job body: trim the tracker, then run the audit catch-up. Silent unless one fails.
-# install.sh copies this to <hermes-home>/scripts/inflight-trim.sh. Register once:
+# install-python.sh copies this to <hermes-home>/scripts/inflight-trim.sh. Register once:
 #   hermes cron create "0 9 * * *" --name inflight-trim \
 #       --script inflight-trim.sh --no-agent --deliver local
 # Empty stdout = no delivery (Hermes --no-agent contract), so a clean run is silent.

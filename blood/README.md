@@ -7,21 +7,16 @@ Use one Markdown tracker to carry open work between agents on the same machine. 
 Use [Blood](https://github.com/anomalyco/blood) 0.0.23, Clang 16 or newer, a POSIX host and SQLite with JSON support (headers and library, for example `libsqlite3-dev` on Debian). Install Git for `audit`. The observed build and timings below are on Apple silicon macOS. Linux is not measured here. From the checkout:
 
 ```sh
-cd blood
 blood --version
-blood build -o inflight
-./inflight --help
+make build
+./bin/inflight --help
+make install PREFIX="$HOME/.local"
+export PATH="$HOME/.local/bin:$PATH"
+inflight init
+inflight doctor
 ```
 
-Run the executable directly or copy it to a directory on your PATH. For example, to keep it separate from the Python CLI:
-
-```sh
-mkdir -p "$HOME/.local/bin"
-install -m 755 ./inflight "$HOME/.local/bin/inflight-native"
-"$HOME/.local/bin/inflight-native" --version
-```
-
-Use that absolute executable path in your host's command configuration. For the command name `inflight` instead, put the binary under that name in a directory earlier on PATH. Do not overwrite a Python launcher or install duplicate handlers. To remove a standalone copy, disconnect its hook commands first, then remove just that executable. Tracker, history and session data stay put. The root install scripts, private virtual environment, Python entry-point plugins and host-specific settings installers belong to the [Python distribution](../README.md#install); the native executable does not import them. Its `doctor` reports native tracker readiness, not the Python install manifest or host activation.
+`make` and `make build` produce `blood/inflight`; `bin/inflight` executes that binary without any fallback. `./install.sh` delegates to `make install`. The installer copies only the executable and refuses existing commands. Stage a package with `make install PREFIX=/usr/local DESTDIR="$stage"`. The installed file runs independently of the checkout. Native `doctor` checks tracker readiness, not adapter activation. See [installation and removal](../docs/install.md) before upgrading or setting up the separate Python backend plugins.
 
 ## Reproduce a handoff
 
@@ -38,8 +33,8 @@ This shell example uses a new temporary directory, not your usual tracker. The I
   export INFLIGHT_SESSION_ID=Atlas
   "$bin" init
   id=$("$bin" add 'Review release' --next 'Run the smoke test' --json | sed -n 's/.*"id":"\([a-f0-9]*\)".*/\1/p')
-  "$bin" handoff "$id" --to Beacon --if-revision 1
-  INFLIGHT_SESSION_ID=Beacon "$bin" brief --mine --json
+  "$bin" handoff "$id" --to Beacon --if-revision 1 --state 'Build complete'
+  INFLIGHT_SESSION_ID=Beacon "$bin" brief --handoffs --json
   "$bin" add 'Review docs'
   "$bin" done Review || test "$?" = 2
   INFLIGHT_SESSION_ID=Beacon "$bin" show "$id" --json
@@ -67,6 +62,10 @@ Set `INFLIGHT_HOME` to the shared directory, and use a unique `INFLIGHT_SESSION_
 | Check and maintain | `check` flags duplicate IDs/sections, damaged metadata, invalid dates, literal session variables, oversized files or legacy headlines, credential shapes and exposed permissions. `trim` previews. Use `trim --apply` after inspection. `--dry-run` wins over `--apply`. |
 | Find Git obligations | `audit --json` previews recorded and discovered repositories. `audit --catch-up` uses recorded repositories only. `audit --apply` writes attributable findings without claiming them. See [audit rules and verification](AUDIT.md). |
 
+`handoff` and `release` can include `--state`, `--next` and repeatable `--evidence name=value` in the same ownership revision. A rejected transfer applies none of those changes. `done`, `done --reopen`, `wait` and `wait --clear` also accept `--if-revision N`.
+
+`brief --handoffs` puts assigned managed work first, then open items with an explicit wait, no owner or a confirmed ended owner in the current Git project. Without a project only assigned work qualifies. The JSON `handoff` field explains inclusion; a wait is not permission to claim another session's work.
+
 ### How the tracker stays recoverable
 
 A dated bold line in the first `## Right now` section opens an entry. Its heading stores the creator and ID. The next `inflight:` line is JSON with owner, revision, update date and optional fields. Do not hand-edit that line. A legacy entry starts at revision zero. Unfenced `status:` and `waiting on:` lines and `- [x]`, `- [ ]`, `- [~]` boxes determine lifecycle and progress on each read. A damaged record stays visible; repair it before changing its ownership.
@@ -89,28 +88,32 @@ printf '%s\n' '{"session_id":"Beacon","reason":"finished"}' | "$bin" hook sessio
 
 Use `session-start` with `startup`, `new`, `clear`, `resume` or `compact`. Startup, new and clear request bounded Git catch-up. For `pre-tool`, `post-tool` and `cwd-changed`, include absolute `cwd`. Post-tool and directory changes record the repository; pre-tool can warn once per checkout about another recent writer. A start alone does not attribute repository work. Resume resets the warning list; compaction retains it. End sets the reason and time. Hooks return 0, never issue a permission decision and do not inspect tool arguments. `--harness claude-code` wraps context as `hookSpecificOutput.additionalContext`. Use the host's actual session ID, not a permanent shell-wide value.
 
+For a host that already tracks its sessions, use `INFLIGHT_MODE=handoff`. A `session-start` event then returns the focused view or silence without writing activity or scanning Git. Other events do nothing. [OMP setup](../docs/integrations.md#omp) defers this read until the next prompt.
+
 Private JSON heartbeats live under `inflight-state/sessions`. The native reader checks Hermes `state.db` and profile databases read-only before heartbeat fallback. Compression continuations inherit ownership; delegated children do not. Unknown liveness is not proof of abandonment. The executable prints available resume commands; it never launches a session itself. Host-specific in-process behavior such as Hermes history injection remains in the existing host adapter.
 
 **Exit codes:** 0 success; 1 rejected transition, no match or failed check; 2 ambiguous selection, missing/unreadable input or usage; 3 busy/changed tracker; 4 invalid work text or forged structure; 5 suspected credential. Hook errors fail open. See [audit](AUDIT.md) for Git-specific reporting.
 
 ## Verify and compare
 
+From the repository root:
+
 ```sh
-blood check
-blood lint
-blood test progress_tests.blood journal_tests.blood
-blood build -o inflight
-python3 test_cli.py
-python3 compare.py
+make check-blood
+./bin/inflight-python --version
+python3 blood/compare.py
+python3 blood/compare.py --csv
 ```
+
+`--csv` records every timed pair. `make check-blood` builds, lints and runs the native unit tests, CLI fixtures, Git audit and staged adapter checks. Bun or Node 22.6+ runs the TypeScript callback test; without either runtime the direct protocol and shell checks still run. `make check-python` runs the original Python release checks independently of the native build.
 
 Python is needed only for these cross-process tests and the comparison against the original CLI. The tests create temporary homes and synthetic SQLite, Markdown and Git fixtures. They exercise handoff, no-op updates, stale revisions, concurrent claims and additions, malformed state, compression, hook collisions, scope, byte limits and archive recovery. The separate audit guide gives its Git checks.
 
-Local wall-time medians in milliseconds, including fresh-process startup and captured output:
+One M4 Pro Mac running macOS 27.3, Python CLI 2.1.0 under Python 3.12.16 and native CLI 2.2 built with Blood 0.0.23. Wall-time medians in milliseconds include fresh-process startup and captured output:
 
 | Work | Python CLI | Blood executable |
 |---|---:|---:|
-| `--version` | 57.47 | 3.43 |
-| `brief --all --json`, 32 managed entries | 54.68 | 4.10 |
+| `--version` | 50.59 | 3.74 |
+| `brief --all --json`, 32 managed entries | 49.28 | 4.40 |
 
 `compare.py` warms each command once, then alternates order for seven pairs. It checks all 32 IDs, owners, revisions and next steps, not byte-identical JSON formatting. Both implementations refused an ambiguous close (2), a non-owner release (1), a forged section (4) and a synthetic credential (5) without changing the tracker. These are small local measurements, not a throughput estimate or a claim of identical behavior across all inputs. The native parser and workflow code are Blood; `platform.c` binds POSIX file operations, process ancestry, clocks, random bytes, pattern matching and read-only system SQLite.

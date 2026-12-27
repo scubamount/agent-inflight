@@ -24,6 +24,15 @@ inflight hook <event>   < one JSON object on stdin
 - Text meant for the model is printed as `{"hookSpecificOutput": {"hookEventName": ..., "additionalContext": ...}}`. Claude Code passes plain stdout to the model only on `SessionStart`.
 - No permission decision is ever emitted.
 
+## Handoff mode (native CLI)
+
+With `INFLIGHT_MODE=handoff`, send a `session-start` event carrying the stable recipient ID and absolute checkout path. The CLI returns the [handoff view](reference.md#handoff-mode) in the usual host envelope, or emits nothing if no item qualifies. It does not write activity records, change ownership, run startup Git checks or process other events. The host remains responsible for determining who is active. The events table below describes normal tracking mode.
+
+```sh
+printf '%s\n' '{"session_id":"reader","cwd":"/work/project","source":"resume"}' \
+  | INFLIGHT_MODE=handoff inflight hook session-start --harness omp
+```
+
 ## Events
 
 | Event | Payload | Effect | stdout |

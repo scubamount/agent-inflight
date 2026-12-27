@@ -12,56 +12,26 @@ For example, you close Claude Code with a new file still uncommitted. Start Code
 
 Both sessions need the same local Markdown tracker. There’s no server or background process. The tracker doesn’t copy code, back up chat history or sync machines.
 
-## Native CLI with Blood
-
-Build the standalone tracker with Blood 0.0.23, Clang 16+ and the system SQLite development library. No Python or host plugin is needed for the native CLI. This example uses a disposable tracker and leaves existing hooks alone:
-
-```sh
-(
-  set -eu
-  cd blood
-  blood build -o inflight
-  bin="$PWD/inflight"
-  scratch=$(mktemp -d)
-  cd "$scratch"
-  unset INFLIGHT_FILE
-  export HOME="$scratch" INFLIGHT_HOME="$scratch" HERMES_ROOT="$scratch" HERMES_HOME="$scratch"
-  export INFLIGHT_SESSION_ID=Atlas
-  "$bin" add 'Review release' --next 'Run the smoke test' --json
-  "$bin" brief --mine
-)
-```
-
-[Native install, handoff, hooks and measured comparisons](blood/README.md) · [Native Git audit](blood/AUDIT.md) · [Handoff walkthrough](docs/index.html#blood)
-
-The installation instructions below are for the original Python distribution.
-
 ## Install
 
-For automatic pickup, install the CLI once and enable [one plugin per agent](#connect-an-agent). The CLI alone is manual. You need Git and Python 3.9+ on Linux or macOS. Keep the checkout and add `~/.local/bin` to each agent’s PATH.
-
-<details>
-<summary>Setup prompt for your agent</summary>
-
-```text
-Set up https://github.com/scubamount/agent-inflight for this agent only.
-Inspect the checkout and existing integration first. Preserve my tracker,
-settings and other plugins. Show me the install and removal steps before
-making changes. Use this host's native plugin if supported. Do not duplicate
-hooks. Tell me what to enable or trust and how to test the next session.
-```
-
-</details>
+The default `inflight` command is a native Blood executable. Build with [Blood 0.0.23](https://github.com/anomalyco/blood), Clang 16+, Make and SQLite development headers with JSON support. Git is needed for audits. The CLI itself does not need Python, a plugin or a running service.
 
 ```sh
 git clone https://github.com/scubamount/agent-inflight.git
 cd agent-inflight
-./install.sh
+make
+./bin/inflight --version
+make install PREFIX="$HOME/.local"
 export PATH="$HOME/.local/bin:$PATH"
+inflight path
+inflight init
 inflight doctor
 inflight check
-inflight path
 ```
+
+`./install.sh` is the same native install with the default `~/.local` prefix. Neither installer changes a tracker, host settings or hooks. `init` creates a missing tracker and leaves an existing one alone. Installation refuses to replace an existing command, including a Python launcher. [Choose a separate prefix or migrate an existing install](docs/install.md) before changing your PATH.
+
+For a disposable example, try the [native handoff walkthrough](blood/README.md#reproduce-a-handoff). For packaging, `make install DESTDIR="$stage" PREFIX=/usr/local` places the executable at `$stage/usr/local/bin/inflight`. Run `make check-blood` for the native tests, including staged adapter checks. [Native guide and comparisons](blood/README.md) · [Git audit](blood/AUDIT.md)
 
 ## Connect an agent
 
@@ -69,7 +39,7 @@ inflight path
 |---|---|
 | Claude Code | [Install the plugin](adapters/claude-code/README.md) and start a fresh session. Don’t also install the `settings.json` hooks. |
 | Codex CLI | [Install the plugin](adapters/codex/README.md), review and trust its commands in `/hooks`, then start another session. |
-| Hermes | [Enable the plugin](adapters/hermes/README.md) in the intended profile and start a fresh process. |
+| Hermes | The [in-process plugin](adapters/hermes/README.md) uses the separate Python distribution. The native CLI can read Hermes session databases without it. |
 | OMP, OpenCode | [Opt-in integrations](docs/integrations.md) |
 | Other harnesses | [Instruction snippet](adapters/generic/AGENTS-snippet.md) or [hook protocol](docs/hook-protocol.md) |
 
@@ -77,9 +47,7 @@ inflight path
 
 If the task is missing, check `inflight path` and `inflight me` in each agent: expect one tracker and different session IDs. If `inflight brief` shows the task, check the plugin, hook trust and PATH. A manual read doesn’t prove the plugin ran.
 
-**If it is already installed,** read the [install and removal guide](docs/install.md) first. The installer refuses to replace a launcher or environment it cannot identify as its own. Older installs have no ownership manifest.
-
-**Updating from 2.0:** update the checkout in place. Your tracker and hooks stay as they are. To also use `inflight doctor` and the removal preview, [reinstall once](docs/install.md#update-from-20).
+**If your host tracks live sessions,** launch it with `INFLIGHT_MODE=handoff` to request only handoffs instead of recording activity. [OMP](docs/integrations.md#omp) reads the tracker on the first real prompt, so a transfer made while the tab was idle can still reach the recipient.
 
 **Upgrading from 1.x:** stop all writers first. Back up the tracker and archive. Review the [1.x installation](docs/install.md#preview-and-remove) before changing any paths. Do not run 1.x and 2.x writers together: 1.x does not understand ownership transfers. Existing IDs and notes remain valid. A 1.x tag starts as both creator and owner. `claim` or `update` adds the new metadata when needed.
 
@@ -92,13 +60,13 @@ You can also transfer a task from the CLI. Inside a Git checkout, check `infligh
 export INFLIGHT_SESSION_ID=build-7
 inflight add 'Fix invoice rounding' 'Tests passed locally' --next 'Review the diff' --evidence branch=fix/rounding --json
 # Replace 4e0028 with the ID returned above.
-inflight handoff 4e0028 --to review-3 --if-revision 1
+inflight handoff 4e0028 --to review-3 --state 'Tests passed' --next 'Review the diff' --if-revision 1
 ```
 
 ```sh
 # Session B
 export INFLIGHT_SESSION_ID=review-3
-inflight brief
+inflight brief --handoffs
 inflight show 4e0028 --json
 # Check the branch and review the diff. Only then close the task.
 inflight done 4e0028
@@ -112,6 +80,7 @@ The original creator stays `build-7`. `review-3` owns the same work, including i
 
 - `inflight brief` shows your work first, then the current project and older unscoped entries. Linked worktrees share project context. Other projects show only as a count. Outside a checkout the default is global.
 - `brief --repo PATH` selects one project. `--all`, `--mine` and `--orphaned` offer other views. Use `--json` for automation. Text is limited to 6,000 bytes; use `show ID` for details that didn't fit.
+- `brief --handoffs` shows assigned work across projects and released, ended-owner or waiting items in this project. An idle owner alone does not qualify. Use `show ID` for the full notes.
 - `sessions` resolves **current** owners and live status. Hooks can warn about overlapping activity. Warnings don’t lock files.
 - `audit` checks local Git state, including dirty files, unpushed branches and stashes. `audit --apply` records attributable work left behind. It does not push, fetch, commit or restart anything. What it can’t attribute stays out of the tracker.
 - `trim` previews stale and completed work. `trim --apply` archives completed items after a grace period. Open 2.0 work can pause but stays available until closed. `log` and `show` search the archive too.
@@ -123,6 +92,10 @@ For instructions without hooks, run `npx skills add . --skill inflight-tracker` 
 ## Disconnect or remove
 
 Disconnect the plugin through its host first. If you installed a separate skill, run `npx skills remove inflight-tracker` in the project (add `-g` for user scope). To remove the CLI, run `./uninstall.sh` from the checkout to **preview** the changes. Review the plan before running `./uninstall.sh --apply`. The tracker and archive stay on disk.
+
+## Python reference
+
+From the checkout, run `./bin/inflight-python --help` with Python 3.9+ or use `make check-python` for the original release checks. [Install the reference separately](docs/install.md#python-reference) for Python backend plugins, the Hermes integration or the Claude settings merger. These do not run inside the Blood binary. No native command falls back to Python.
 
 ## Limits
 

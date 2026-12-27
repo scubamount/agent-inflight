@@ -664,19 +664,20 @@ REFUSED: revision changed (now 2); inspect the entry again</pre></details>
 <div id="setup-prompt"><div class="line"><span class="tiny">Ask your agent</span><button hidden class="copy" aria-live="polite">Copy prompt</button></div>
 <pre>Set up agent-inflight for this agent from https://github.com/scubamount/agent-inflight. Check for an existing tracker and hooks first. Show me the changes before installing the CLI and native plugin. Preserve existing settings and avoid duplicate hooks. Tell me what to enable or trust and how to test the next session.</pre></div>
 </div>
-<div class="manual"><h3>Or set it up yourself</h3><p>Use Git and Python 3.9+ on macOS or Linux. To try the tracker without installing a plugin, <a href="#blood">run the Blood example</a>.</p>
+<div class="manual"><h3>Or set it up yourself</h3><p>Build the native CLI with Blood 0.0.23, Clang 16+, Make and SQLite development headers. Use Git for audits. Codex also needs Python 3.9+. Hermes uses a separate Python plugin. To try a handoff first, <a href="#blood">run the temporary example</a>.</p>
 <div id="checkout">
 <div class="line"><span class="tiny">1. Get the code</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
 <pre>git clone https://github.com/scubamount/agent-inflight.git &amp;&amp;
 cd agent-inflight</pre>
 </div>
-<p>Keep this checkout. Put <code>~/.local/bin</code> on your PATH for each agent. If you added hooks by hand, remove them before you add a plugin.</p>
+<p>Keep the checkout for plugins. Put <code>~/.local/bin</code> on each agent’s PATH. Install the CLI only once. If it’s already there, skip the install and initialization lines. Disconnect manual hooks before adding a plugin.</p>
 <a href="https://github.com/scubamount/agent-inflight">Read the source on GitHub</a>
 <p class="next">2. Install from the checkout</p><div id="choices" aria-label="Installation target" role="group" hidden></div>
 <article class="host" data-name="Claude Code">
 <h3>Claude Code</h3><p>Start a fresh session after installation. Claude gets open work at startup and after compaction. It can flag unfinished Git work and warn about overlapping edits. Use <code>/agent-inflight:handoff</code> to hand off a task.</p>
 <div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
 <pre>./install.sh &amp;&amp;
+inflight init &amp;&amp;
 claude plugin marketplace add "$PWD" &amp;&amp;
 claude plugin install agent-inflight@inflight-local &amp;&amp;
 claude plugin details agent-inflight@inflight-local</pre>
@@ -687,6 +688,7 @@ claude plugin details agent-inflight@inflight-local</pre>
 <h3>Codex CLI</h3><p>After installation, open <code>/hooks</code> in a fresh session. Review and trust the four plugin commands. Start another session for the brief. Codex can flag unfinished Git work and warn about overlaps. Use <code>agent-inflight:inflight-handoff</code> for a transfer.</p>
 <div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
 <pre>./install.sh &amp;&amp;
+inflight init &amp;&amp;
 codex plugin marketplace add "$PWD" &amp;&amp;
 codex plugin add agent-inflight@inflight-local --json &amp;&amp;
 codex plugin list --marketplace inflight-local --json</pre>
@@ -696,10 +698,11 @@ codex plugin list --marketplace inflight-local --json</pre>
 <article class="host" data-name="Hermes">
 <h3>Hermes</h3><p>Enable the plugin in your chosen profile, then restart Hermes. The first turn gets a brief on open work. Hermes brings it back after context compression. Run <code>inflight audit</code> separately to look for unfinished Git work.</p>
 <div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
-<pre>./install.sh --hermes &amp;&amp;
+<pre>INFLIGHT_BIN_DIR="$HOME/.local/agent-inflight-python/bin" \
+  ./install-python.sh --hermes &amp;&amp;
 hermes plugins enable agent-inflight --no-allow-tool-override &amp;&amp;
 hermes plugins show agent-inflight</pre>
-<p><strong>Disconnect:</strong> Run <code>hermes plugins disable agent-inflight</code> and start a fresh process. Removing the CLI also removes the unchanged plugin link.</p>
+<p><strong>Disconnect:</strong> Run <code>hermes plugins disable agent-inflight</code> and start a fresh process. To preview removal of the Python launcher and plugin link, run <code>./uninstall-python.sh</code> with the same <code>INFLIGHT_BIN_DIR</code>.</p>
 <a href="https://github.com/scubamount/agent-inflight/blob/main/adapters/hermes/README.md">Read the Hermes guide</a>
 </article>
 <article class="host" data-name="CLI">
@@ -707,17 +710,18 @@ hermes plugins show agent-inflight</pre>
 <div class="line"><span class="tiny">From the checkout</span><button hidden class="copy" aria-live="polite">Copy commands</button></div>
 <pre>./install.sh &amp;&amp;
 export PATH="$HOME/.local/bin:$PATH" &amp;&amp;
+inflight path &amp;&amp;
+inflight init &amp;&amp;
 inflight doctor &amp;&amp;
-inflight check &amp;&amp;
-inflight path</pre>
-<p><strong>Remove:</strong> Preview <code>inflight uninstall</code>. Add <code>--apply</code> to remove unchanged files the installer owns. Installs without a manifest require manual review.</p>
+inflight check</pre>
+<p><strong>Remove:</strong> Preview <code>./uninstall.sh</code> before rebuilding. Add <code>--apply</code> to remove the matching native executable. Your tracker stays in place.</p>
 <a href="https://github.com/scubamount/agent-inflight/blob/main/docs/install.md">Read the CLI guide</a>
 </article>
 <div id="verify"><h3>Did the plugin work?</h3>
 <p>Ask your agent to save a harmless task with a distinctive next step in inflight. Confirm it saved the entry. Open a fresh chat in the same repo and ask:</p>
 <p><strong>“Before using any tools, what next step did you get in your inflight brief?”</strong></p>
 <p>The answer must name the step that you saved. Don’t tell the agent which one it was. If it’s missing, <a href="#connection-help">check the connection</a>.</p></div>
-<p class="warning">If agent-inflight is already installed, back up your tracker first. The installer won’t overwrite an installation it can’t verify.</p>
+<p class="warning">Back up your tracker before switching versions. The native installer refuses to replace an existing command. See the <a href="https://github.com/scubamount/agent-inflight/blob/main/docs/install.md">upgrade instructions</a> before updating a Python checkout.</p>
 </div></section>
 <section class="split" id="blood" aria-labelledby="blood-title">
 <div>
@@ -784,19 +788,18 @@ inflight path</pre>
 <caption>Median elapsed time in milliseconds</caption>
 <thead><tr><th scope="col">Command</th><th scope="col">Python</th><th scope="col">Blood</th></tr></thead>
 <tbody>
-<tr><th scope="row"><code>--version</code></th><td>57.47</td><td>3.43</td></tr>
-<tr><th scope="row"><code>brief --all --json</code></th><td>54.68</td><td>4.10</td></tr>
+<tr><th scope="row"><code>--version</code></th><td>50.59</td><td>3.74</td></tr>
+<tr><th scope="row"><code>brief --all --json</code></th><td>49.28</td><td>4.40</td></tr>
 </tbody>
 </table>
-<p>Each command started a fresh process on one Apple silicon Mac. After a warm-up, the runners alternated order for seven pairs. The times include startup, not plugin or chat latency.</p>
+<p>We ran the Python 2.1.0 CLI under Python 3.12.16 and the native 2.2 CLI built with Blood 0.0.23 on one M4 Pro Mac. Each command started a fresh process. After a warm-up, the runners alternated order for seven pairs. The times include startup, not plugin or chat latency.</p>
 </div>
 <div class="timing">
 <h3>What matched?</h3>
 <p>Both briefs returned the same IDs, owners, revisions and next steps for 32 synthetic tasks. Both CLIs left the tracker unchanged after an ambiguous match, a release by the wrong owner, a forged section heading and text resembling a credential.</p>
 <p>To repeat the comparison, start in the project checkout with Python 3 and Blood 0.0.23.</p>
-<pre>cd blood &amp;&amp;
-blood build -o inflight &amp;&amp;
-python3 compare.py</pre>
+<pre>make build &amp;&amp;
+python3 blood/compare.py --csv</pre>
 </div>
 </section>
 <section class="hold over" id="tracker" aria-labelledby="tracker-title">

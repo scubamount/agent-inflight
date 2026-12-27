@@ -5,12 +5,14 @@ type Event = "session-start" | "pre-tool" | "post-tool" | "session-end";
 type Fields = { source?: string; reason?: string; tool?: string; call_id?: string };
 
 export async function hook(harness: "omp" | "opencode", event: Event, sid: string, cwd: string,
-                           { source, reason, tool, call_id }: Fields): Promise<string> {
-    if (!sid || !cwd) return "";
+    { source, reason, tool, call_id }: Fields, handoffBin?: string): Promise<string> {
+    if (!sid || !cwd || (event !== "session-start" && process.env.INFLIGHT_MODE === "handoff")) return "";
     try {
         const { promise, resolve } = Promise.withResolvers<string>();
-        const child = execFile("inflight", ["hook", event, "--harness", harness], {
-            env: { ...process.env, INFLIGHT_SESSION_ID: sid },
+        const env: NodeJS.ProcessEnv = { ...process.env, INFLIGHT_SESSION_ID: sid };
+        if (handoffBin) env.INFLIGHT_MODE = "handoff";
+        const child = execFile(handoffBin ?? "inflight", ["hook", event, "--harness", harness], {
+            env,
             timeout: event === "session-start" ? 4500 : 1200,
             killSignal: "SIGKILL", maxBuffer: 32768, encoding: "utf8",
         }, (error, stdout) => resolve(error ? "" : stdout.trimEnd()));

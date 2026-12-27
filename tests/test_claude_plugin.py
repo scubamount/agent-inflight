@@ -51,7 +51,8 @@ class ClaudePlugin(unittest.TestCase):
 
             for event in hooks:
                 self.assertEqual(invoke(event, "missing"), "")
-            env["PATH"] = os.pathsep.join((str(ROOT / "bin"), str(Path(sys.executable).parent), os.defpath))
+            (Path(home) / "inflight").symlink_to(ROOT / "bin/inflight-python")
+            env["PATH"] = os.pathsep.join((home, str(Path(sys.executable).parent), os.defpath))
             self.assertEqual(invoke("PostToolUse", "writer"), "")
             out = json.loads(invoke("PreToolUse", "reader"))["hookSpecificOutput"]
             self.assertEqual(set(out), {"hookEventName", "additionalContext"})

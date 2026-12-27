@@ -41,7 +41,8 @@ class CodexPlugin(unittest.TestCase):
             self.assertEqual((cache / "hooks/inflight.py").read_bytes(), (ADAPTER / "inflight.py").read_bytes())
             env = dict(HOME=tmp, CODEX_HOME=str(home / ".codex"), PLUGIN_ROOT=str(cache),
                        INFLIGHT_HOME=tmp, PYTHONDONTWRITEBYTECODE="1",
-                       PATH=os.pathsep.join((str(ROOT / "bin"), str(Path(sys.executable).parent), os.defpath)))
+                       PATH=os.pathsep.join((tmp, str(Path(sys.executable).parent), os.defpath)))
+            (home / "inflight").symlink_to(ROOT / "bin/inflight-python")
             (home / ".git").mkdir()
             for event in ("SessionStart", "PreToolUse", "PostToolUse", "SessionEnd"):
                 command = hooks[event][0]["hooks"][0]["command"]

@@ -10,7 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-BIN = Path(__file__).resolve().parents[1] / "bin" / "inflight"
+BIN = Path(__file__).resolve().parents[1] / "bin" / "inflight-python"
 # The same CLI without the 200 ms limit on the startup scan: the recovery
 # must not depend on how fast this computer runs git.
 ROOMY = """import sys

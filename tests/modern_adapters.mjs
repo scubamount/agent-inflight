@@ -14,7 +14,31 @@ function me(env, sid) {
         `[session ${sid}]`);
 }
 
-if (host === "omp" || host === "missing") {
+if (host === "handoff") {
+    const events = {};
+    omp({ on(name, handler) { events[name] = handler; } });
+    const ctx = { cwd: directory, sessionManager: { getSessionId: () => beta, getLeafId: () => null } };
+    const prompt = (reason = "prompt", context = ctx) => events.before_agent_start({ reason }, context);
+    const write = (...args) => execFileSync("inflight", args, {
+        encoding: "utf8", env: { ...process.env, PI_SESSION_ID: alpha },
+    });
+    await events.session_start({}, ctx);
+    assert.equal(await prompt("revive"), undefined);
+    const { id } = JSON.parse(write("add", "Review release", "Private body", "--json"));
+    write("handoff", id, "--to", beta, "--next", "Inspect the release build");
+    const first = await prompt();
+    assert.equal(first.message.attribution, "agent");
+    assert.match(first.message.content, /Inspect the release build/);
+    assert.doesNotMatch(first.message.content, /Private body/);
+    assert.equal(await prompt(), undefined);
+    await events.session_compact({}, ctx);
+    assert.match((await prompt()).message.content, /Inspect the release build/);
+    const child = { ...ctx, agent: { kind: "sub" } };
+    await events.session_start({}, child);
+    assert.equal(await prompt("prompt", child), undefined);
+    assert.equal(await prompt(), undefined);
+    await events.session_shutdown({}, ctx);
+} else if (host === "omp" || host === "missing") {
     const events = {};
     omp({ on(name, handler) { events[name] = handler; } });
     const ctx = sid => ({ cwd: directory, sessionManager: { getSessionId: () => sid, getLeafId: () => null } });
@@ -45,13 +69,15 @@ if (host === "omp" || host === "missing") {
     const dispose = await opencode.setup({
         location, shell: { hook }, tool: { hook },
         session: { hook, get: async () => ({ location: { directory: process.env.HOME }, subpath: "second" }) },
-        event: { async *subscribe({ types }) {
-            if (types.includes("session.created")) yield { type: "session.created", data: { sessionID: alpha, location } };
-            created.resolve();
-            await close.promise;
-            if (types.includes("session.archived")) yield { type: "session.archived", data: { sessionID: alpha } };
-            ended.resolve();
-        } },
+        event: {
+            async *subscribe({ types }) {
+                if (types.includes("session.created")) yield { type: "session.created", data: { sessionID: alpha, location } };
+                created.resolve();
+                await close.promise;
+                if (types.includes("session.archived")) yield { type: "session.archived", data: { sessionID: alpha } };
+                ended.resolve();
+            }
+        },
     });
     await created.promise;
     const context = async sessionID => {

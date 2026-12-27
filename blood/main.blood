@@ -2,20 +2,22 @@ namespace inflight
 
 priv fn usage() -> str {
     """
-    inflight 2.1 (Blood) | shared Markdown work tracker
+    inflight 2.2 (Blood) | shared Markdown work tracker
       init | path | me | doctor | --version
       add HEAD [BODY] [--session ID] [--repo PATH] [--next STEP] [--evidence KEY=VALUE] [--supersedes ID] [--json] [--force]
-      claim ID [--from OWNER] | handoff ID --to SESSION | release ID
+      claim ID [--from OWNER]
+      handoff ID --to SESSION [--state TEXT] [--next STEP] [--evidence KEY=VALUE]...
+      release ID [--state TEXT] [--next STEP] [--evidence KEY=VALUE]...
       update ID [--state TEXT] [--next STEP] [--repo PATH] [--evidence KEY=VALUE]
       done MATCH [--reopen] | wait MATCH TEXT | wait MATCH --clear
       show MATCH [--json] | log [QUERY] [-n N]
-      brief [--session ID] [--mine|--orphaned|--repo PATH|--all] [--json]
+      brief [--session ID] [--mine|--handoffs|--orphaned|--repo PATH|--all] [--json]
       sessions [--active-min N] [--children] [--json]
       hook EVENT [--harness NAME] < event.json
       check [--max-bytes N] | trim [--apply] [--stale-days N] [--done-grace-days N]
       audit [--catch-up] [--json] [--apply] [--stale-min N]
     Set INFLIGHT_HOME for isolated state, INFLIGHT_SESSION_ID for the acting session.
-    Tracker commands take --file PATH. Preview changes with --dry-run. Ownership commands accept --if-revision N.
+    Tracker commands take --file PATH. Claim, handoff, release, update, done and wait accept --dry-run and --if-revision N.
     """
 }
 
@@ -24,7 +26,7 @@ priv fn run(args: Vec<str>) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.s
     let o = options(args)
     if !o.error.is_empty() { return refuse(2, "${o.error}; see inflight --help") }
     if o.cmd == "help" || o.cmd == "--help" || o.cmd == "-h" { output(usage())?; return 0 }
-    if o.cmd == "--version" || o.cmd == "-V" { output("inflight 2.1 (Blood)")?; return 0 }
+    if o.cmd == "--version" || o.cmd == "-V" { output("inflight 2.2 (Blood)")?; return 0 }
     let path = if has(o, "file") { expand(val(o, "file")) } else { tracker_path() }
     let root = state_root()
     if o.cmd == "hook" { hook(o, path, root)?; return 0 }

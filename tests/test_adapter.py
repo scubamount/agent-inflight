@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / "bin" / "inflight"
+BIN = ROOT / "bin" / "inflight-python"
 sys.path.insert(0, str(ROOT / "src"))
 
 from agent_inflight import adapter_claude as ac, hook, state  # noqa: E402
