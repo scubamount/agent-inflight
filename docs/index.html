@@ -270,9 +270,15 @@ blockquote{margin:14px 0 0;font-size:clamp(23px,2.2vw,32px);font-weight:700;line
 .stage>.line{align-items:baseline;gap:0 14px;white-space:nowrap}
 .meta{color:var(--sc-muted)}
 .meta:before{content:"";display:inline-block;width:8px;height:8px;margin-right:10px;background:var(--sc-accent)}
-#scrub{height:2px;margin-top:12px;background:var(--sc-rule);overflow:hidden}
-#scrub div{height:100%;background:var(--sc-accent);transform:scaleX(0);transform-origin:left}
-#journey:not(.guided) #scrub{visibility:hidden}
+#scrub{display:grid;grid-template-columns:repeat(3,1fr);margin-top:8px;border-bottom:2px solid var(--sc-rule)}
+#scrub button{color:var(--sc-muted);font:500 clamp(12px,1vw,14px)/1.3 var(--sc-font-mono)}
+#scrub button[aria-current],#scrub button:hover{color:var(--sc-accent)}
+#scrub button:focus-visible{outline-offset:-3px}
+#scrub:after{content:"";height:3px;margin-bottom:-2px;background:var(--sc-accent);transform:translateX(var(--position,0%))}
+@media screen and (prefers-reduced-motion:no-preference){
+  @keyframes receipt{from{background:var(--sc-accent);color:var(--sc-on-accent);transform:translateY(-4px)}}
+  .guided [data-change]{animation:receipt 380ms var(--sc-ease)}
+}
 /* The drawing and its headline take the room that a tall window leaves. */
 #route{width:min(100%,max(820px,calc((100svh - 460px)*3.3)));margin:12px auto 0}
 #route text,#landing text{fill:var(--sc-divider);font:500 10px var(--sc-font-mono);text-anchor:middle}
@@ -293,12 +299,11 @@ blockquote{margin:14px 0 0;font-size:clamp(23px,2.2vw,32px);font-weight:700;line
 .phase{margin:0 0 10px -.03em;font-size:clamp(26px,2.5vw,36px);line-height:.95;text-wrap:balance}
 #acts p{max-width:62ch;font-size:clamp(17px,1.45vw,22px);line-height:1.5}
 @media screen{
-  .guided #acts{grid-template-columns:minmax(0,1fr);margin-top:8px}
-  .guided #acts li{grid-area:1/1}
-  .guided #acts li:before{display:none}
-  .guided #acts p{text-wrap:balance}
-  /* A screen reader still finds all three. */
-  .guided #acts li:not([data-now]){opacity:0;pointer-events:none;-webkit-user-select:none;user-select:none}
+  .interactive #acts{grid-template-columns:minmax(0,1fr);margin-top:8px}
+  .interactive #acts li{grid-area:1/1}
+  .interactive #acts li:before{display:none}
+  .interactive #acts p{text-wrap:balance}
+  .interactive #acts li:not([data-now]){visibility:hidden}
   /* The longest headline is 12.3 em wide, and the column 1268 px at most. */
   .guided .phase{font-size:clamp(40px,min(7.2vw,calc(11svh - 12px)),102px)}
 }
@@ -309,6 +314,7 @@ dt{color:var(--sc-divider)}
 dd{margin-top:4px;color:var(--sc-muted);font:500 16px/1.5 var(--sc-font-mono);overflow-wrap:anywhere}
 [data-change]{color:var(--sc-accent)}
 .step{min-width:210px;min-height:48px;padding:0 20px;border:1px solid var(--sc-divider);font-size:16px;font-weight:600;text-align:center}
+@media print{#scrub,.step{display:none}}
 @media(hover:hover){.step:hover{border-color:var(--sc-accent)}}
 
 /* Rows that open */
@@ -601,7 +607,9 @@ footer nav{flex-wrap:wrap}
 <section class="scene" id="demo" aria-label="Example handoff">
 <div class="stage">
 <div class="line"><h2>Fix invoice rounding</h2><span class="meta">Example 2 · <span id="count">3 / 3</span></span></div>
-<div id="scrub" aria-hidden="true"><div></div></div>
+<div id="scrub" role="group" aria-label="Handoff steps" hidden>
+<button>Save</button><button>Hand off</button><button>Retry</button>
+</div>
 <svg id="route" viewBox="0 0 720 216" aria-hidden="true">
   <defs><path id="arc" d="M76 121 C215 2 505 2 644 121"/></defs>
   <path class="dots" stroke-dasharray="1.6 16.15" d="M4.2 14.5h712M4.2 32.25h712M4.2 50h712M4.2 67.75h712M4.2 85.5h712M4.2 103.25h712M4.2 121h55M643.2 121h73M4.2 138.75h712"/>
@@ -791,6 +799,10 @@ document.querySelector('dl').after(control);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const paper = matchMedia('print');
 const stage = byId('demo');
+const scrub = byId('scrub');
+const stopsUI = [...scrub.children];
+stage.classList.add('interactive');
+scrub.hidden = false;
 const arc = byId('arc');
 const lengthOfArc = arc.getTotalLength();
 const landing = byId('landing');
@@ -1274,12 +1286,16 @@ byId('commands').textContent = steps.map(s => `$ ${s.command}\n${s.result}`).joi
 // The words of a step come when its plane takes off, and the entry changes when the plane has landed.
 function render(index, landed) {
   const step = steps[landed ? index : 0];
-  byId('who').textContent = step.owner;
-  byId('rev').textContent = step.revision;
-  byId('source').classList.toggle('active', !landed);
-  byId('destination').classList.toggle('active', landed);
-  for (const id of ['who','rev']) byId(id).toggleAttribute('data-change', landed);
+  if (byId('who').textContent !== step.owner) {
+    byId('who').textContent = step.owner;
+    byId('rev').textContent = step.revision;
+    byId('source').classList.toggle('active', !landed);
+    byId('destination').classList.toggle('active', landed);
+    for (const id of ['who','rev']) byId(id).toggleAttribute('data-change', landed);
+  }
   if (index === current) return;
+  stopsUI[current]?.removeAttribute('aria-current');
+  stopsUI[index].setAttribute('aria-current', 'step');
   current = index;
   acts.forEach((act, i) => act.toggleAttribute('data-now', i === index));
   byId('count').textContent = `${index + 1} / ${steps.length}`;
@@ -1301,7 +1317,7 @@ function travel(progress) {
   byId('obsolete').setAttribute('d', `M76 121H${76 + 260 * attempt}`);
   byId('old-copy').setAttribute('transform', `translate(${76 + 232 * attempt} 121)`);
   byId('retry').style.opacity = reject;
-  byId('scrub').firstElementChild.style.transform = `scaleX(${portion(progress, 0, .75)})`;
+  scrub.style.setProperty('--position', `${100 * (distance / lengthOfArc + attempt)}%`);
 }
 
 // The marker runs over the words that matter.
@@ -1403,23 +1419,21 @@ function measure() {
 
 // The page goes to a place in a scene, or the drawing shows that step.
 function go(index) {
+  const step = steps[index];
+  byId('said').textContent = `${acts[index].textContent} Owner ${step.owner}, revision ${step.revision}.`;
   if (handoff.held) scrollTo({top:scrollY + ahead(handoff) + handoff.way * sought(handoff, stops[index]), behavior:'smooth'});
   else {
     travel(stops[index]);
     stage.scrollIntoView({block:'nearest'});
   }
 }
-stepButton.addEventListener('click', () => {
-  const next = (current + 1) % steps.length;
-  // For a screen reader. The words on the page change only when the scroll arrives.
-  byId('said').textContent = [...acts[next].children].map(part => part.textContent).join(' ');
-  go(next);
-});
+stopsUI.forEach((button, index) => button.addEventListener('click', () => go(index)));
+stepButton.addEventListener('click', () => go((current + 1) % steps.length));
 byId('fly').addEventListener('click', () => {
   stepButton.focus({preventScroll:true});
   go(1);
 });
-render(2, true);
+render(0, false);
 byId('fly').hidden = false;
 const choices = byId('choices');
 const hosts = [...document.querySelectorAll('.host')];

@@ -117,7 +117,7 @@ void main(){
   else l=(.22+.62*dif)*ao+rim*.5;
   if(kind==1u) l=smoothstep(.06,.86,clamp(l,0.,1.)); O=uvec4(uint(l*65535.+.5),kind,0,0);
 }`;
-const PRINT = HEAD + `uniform vec3 hush; uniform float slip, seed, open, run, reach, fall, stop, cover, only, paper; uniform sampler2D S; uniform usampler2D F; out vec4 O;
+const PRINT = HEAD + `uniform vec3 hush; uniform float cascade, slip, seed, open, run, reach, fall, stop, cover, only, paper; uniform sampler2D S; uniform usampler2D F; out vec4 O;
 const vec3 INK=vec3(.0314,.0431,.0510), CARBON=vec3(.2275,.2549,.2784), FLAME=vec3(1.,.4706,.2235);
 float bayer(vec2 p){ ivec2 q=ivec2(p)&7; int x=q.x^q.y, y=q.y, v=((x&1)<<5)|((y&1)<<4)|(((x>>1)&1)<<3)|(((y>>1)&1)<<2)|(((x>>2)&1)<<1)|((y>>2)&1); return (float(v)+.5)/64.; }
 // Words lie here, so the print is carbon. The change has a ragged edge, column by column.
@@ -126,7 +126,21 @@ bool quiet(vec2 c){ float k=floor(c.x/2.); return hush.y>0.&&c.x<hush.z&&c.y>=hu
 // One sample of the figure as a dot: a is the threshold between white and ink.
 vec4 dye(uvec2 v, float a, float who){
   uint kind=v.y&3u; if(kind==0u) return vec4(0); float l=float(v.x)/65535.; if(kind==1u) return vec4(l>a?vec3(1):INK,1.);
-  if(kind==3u) l=textureLod(S,vec2((who+float((v.y>>2)&3u)-1.+l)/n,float(v.y>>4)/4095.),0.).r>.5?0.:1.; else l=l>a?1.:0.; return vec4((l>.5)==(paper>.5)?INK:FLAME,1.);
+  if(kind==3u){
+    vec2 uv=vec2((who+float((v.y>>2)&3u)-1.+l)/n,float(v.y>>4)/4095.);
+    // A pair of signs shares one texture. Only the right lens falls away in columns and rises again.
+    if(cascade>=0.){
+      float t=cascade;
+      if(t>0.&&t<1.&&uv.x>.4){
+        t=clamp(1.26*t-.26*hash(vec2(floor(uv.x*50.),seed)),0.,1.);
+        float down=1.-abs(2.*t-1.);
+        uv.y-=.5*down*down;
+      }
+      uv.x=(uv.x+step(.5,t))*.5;
+    }
+    l=textureLod(S,uv,0.).r>.5?0.:1.;
+  }else l=l>a?1.:0.;
+  return vec4((l>.5)==(paper>.5)?INK:FLAME,1.);
 }
 void main(){
   vec2 c=floor(gl_FragCoord.xy); float cols=max(crew,1.), lanes=max(rows,1.); W=R.x/cols; P=R.y/lanes; H=P-tail; float col=floor(c.x/W), up=floor(c.y/P); n=cols*lanes; c.y-=up*P; O=vec4(0); if(lanes>1.&&c.y<tail) return;
@@ -164,23 +178,36 @@ const build = (gl, sources, then) => {
 };
 /** The next diver on a page has the same programs. If it waits for those of the one before, it gets them from the browser and nobody builds them twice. */
 let before = Promise.resolve();
-const NUMBERS = { zoom: 1.3, slip: 0, seed: 1, open: 1, blocks: 1, melt: 0, run: 0, tail: 0, reach: .2, fall: 0, bleed: 0, stop: 0, cover: 1, only: 0, crew: 0, rows: 1, paper: 0 };
+const NUMBERS = { zoom: 1.3, cascade: -1, slip: 0, seed: 1, open: 1, blocks: 1, melt: 0, run: 0, tail: 0, reach: .2, fall: 0, bleed: 0, stop: 0, cover: 1, only: 0, crew: 0, rows: 1, paper: 0 };
 /** ready() is called when drawings appear, also after the browser has taken the graphics away and given them back, and ready(false) if they never will. Until then draw() only remembers what it was asked for. */
 export function diver(canvas, ready) {
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: true });
   if (!gl) return null;
-  let march, print, sheet, signs, last, shape = '', body = '', low = 0, strands = '', turn = 0;
+  let march, print, sheet, signs, last, signWidth, low = 0, turn = 0;
+  // Keep separate snapshots: a lines-only pass can leave a different pose in the body.
+  const shape = {}, body = {}, strands = {}, numbers = {};
+  const changed = (saved) => { for (const k in shape) if (shape[k] !== saved[k]) return true; return false; };
   const names = (p) => Object.fromEntries(['R', 'at', 'turn', 'hush', 'look', 'low', 'most', 'S', 'F', ...Object.keys(NUMBERS)].map((n) => [n, gl.getUniformLocation(p, n)]));
   /** What the first program notes for the second one: whole numbers, a row of cells for each row of the picture, and above them the rows for the lines. */
-  const table = () => { const t = gl.createTexture(), f = gl.createFramebuffer(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); sheet = { f, size: '' }; room(1, 1); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); };
-  const room = (width, height) => { const size = `${width} ${height}`; if (sheet.size !== size) { sheet.size = size; body = strands = ''; gl.activeTexture(gl.TEXTURE1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16UI, width, height, 0, gl.RG_INTEGER, gl.UNSIGNED_SHORT, null); gl.activeTexture(gl.TEXTURE0); } gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.f); };
+  const table = () => { const t = gl.createTexture(), f = gl.createFramebuffer(); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, t); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); sheet = { f }; room(1, 1); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); };
+  const room = (width, height) => {
+    if (sheet.width !== width || sheet.height !== height) {
+      sheet.width = width; sheet.height = height; body.width = strands.width = undefined;
+      gl.activeTexture(gl.TEXTURE1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16UI, width, height, 0, gl.RG_INTEGER, gl.UNSIGNED_SHORT, null); gl.activeTexture(gl.TEXTURE0);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.f);
+  };
   const make = async () => {
     const mine = ++turn, first = before; let free; before = new Promise((r) => { free = r; }); one.ready = false; await first;
     if (mine !== turn || gl.isContextLost()) return free();
     build(gl, [FIGURE, PRINT], (made) => {
       free(); if (mine !== turn || made === undefined) return; if (!made) return ready?.(false);
-      [march, print] = made.map((p) => ({ p, u: names(p) })); gl.bindVertexArray(gl.createVertexArray()); gl.useProgram(print.p); gl.uniform1i(print.u.S, 0); gl.uniform1i(print.u.F, 1); gl.useProgram(march.p); gl.uniform1i(march.u.most, 160);
-      table();
+      [march, print] = made.map((p) => {
+        const u = names(p);
+        return { p, u, sent: {}, floats: Object.keys(NUMBERS).filter((k) => u[k]) };
+      });
+      gl.bindVertexArray(gl.createVertexArray()); gl.useProgram(print.p); gl.uniform1i(print.u.S, 0); gl.uniform1i(print.u.F, 1); gl.useProgram(march.p); gl.uniform1i(march.u.most, 160);
+      table(); signWidth = undefined;
       gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
       one.ready = true; sign(signs); paint(last ?? { width: 1, height: 1, at: [9, 9] }); ready?.();  // without a picture one empty dot is drawn, because some computers finish a program only when it draws for the first time
     });
@@ -188,9 +215,28 @@ export function diver(canvas, ready) {
   const pad = document.createElement('canvas'), x = pad.getContext('2d');
   /** The mask shows the prompt, and the geometry of a project or, with no geometry, the line of the family. A function draws the eye itself, white on the 64 by 64 grid of the mask. A crew takes a list. */
   const sign = (d) => {
-    signs = d; if (!one.ready) return; const list = [d].flat(); pad.width = 256 * list.length; pad.height = 256; x.fillStyle = '#000'; x.fillRect(0, 0, pad.width, 256); x.strokeStyle = '#fff'; x.lineCap = 'square'; x.lineJoin = 'miter'; x.miterLimit = 10;
+    signs = d; if (!one.ready) return;
+    const list = Array.isArray(d) ? d : [d], width = 256 * list.length;
+    if (pad.height !== 256) pad.height = 256;
+    if (pad.width !== width || !x.reset) pad.width = width; else x.reset();
+    x.fillStyle = '#000'; x.fillRect(0, 0, pad.width, 256); x.strokeStyle = '#fff'; x.lineCap = 'square'; x.lineJoin = 'miter'; x.miterLimit = 10;
     list.forEach((g, i) => { x.setTransform(4, 0, 0, 4, 256 * i, 0); x.lineWidth = 3.5; x.stroke(new Path2D('M12 24l7 7-7 7')); if (typeof g === 'function') g(x); else if (g) { x.translate(29, 19); x.scale(.76, .76); x.lineWidth = 3.1; x.stroke(new Path2D(g)); } else x.stroke(new Path2D('M32 38h13')); });
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pad);
+    if (signWidth === width) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pad);
+    else { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pad); signWidth = width; }
+  };
+  const fine = (v) => Math.round(v * 4096) / 4096, centre = [.5, .6], zero = [0, 0, 0], silent = [0, 0];
+  const set = ({ p, u, sent, floats }, hush) => {
+    gl.useProgram(p);
+    const { width, height, yaw, pitch, ax, ay, lx, ly, weight } = shape;
+    if (sent.width !== width || sent.height !== height) gl.uniform2f(u.R, sent.width = width, sent.height = height);
+    if (u.turn && (sent.yaw !== yaw || sent.pitch !== pitch)) gl.uniform2f(u.turn, sent.yaw = yaw, sent.pitch = pitch);
+    if (sent.ax !== ax || sent.ay !== ay) gl.uniform2f(u.at, sent.ax = ax, sent.ay = ay);
+    if (u.look && (sent.lx !== lx || sent.ly !== ly || sent.weight !== weight)) gl.uniform3f(u.look, sent.lx = lx, sent.ly = ly, sent.weight = weight);
+    if (u.hush) {
+      const end = hush[2] ?? 1e6;
+      if (sent.from !== hush[0] || sent.to !== hush[1] || sent.end !== end) gl.uniform3f(u.hush, sent.from = hush[0], sent.to = hush[1], sent.end = end);
+    }
+    for (const k of floats) if (sent[k] !== numbers[k]) gl.uniform1f(u[k], sent[k] = numbers[k]);
   };
   /**
    * width, height: cells. at: where the diver stands, in shares from the lower left. zoom, yaw, pitch: the pose.
@@ -200,19 +246,31 @@ export function diver(canvas, ready) {
    * crew: how many divers stand in a row, and rows: how many rows; look: [x, y, 0 to 1], the cell they look at. paper: 1 to print on Flame.
    * hush: [from, to, end], rows that print in carbon because words lie on them, and the column where the words end.
    * slip: 1 to 0 while rows slide. open: 0 to 1 while it arrives. blocks: 0 for an even print.
+   * cascade: with sign([old, next]) on a single diver, 0 to 1 drops the old mark and raises the new one.
    */
-  const draw = (o = {}) => { last = o; if (one.ready) paint(o); }, fine = (v) => Math.round(v * 4096) / 4096, paint = ({ width = canvas.width, height = canvas.height, at = [.5, .6], yaw = .2, pitch = .02, look = [0, 0, 0], hush = [0, 0], ...o }) => {
-    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-    yaw = fine(yaw); pitch = fine(pitch); look = [Math.round(look[0] * 4) / 4, Math.round(look[1] * 4) / 4, fine(look[2])];  // a head that turns by less than a fortieth of a cell stands still, or it would be made again for a long time after nobody sees a difference
-    const all = { ...NUMBERS, ...o }, set = ({ p, u }) => { gl.useProgram(p); gl.uniform2f(u.R, width, height); gl.uniform2f(u.turn, yaw, pitch); gl.uniform2f(u.at, ...at); gl.uniform3f(u.look, ...look); gl.uniform3f(u.hush, hush[0], hush[1], hush[2] ?? 1e6); for (const k in NUMBERS) if (u[k]) gl.uniform1f(u[k], all[k]); };
+  const draw = (o = {}) => { last = o; if (one.ready) paint(o); };
+  const paint = (o) => {
+    const { width = canvas.width, height = canvas.height, at = centre, yaw = .2, pitch = .02, look = zero, hush = silent } = o;
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    for (const k in NUMBERS) { const value = o[k]; numbers[k] = value === undefined ? NUMBERS[k] : value; }
+    shape.width = width; shape.height = height; shape.ax = at[0]; shape.ay = at[1];
+    // Ignore turns smaller than a fortieth of a cell, including the last steps of an easing curve.
+    shape.yaw = fine(yaw); shape.pitch = fine(pitch);
+    shape.lx = Math.round(look[0] * 4) / 4; shape.ly = Math.round(look[1] * 4) / 4; shape.weight = fine(look[2]);
+    shape.zoom = numbers.zoom; shape.tail = numbers.tail; shape.crew = numbers.crew; shape.rows = numbers.rows; shape.blocks = numbers.blocks > .5;
     // The figure and the start of its lines stay as they are until something changes that they depend on. Where the lines begin at this melt, the figure is not needed, and when they draw back it is made again with some room.
-    const { melt } = all; shape = `${[width, height, at, yaw, pitch, look, all.zoom, all.tail, all.crew, all.rows, all.blocks > .5]}`; const whole = all.only < 1.5 && (body !== shape || melt < low), start = `${shape} ${melt} ${all.bleed}`, lines = melt >= 0 && strands !== start;
+    const { melt, bleed, rows } = numbers, whole = numbers.only < 1.5 && (changed(body) || melt < low);
+    const lines = melt >= 0 && (strands.melt !== melt || strands.bleed !== bleed || changed(strands));
     if (whole || lines) {
-      set(march);
-      room(width, height + 2 * all.rows); if (whole) { low = melt < 0 ? -1 : Math.max(0, melt - .06); body = shape; } if (lines) strands = start;
-      gl.uniform1f(march.u.low, low); const from = whole ? 0 : height; gl.viewport(0, from, width, (lines ? height + 2 * all.rows : height) - from); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      set(march, hush);
+      room(width, height + 2 * rows);
+      if (whole) { low = melt < 0 ? -1 : Math.max(0, melt - .06); Object.assign(body, shape); }
+      if (lines) { Object.assign(strands, shape); strands.melt = melt; strands.bleed = bleed; }
+      if (march.sent.low !== low) gl.uniform1f(march.u.low, march.sent.low = low);
+      const from = whole ? 0 : height; gl.viewport(0, from, width, (lines ? height + 2 * rows : height) - from); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
-    set(print); gl.viewport(0, 0, width, height); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    set(print, hush); gl.viewport(0, 0, width, height); gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   const one = { draw, sign, ready: false };
   // A phone can take the graphics away from a page in the background. When it gives them back, the picture is made again.

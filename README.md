@@ -2,13 +2,13 @@
 
 # agent-inflight
 
-**Open a new chat and ask “Where did we leave off?”** Once you enable the plugin, Claude Code, Codex or Hermes automatically gets a brief on open work when a session starts. You don’t need to paste the previous conversation or run a command to load it.
+**Open a new chat and ask “Where did we leave off?”** With the plugin enabled, Claude Code, Codex or Hermes starts each session with a brief from one local Markdown file. You don’t have to paste the previous conversation or run a command to load it.
 
-For example, you close Claude Code with a new file still uncommitted. Start Codex in the same repo. Even without a handoff note, its startup check can flag the unfinished Git work. Ask Codex to inspect the change. If the previous agent also saved “Review the diff,” the next session gets that step in its brief.
+Close Claude Code with an uncommitted file. Start Codex in the same repo. It can flag the unfinished change, but Git can’t tell it you wanted a review. Save “Review the diff” as the next step and it appears in the brief. [Hand off the review](#hand-off-the-review) to transfer ownership too.
 
 [Connect your agent](#connect-an-agent) · [Watch a handoff](https://scubamount.github.io/agent-inflight/#demo) · [Open the local walkthrough](docs/index.html)
 
-**What runs automatically?** The plugins provide the brief. Claude Code and Codex also check recorded repos for Git work they can attribute to a past session. The check has a time limit and skips ambiguous changes. Hermes restores the brief after context compression; its Git audit is separate. Ask your agent to save decisions and next steps that Git can’t infer. A brief never transfers ownership by itself.
+**What runs automatically?** The plugins provide the brief. Claude Code and Codex also check recorded repos for Git work they can attribute to a past session. The check has a time limit and skips ambiguous changes. Hermes restores the brief after context compression; its Git audit is separate. A brief never transfers ownership by itself.
 
 Both sessions need the same local Markdown tracker. There’s no server or background process. The tracker doesn’t copy code, back up chat history or sync machines.
 
