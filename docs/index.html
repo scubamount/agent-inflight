@@ -89,18 +89,18 @@ nav a{padding-inline:12px}
 .brand img{width:44px;height:44px}
 
 /* The scenes: four parts of the page stand still while it goes on, and the scroll plays them. Such a part is sticky in a box that is --w windows longer. What is taller than the window stands with its lower end in it.
-   After .over the next part comes up over the scene that still stands there. So that box is one window longer again, and before that the scene rests for two fifths of one.
+   After .over the next part comes up over the scene that still stands there. That box is one window longer again. The reading time is part of --w.
    The script gives .guided to a scene that has room. Without it, with less motion, in a low window and on paper nothing holds, and each scene shows its end. */
 .hold,.rim{position:relative}
 /* The edge of dots of a part that comes up. Where the part above does not hold, the dots would lie over its controls. */
 .hold:not(.guided)+.rim{display:none}
-#first{--w:1.6;--band:clamp(40px,5.4vw,96px)}
-#pickup{--w:1.1}
-#journey{--w:3.5}
-#tracker{--w:1.4}
+#first{--w:.95;--band:clamp(40px,5.4vw,96px)}
+#pickup{--w:.55}
+#journey{--w:2.4}
+#tracker{--w:1}
 @media screen{
   .hold.guided{height:calc(var(--tall,100svh) + var(--w)*100svh);overflow-anchor:none}
-  .over.guided{height:calc(var(--tall,100svh) + (var(--w) + 1.4)*100svh);margin-bottom:-100svh}
+  .over.guided{height:calc(var(--tall,100svh) + (var(--w) + 1)*100svh);margin-bottom:-100svh}
   .guided>.scene{position:sticky;top:min(0px,100svh - var(--tall,100svh));min-height:100svh;align-content:center}
   /* On a phone the window gets higher when the address bar goes. Then the band of flags goes on below the first screen. */
   #first.guided{background:linear-gradient(var(--sc-accent) 0 0) 100% 0/var(--band) 100% no-repeat}
@@ -298,12 +298,12 @@ blockquote{margin:14px 0 0;font-size:clamp(23px,2.2vw,32px);font-weight:700;line
 #acts [data-now]:before{color:var(--sc-accent)}
 .phase{margin:0 0 10px -.03em;font-size:clamp(26px,2.5vw,36px);line-height:.95;text-wrap:balance}
 #acts p{max-width:62ch;font-size:clamp(17px,1.45vw,22px);line-height:1.5}
-@media screen{
+@media screen and (prefers-reduced-motion:no-preference){
   .interactive #acts{grid-template-columns:minmax(0,1fr);margin-top:8px}
   .interactive #acts li{grid-area:1/1}
   .interactive #acts li:before{display:none}
   .interactive #acts p{text-wrap:balance}
-  .interactive #acts li:not([data-now]){visibility:hidden}
+  .interactive #acts li:not([data-now]){opacity:0;pointer-events:none;user-select:none}
   /* The longest headline is 12.3 em wide, and the column 1268 px at most. */
   .guided .phase{font-size:clamp(40px,min(7.2vw,calc(11svh - 12px)),102px)}
 }
@@ -434,7 +434,18 @@ footer nav{flex-wrap:wrap}
   #landing text{font-size:14.5px}
   #tracker h2{font-size:calc(var(--column)/6.3)}
 }
-@media(max-width:780px) and (max-height:600px){.stage{padding-block:10px}#route{margin-block:8px 18px}dl{margin:10px 0}}
+@media(max-height:700px){
+  .guided .stage{padding-block:14px}
+  .guided #route{width:min(100%,max(720px,calc((100svh - 460px)*3.3)))}
+}
+@media(max-width:780px) and (max-height:600px){
+  .stage,.guided .stage{padding-block:6px}
+  #scrub{margin-top:2px}
+  #route{margin-block:8px 18px}
+  .phase{margin-bottom:6px}
+  .record{margin-top:6px}
+  dl{margin:6px 0;row-gap:6px}
+}
 @media(max-width:470px){.meta{font-size:13px}.meta:before{margin-right:7px}.line .tiny{letter-spacing:0}#pickup figcaption{gap:0 .4em;letter-spacing:0}#route text{font-size:22px;translate:0 20px}#route .who{font-size:34px;translate:0 13px}}
 @media(max-width:370px){
   header{gap:12px}
@@ -462,7 +473,6 @@ footer nav{flex-wrap:wrap}
   }
 }
 @media(prefers-reduced-motion:no-preference){
-  html{scroll-behavior:smooth}
   /* The dots of the last screen stand below the last question. On a phone they are half as high. */
   @media screen and (forced-colors:none){
     #questions{padding-bottom:calc(min(190px,20svh) + 40px)}
@@ -485,10 +495,11 @@ footer nav{flex-wrap:wrap}
   .arrive{animation:arrive var(--sc-motion-reveal) var(--sc-ease) var(--delay,0ms) both}
   .waiting{opacity:0;animation:none}
   @keyframes arrive{from{opacity:0;translate:0 19px}}
-  .host:not([hidden]) :is(h3,pre),.questions details[open] p,.guided [data-now]{animation:unpack var(--sc-motion-panel) var(--sc-ease)}
+  .host:not([hidden]) :is(h3,pre),.questions details[open] p{animation:unpack var(--sc-motion-panel) var(--sc-ease)}
   @keyframes unpack{from{opacity:.55;translate:0 9px}}
   a,button,summary,summary:after{transition:color var(--sc-motion-fast),background-color var(--sc-motion-fast),border-color var(--sc-motion-fast),transform var(--sc-motion-fast)}
   .station,dd{transition:fill var(--sc-motion-fast),stroke var(--sc-motion-fast),color var(--sc-motion-fast)}
+  #scrub button{transition-property:transform}
   .button svg{transition:translate var(--sc-motion-fast) var(--sc-ease)}
   .button:active,button:active{transform:translateY(1px)}
   @media(hover:hover){.button:hover svg{translate:3px 0}summary:hover:after{transform:scale(1.18)}}
@@ -814,46 +825,31 @@ let queued = false;
 let lastProgress, lastFold, lastDrop;
 
 // The scenes. Each one stands still in a box that is longer than it, and the scroll plays it from 0 to 1.
-// It follows the scroll like an eye follows a hand: quickly, and never faster than the whole way in `pace` seconds. So after a fling people still see every step.
-// While the page still moves it may be 2.4 times as fast, and 2.8 times when it is behind, so that somebody who scrolls on and on sees how it ends.
-// done: from where to where a scene shows something finished. When the scroll rests between two of these, the scene plays on to the next one, the whole way in `own` seconds.
+// Each interval leaves time to read a finished result. Only a stop between results plays on.
 const scenes = [
-  ['first', 1.4, 3.2, [[0, .02], [.58, 1]]],
-  ['pickup', 1.2, 3, [[.34, 1]]],
-  ['journey', 2.6, 7, [[.08, .21], [.43, .62], [.75, 1]]],
-  ['tracker', 1.5, 3.5, [[.72, 1]]],
-].map(([id, pace, own, done]) => ({box:byId(id), part:byId(id).querySelector('.scene'), pace, own, done}));
+  ['first', [[0, .02], [.76, 1]]],
+  ['pickup', [[.54, 1]]],
+  ['journey', [[.08, .21], [.43, .62], [.82, 1]]],
+  ['tracker', [[.84, 1]]],
+].map(([id, done]) => ({box:byId(id), part:byId(id).querySelector('.scene'), done}));
 const [poster, chat, handoff, tracker] = scenes;
-let scrolled = 0, resting;
+let resting;
 // How far below this moment a scene comes to a stand. Its part can be taller than the window, and then it stands with its lower end in it.
 const ahead = ({box, top}) => box.getBoundingClientRect().top - top;
 // Where a scene is for a place of the scroll. The scroll rested at `from`, and the scene has played on to `on`. What is left of the way then plays what is left of the scene.
 const reached = ({from, on}, goal) => !on ? goal : goal > from ? on + (goal - from) * (1 - on) / (1 - from) : from ? goal * on / from : on;
-// The other way round: the place of the scroll for a place in the scene.
-const sought = ({from, on}, spot) => !on ? spot : spot > on ? from + (spot - on) * (1 - from) / (1 - on) : spot * from / on;
-// True while a scene still has to catch up. A jump to another place is no fling, and shows its place at once.
-function follow(scene, seconds, now) {
+// Ease short movements only. A fling must not queue old captions behind the reader.
+function follow(scene, seconds) {
   const start = ahead(scene), {way} = scene;
   const goal = portion(-start, 0, way);
-  const away = start > innerHeight || start + scene.box.offsetHeight < 0;
-  const jump = scene.goal === undefined || away || Math.abs(goal - scene.goal) * way > innerHeight * 1.2;
-  const moving = now - scrolled < 150;
-  // Back at its start a scene follows the scroll again from its beginning.
+  const jump = scene.goal === undefined || Math.abs(goal - scene.goal) * way > innerHeight * .75;
   if (jump || start > innerHeight * .15 || !goal && scene.from) scene.on = 0;
-  if (jump || Math.abs(goal - scene.goal) > .0005) scene.alone = false;
+  if (jump || goal !== scene.goal) scene.alone = false;
   scene.goal = goal;
   const end = reached(scene, goal);
-  if (jump) Object.assign(scene, {now:end, until:0});
-  const was = scene.now;
-  // The page moves on, and the scene is behind.
-  const late = moving && end - was > .12;
-  const most = seconds / (scene.alone && end > was ? scene.own : scene.pace) * (late ? 2.8 : moving ? 2.4 : 1);
-  scene.now += Math.min(most, Math.max(-most, (end - was) * (1 - Math.exp(-seconds / .075))));
-  if (Math.abs(end - scene.now) < .0005) scene.now = end;
-  // On its way to a later result it stops for a moment at each one, so that people see all of them after a fling too. When it is late it stops only at the first one. Otherwise the next part would cover the last one.
-  const result = scene.done.slice(0, late ? 1 : -1).find(([from, to]) => to < 1 && was < from && scene.now > from);
-  if (result) Object.assign(scene, {now:result[0], until:now + (moving ? 200 : 500)});
-  else if (now < scene.until && scene.now > was) scene.now = was;
+  const gap = end - scene.now;
+  if (jump || Math.abs(gap) < .0005 || !scene.alone && Math.abs(gap) > .3) scene.now = end;
+  else scene.now += gap * (1 - Math.exp(-seconds / (scene.alone ? .085 : .05)));
   return scene.now !== end;
 }
 // The scroll rests. Nobody should look at half of something, so the scene that stands there plays on to its next result. The page does not move.
@@ -861,14 +857,14 @@ function playOn() {
   for (const scene of scenes) {
     if (!scene.held || scene.goal === undefined || scene.goal === 1 || ahead(scene) > 2) continue;
     const here = reached(scene, scene.goal);
-    if (scene.done.some(([from, to]) => here > from - .006 && here <= to)) continue;
+    if (scene.done.some(([from, to]) => here >= from && here < to)) continue;
     Object.assign(scene, {from:scene.goal, on:scene.done.find(([from]) => from > here)[0], alone:true});
     schedule();
   }
 }
 function rest() {
   clearTimeout(resting);
-  resting = setTimeout(playOn, 320);
+  resting = setTimeout(playOn, 220);
 }
 
 // The first screen. The drawing in the page is the model, and this prints it: one pixel for each cell, shaded with ordered dots.
@@ -1171,7 +1167,7 @@ function trickle(seconds) {
   if (!pour || gone > 1.5) return false;
   const step = poster.now;
   const run = poster.held && gone <= 0 && step < .8 ? 1 : 2;
-  const goal = run === 1 ? {rest:1, reach:portion(step, .04, .3), fall:portion(step, .3, .54), hold:1 - portion(step, 0, .09)}
+  const goal = run === 1 ? {rest:1, reach:portion(step, .04, .3), fall:portion(step, .3, .76), hold:1 - portion(step, 0, .09)}
     : {rest:poster.held ? portion(gone, 0, .08) : 1, reach:portion(gone, .02, .5), fall:portion(gone, .5, .98), hold:poster.held ? 0 : 1 - portion(gone, 0, .16)};
   // Between the two no line hangs.
   if (poster.held && run !== flow.run) Object.assign(flow, run === 1 ? {rest:1, reach:1, fall:1, hold:0} : {rest:0, reach:0, fall:0, hold:0});
@@ -1307,10 +1303,10 @@ function travel(progress) {
   lastProgress = progress;
   const distance = portion(progress, .21, .37) * lengthOfArc;
   const point = arc.getPointAtLength(distance);
-  const attempt = portion(progress, .62, .7);
-  const reject = portion(progress, .68, .7);
+  const attempt = portion(progress, .62, .76);
+  const reject = portion(progress, .73, .76);
   render(progress >= .62 ? 2 : progress >= .21 ? 1 : 0, progress >= .37);
-  mark(acts[current], portion(progress, ...[[.02, .08], [.37, .43], [.7, .75]][current]));
+  mark(acts[current], portion(progress, ...[[.02, .08], [.37, .43], [.76, .82]][current]));
   byId('courier').setAttribute('transform', `translate(${point.x} ${point.y}) rotate(${distance / lengthOfArc * 54 - 10})`);
   byId('trail').setAttribute('stroke-dasharray', `${distance} 1000`);
   byId('attempt').style.opacity = portion(attempt, 0, .18);
@@ -1328,28 +1324,28 @@ function answer(progress) {
   const height = innerHeight - chat.part.querySelector('blockquote').getBoundingClientRect().top;
   chat.part.style.setProperty('--said', Math.max(portion(height, innerHeight * .03, innerHeight * .18), portion(progress, 0, .06)));
   chat.part.style.setProperty('--known', Math.max(portion(height, innerHeight * .18, innerHeight * .32), portion(progress, .02, .1)));
-  mark(chat.part, portion(progress, .1, .34));
+  mark(chat.part, portion(progress, .04, .54));
 }
 
 function paint(now) {
   queued = false;
   const seconds = lastFrame ? Math.min(.05, (now - lastFrame) / 1000) : .016;
   let running = false;
-  for (const scene of scenes) if (scene.held && follow(scene, seconds, now)) running = true;
+  for (const scene of scenes) if (scene.held && follow(scene, seconds)) running = true;
   const height = document.documentElement.clientHeight;
   const plane = flight.getBoundingClientRect();
   const file = landing.getBoundingClientRect();
   // The page slows down at both ends (crew.css). So these two are read from the page itself: how far it still moves, and where the plane is at rest.
   const end = document.querySelector('body > footer').getBoundingClientRect().bottom - height;
   const rest = plane.top - document.querySelector('body > header').getBoundingClientRect().top;
-  const fold = still() ? 0 : poster.held ? portion(poster.now, .02, .4) : portion(-plane.top, -Math.min(rest, plane.height * .3), plane.height * .42);
+  const fold = still() ? 0 : poster.held ? portion(poster.now, .02, .62) : portion(-plane.top, -Math.min(rest, plane.height * .3), plane.height * .42);
   // Finish even when the footer prevents the file from reaching the viewport centre.
   const room = Math.max(1, Math.min(height * .32, end + height - file.bottom));
-  const drop = still() ? 1 : tracker.held ? portion(tracker.now, .03, .6) : portion(height - file.bottom, 0, room);
+  const drop = still() ? 1 : tracker.held ? portion(tracker.now, .03, .7) : portion(height - file.bottom, 0, room);
 
   travel(handoff.held ? handoff.now : stops[current]);
   if (chat.held) answer(chat.now);
-  if (tracker.held) mark(tracker.part, portion(tracker.now, .6, .72));
+  if (tracker.held) mark(tracker.part, portion(tracker.now, .7, .84));
   if (fold !== lastFold || unfolding) {
     lastFold = fold;
     byId('bottom').setAttribute('transform', `translate(0 ${145 - 72 * fold})`);
@@ -1387,7 +1383,7 @@ function measure() {
     scene.held = !still() && CSS.supports('height','1svh') && (scene === handoff ? height - stage.firstElementChild.offsetHeight >= 48 : height >= 620);
     box.classList.toggle('guided', scene.held);
     if (scene === poster) document.body.classList.toggle('poster', scene.held);
-    // The next part covers as much of the box as the margin at its end takes back: one window. Before that the scene rests for two fifths of one.
+    // The next part covers as much of the box as the margin at its end takes back: one window.
     const cover = Math.max(0, -parseFloat(getComputedStyle(box).marginBottom));
     let tall = part.offsetHeight;
     // On a phone this scene is taller than the window, and its headline goes up out of it. It stands where no line of that is cut.
@@ -1398,7 +1394,7 @@ function measure() {
       if (gone > 0 && gone * line < offsetHeight) tall += (Math.ceil(gone) - gone) * line;
     }
     box.style.setProperty('--tall', `${tall}px`);
-    const way = box.offsetHeight - tall - cover * 1.4;
+    const way = box.offsetHeight - tall - cover;
     // The address bar of a phone also changes the window. Then a scene goes on as before.
     if (way !== scene.way) scene.goal = undefined;
     scene.way = way;
@@ -1421,11 +1417,13 @@ function measure() {
 function go(index) {
   const step = steps[index];
   byId('said').textContent = `${acts[index].textContent} Owner ${step.owner}, revision ${step.revision}.`;
-  if (handoff.held) scrollTo({top:scrollY + ahead(handoff) + handoff.way * sought(handoff, stops[index]), behavior:'smooth'});
-  else {
-    travel(stops[index]);
-    stage.scrollIntoView({block:'nearest'});
-  }
+  travel(stops[index]);
+  if (handoff.held) {
+    // Direct selection starts a fresh timeline, even if a previous stop played ahead.
+    handoff.goal = undefined;
+    scrollTo({top:scrollY + ahead(handoff) + handoff.way * stops[index], behavior:'instant'});
+    schedule();
+  } else stage.scrollIntoView({block:'nearest'});
 }
 stopsUI.forEach((button, index) => button.addEventListener('click', () => go(index)));
 stepButton.addEventListener('click', () => go((current + 1) % steps.length));
@@ -1433,7 +1431,7 @@ byId('fly').addEventListener('click', () => {
   stepButton.focus({preventScroll:true});
   go(1);
 });
-render(0, false);
+render(2, true);
 byId('fly').hidden = false;
 const choices = byId('choices');
 const hosts = [...document.querySelectorAll('.host')];
@@ -1474,7 +1472,6 @@ addEventListener('focusin', ({target}) => {
   if (scene && target.matches(':focus-visible') && !target.contains(document.elementFromPoint(left + width / 2, top + height / 2)) && ahead(scene) + scene.way < 0) scrollTo({top:scrollY + ahead(scene) + scene.way, behavior:'instant'});
 });
 addEventListener('scroll', () => {
-  scrolled = performance.now();
   schedule();
   rest();
 }, {passive:true});
