@@ -24,6 +24,12 @@ inflight hook <event>   < one JSON object on stdin
 - Text meant for the model is printed as `{"hookSpecificOutput": {"hookEventName": ..., "additionalContext": ...}}`. Claude Code passes plain stdout to the model only on `SessionStart`.
 - No permission decision is ever emitted.
 
+## Codex bridge
+
+`inflight codex-hook` maps `SessionStart`, `PreToolUse`, `PostToolUse` and `SessionEnd` to protocol v1. It sends only the session ID, working directory and event metadata to `inflight hook EVENT --harness codex`. A fork starts a new session. The child gets 4.5 seconds on start and 1.2 seconds otherwise. Only a successful brief or warning returns `hookSpecificOutput.additionalContext`. An invalid event or failed child gives silence and exit 0.
+
+The same command selects the Python bridge on a Python installation. Keep that checkout and its `adapters/codex/inflight.py` in place.
+
 ## Handoff mode (native CLI)
 
 With `INFLIGHT_MODE=handoff`, send a `session-start` event carrying the stable recipient ID and absolute checkout path. The CLI returns the [handoff view](reference.md#handoff-mode) in the usual host envelope, or emits nothing if no item qualifies. It does not write activity records, change ownership, run startup Git checks or process other events. The host remains responsible for determining who is active. The events table below describes normal tracking mode.

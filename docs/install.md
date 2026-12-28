@@ -14,8 +14,11 @@ inflight init
 inflight doctor
 ```
 
-`./install.sh` builds and installs the same native executable. Neither command
-needs Python or activates a host integration. The installed executable works
+`./install.sh` tries this build first. If it cannot build or run, it uses
+[the Python installer](#python-reference) in the same bin directory instead.
+Keep the checkout for Python. Use `inflight --version` to see which you got.
+The installer never retries an installation error with a different program.
+`make install` and `DESTDIR` require a native build. The native executable works
 without the checkout. `init` creates the tracker if missing. Set `INFLIGHT_HOME`
 before `init` and in your agents to select another data directory. Check
 `inflight path` first, especially if you have a Hermes profile.
@@ -31,8 +34,9 @@ PREFIX="$HOME/.local" ./uninstall.sh
 PREFIX="$HOME/.local" ./uninstall.sh --apply
 ```
 
-The script only removes a regular file identical to the checkout's built
-binary. It refuses symlinks, missing builds and changed files. Preview and
+For a Python launcher symlink, `uninstall.sh` runs the Python removal preview
+or applies it with `--apply`. For a native install it removes only a regular
+file identical to the checkout's built binary. Preview and
 remove the old binary **before** rebuilding to upgrade. If the build is
 gone, review the installed command manually. Keep the tracker, archive and
 state directory. The installer never replaces an existing command.

@@ -38,7 +38,8 @@ class NativeAdapter(TypeScriptHost):
         return result.stdout.strip()
 
     def test_staged_cli_and_removal(self):
-        self.assertIn("Blood", self.run_cmd([self.cli, "--version"], PATH=""))
+        version = (ROOT / "VERSION").read_text().strip()
+        self.assertEqual(self.run_cmd([self.cli, "--version"], PATH=""), f"inflight {version} (Blood)")
         self.assertEqual(self.run_cmd(["inflight", "me"], PI_SESSION_ID="inner"), "[session inner]")
         self.run_cmd([self.cli, "init"])
         tracker = self.home / "inflight.md"

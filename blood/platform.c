@@ -88,8 +88,12 @@ int inflight_lock(const char *p, size_t n, int attempts) {
         return fd;
       if (errno != EWOULDBLOCK && errno != EAGAIN)
         break;
+      if (--attempts <= 0) {
+        close(fd);
+        return -2; /* Only a contended lock is worth retrying. */
+      }
       usleep(20000);
-    } while (--attempts > 0);
+    } while (1);
   }
   close(fd);
   return -1;

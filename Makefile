@@ -30,6 +30,8 @@ check-blood: build
 	cd blood && $(PY) test_handoffs.py
 	cd blood && bash audit_cli_tests.sh ./inflight
 	$(PY) tests/test_native_adapter.py
+	$(PY) tests/test_codex_plugin.py CodexPlugin.test_cached_hooks_match_adapter_and_run
+	$(PY) blood/compare_codex.py
 
 check-python: check
 
@@ -40,7 +42,7 @@ test:
 	env -u PYTHONPATH $(PY) tests/test_site.py
 	env -u PYTHONPATH $(PY) tests/test_install.py
 	env -u PYTHONPATH $(PY) tests/test_claude_plugin.py
-	env -u PYTHONPATH $(PY) tests/test_codex_plugin.py
+	env -u PYTHONPATH $(PY) tests/test_codex_plugin.py CodexPlugin.test_marketplace_and_skill CodexPlugin.test_cached_python_reference CodexPlugin.test_cached_hooks_with_fallback_cli
 	env -u PYTHONPATH $(PY) tests/test_derived.py
 	env -u PYTHONPATH $(PY) tests/test_work.py
 	env -u PYTHONPATH $(PY) tests/test_brief_v2.py

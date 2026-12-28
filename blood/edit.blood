@@ -95,7 +95,7 @@ priv fn add_entry(o: Options, path: str, root: str) -> u8 needs { Native, std.sy
     let dir = std.path.parent(path) ?? "."
     std.sys.Fs.make_dir_all(dir)?
     let fd = Native.lock(path, 250)
-    if fd < 0 { return refuse(3, "tracker busy; retry") }
+    if fd < 0 { return lock_error(fd) }
     defer Native.unlock(fd)
     for _ in 0..3 {
         let before = Native.stamp(path)
@@ -161,7 +161,7 @@ priv fn edit_entry(o: Options, path: str, root: str) -> u8 needs { Native, std.s
     }
     if Native.stamp(path) == 0 { return refuse(1, "tracker missing; run inflight init") }
     let fd = Native.lock(path, 250)
-    if fd < 0 { return refuse(3, "tracker busy; retry") }
+    if fd < 0 { return lock_error(fd) }
     defer Native.unlock(fd)
     let before = Native.stamp(path)
     if before == 0 || before == std.u64.MAX { return refuse(1, "tracker missing or not a regular file") }

@@ -2,7 +2,7 @@ namespace inflight
 
 priv fn usage() -> str {
     """
-    inflight 2.2 (Blood) | shared Markdown work tracker
+    inflight 2.1.1 (Blood) | shared Markdown work tracker
       init | path | me | doctor | --version
       add HEAD [BODY] [--session ID] [--repo PATH] [--next STEP] [--evidence KEY=VALUE] [--supersedes ID] [--json] [--force]
       claim ID [--from OWNER]
@@ -14,6 +14,7 @@ priv fn usage() -> str {
       brief [--session ID] [--mine|--handoffs|--orphaned|--repo PATH|--all] [--json]
       sessions [--active-min N] [--children] [--json]
       hook EVENT [--harness NAME] < event.json
+      codex-hook < codex-event.json
       check [--max-bytes N] | trim [--apply] [--stale-days N] [--done-grace-days N]
       audit [--catch-up] [--json] [--apply] [--stale-min N]
     Set INFLIGHT_HOME for isolated state, INFLIGHT_SESSION_ID for the acting session.
@@ -26,7 +27,7 @@ priv fn run(args: Vec<str>) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.s
     let o = options(args)
     if !o.error.is_empty() { return refuse(2, "${o.error}; see inflight --help") }
     if o.cmd == "help" || o.cmd == "--help" || o.cmd == "-h" { output(usage())?; return 0 }
-    if o.cmd == "--version" || o.cmd == "-V" { output("inflight 2.2 (Blood)")?; return 0 }
+    if o.cmd == "--version" || o.cmd == "-V" { output("inflight 2.1.1 (Blood)")?; return 0 }
     let path = if has(o, "file") { expand(val(o, "file")) } else { tracker_path() }
     let root = state_root()
     if o.cmd == "hook" { hook(o, path, root)?; return 0 }
@@ -41,7 +42,7 @@ priv fn run(args: Vec<str>) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.s
     if o.cmd == "init" {
         std.sys.Fs.make_dir_all(std.path.parent(path) ?? ".")?
         let fd = Native.lock(path, 250)
-        if fd < 0 { return refuse(3, "tracker busy; retry") }
+        if fd < 0 { return lock_error(fd) }
         defer Native.unlock(fd)
         if Native.stamp(path) == std.u64.MAX { return refuse(2, "expected a regular file") }
         if Native.stamp(path) != 0 { output("$path exists, left alone")?; return 0 }
@@ -81,6 +82,16 @@ priv fn run(args: Vec<str>) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.s
 pub fn main() -> u8 {
     provide { std.sys.Host, Native } {
         let args = std.os.args()
+        if args.len() == 1 && args[0] == "codex-hook" {
+            // No adapter failure may become a tool veto.
+            codex_hook() catch {
+                std.json.Bad { .. } => return 0,
+                std.sys.IoError { .. } => return 0,
+                std.Malformed { .. } => return 0,
+                std.NotFound {} => return 0,
+            }
+            return 0
+        }
         let hook = (args.get_cloned(0) ?? "") == "hook"
         let result: Option<u8> = try run(args)
         if hook { return 0 }

@@ -1,0 +1,74 @@
+namespace inflight
+
+priv fn codex_context(name: str, text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if text.trim_view().is_empty() { return }
+    let end = text.len()
+    while end > 0 {
+        let at = text.floor_char_boundary(end - 1)
+        let c = std.text.decode_char(text, at).c
+        if !std.text.is_whitespace(c) && !(c >= 28 && c <= 31) { break }
+        end = at
+    }
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"hookSpecificOutput\": {\"hookEventName\": \"$name\", \"additionalContext\": ")
+    std.json.push_str_with(mut out, text[0..end], std.json.PutStrOptions { escape_del: true, escape_non_ascii: true })
+    out.push_str("}}\n")
+    std.sys.Stdio.write_out(out)?
+}
+
+priv fn codex_hook() needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.json.Bad, std.sys.IoError, std.Malformed, std.NotFound } {
+    let raw = std.sys.Stdio.read_all_bytes(std.u64.MAX)?
+    let cursor = std.json.Cursor.new(raw)
+    let meta: Map<str, str> = Map.new()
+    // Skip tool arguments and results without decoding or passing them to the tracker.
+    while cursor.next_field()? is .Some(field) {
+        let key = field.key_str()?
+        match key {
+            "hook_event_name" | "session_id" | "cwd" | "source" | "reason" | "tool_name" | "tool_use_id" => {
+                if (try field.value.as_str()) is .Ok(value) { meta.insert(move key, move value) }
+                else { let _ = meta.remove(key) }
+            },
+            _ => (),
+        }
+    }
+    if !cursor.at_end() { return }
+    let name = meta.get("hook_event_name")?
+    let sid = meta.get("session_id")?
+    let cwd = meta.get("cwd")?
+    if sid.is_empty() || cwd.is_empty() { return }
+    let data: Map<str, str> = Map.new()
+    data.insert("session_id", sid.clone())
+    data.insert("cwd", move cwd)
+    let event = match name {
+        "SessionStart" => {
+            let source = meta.get("source")?
+            data.insert("source", if source == "fork" { "new" } else { move source })
+            "session-start"
+        },
+        "SessionEnd" => { data.insert("reason", meta.get("reason")?); "session-end" },
+        "PreToolUse" | "PostToolUse" => {
+            data.insert("tool", meta.get("tool_name")?)
+            data.insert("call_id", meta.get("tool_use_id")?)
+            if name == "PreToolUse" { "pre-tool" } else { "post-tool" }
+        },
+        _ => return,
+    }
+    let env: Vec<str> = ["INFLIGHT_SESSION_ID=$sid"]
+    for (key, value) in std.sys.Env.vars() {
+        if key != "INFLIGHT_SESSION_ID" { env.push("$key=$value") }
+    }
+    let cmd = std.sys.argv_command(["inflight", "hook", move event, "--harness", "codex"])
+    cmd.env = .Some(move env)
+    cmd.timeout_ns = if name == "SessionStart" { 4_500_000_000 } else { 1_200_000_000 }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions {
+        stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: true, reset_sigpipe: true
+    })?
+    defer std.sys.IoChild.abort(move child)
+    child.write_all(std.json.encode(data))?
+    child.close_stdin()
+    let out = std.bytes.Bytes.new()
+    while child.read_stdout_within(mut out, cmd.timeout_ns)? != 0 {}
+    if child.wait_within(cmd.timeout_ns)? is .Some(.Code(0)) && (name == "SessionStart" || name == "PreToolUse") {
+        codex_context(name, out.to_str()?)?
+    }
+}

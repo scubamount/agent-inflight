@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "inflight codex-hook 2>/dev/null || :", "timeout": 6 }] }
+    ],
+    "PreToolUse": [
+      { "matcher": "^(Bash|apply_patch)$", "hooks": [{ "type": "command", "command": "inflight codex-hook 2>/dev/null || :", "timeout": 3 }] }
+    ],
+    "PostToolUse": [
+      { "matcher": "^(Bash|apply_patch)$", "hooks": [{ "type": "command", "command": "inflight codex-hook 2>/dev/null || :", "timeout": 3 }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "inflight codex-hook 2>/dev/null || :", "timeout": 3 }] }
+    ]
+  }
+}

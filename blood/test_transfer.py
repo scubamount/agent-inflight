@@ -51,6 +51,18 @@ class Transfer(unittest.TestCase):
         self.assertEqual(item["creator"], "A")
         self.assertIn("Keep these notes.", item["entry"])
 
+    def test_recipient_can_see_creator_and_complete_next_step(self):
+        step = (
+            "Check the invoice totals against the signed delivery list, then review the rounding adjustment on line 43."
+        )
+        self.cli("handoff", KEY, "--to", "B", "--next", step)
+        brief = self.cli("brief", sid="B")
+        self.assertIn(f"[session A #{KEY}]", brief)
+        self.assertIn("Owner: B", brief)
+        self.assertIn(step, brief)
+        self.assertIn("Keep these notes.", brief)
+        self.assertNotIn("inflight: {", brief)
+
     def test_owner_and_context_commit_together(self):
         self.cli("update", KEY, "--evidence", "review=9", "--next", "assemble")
         self.cli("wait", KEY, "approval")
@@ -155,6 +167,12 @@ class Transfer(unittest.TestCase):
         self.check_item(revision=0, waiting="review")
         self.cli("done", KEY, "--if-revision", "0")
         self.check_item(revision=1, state="done", owner="A", waiting="review")
+
+    def test_unusable_lock_does_not_tell_the_owner_to_just_retry(self):
+        self.path.with_suffix(".md.lock").mkdir()
+        message = self.unchanged("handoff", KEY, "--to", "B", rc=3)
+        self.assertIn("write access", message)
+        self.assertIn(".lock", message)
 
     def test_only_one_guarded_writer_can_commit(self):
         commands = [("wait", KEY, "approval"), ("handoff", KEY, "--to", "B", "--state", "ready")]

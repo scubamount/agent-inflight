@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline install and removal through the public entry points."""
+
 import json
 import os
 import re
@@ -20,9 +21,13 @@ class Version(unittest.TestCase):
         found = {}
         for name in ("plugins/claude-code/.claude-plugin/plugin.json", "plugins/codex/.codex-plugin/plugin.json"):
             found[name] = json.loads((ROOT / name).read_text())["version"]
-        for name, pattern in (("src/agent_inflight/__init__.py", r'__version__ = "(.+)"'),
-                              ("skills/agent/inflight-tracker/SKILL.md", r'version: "(.+)"'),
-                              ("CHANGELOG.md", r"## (\d.+)")):
+        for name, pattern in (
+            ("src/agent_inflight/__init__.py", r'__version__ = "(.+)"'),
+            ("skills/agent/inflight-tracker/SKILL.md", r'version: "(.+)"'),
+            ("adapters/hermes/plugin/plugin.yaml", r'version: "(.+)"'),
+            ("blood/package.blood", r'version: "(.+)"'),
+            ("CHANGELOG.md", r"## (\d.+)"),
+        ):
             found[name] = re.search(pattern, (ROOT / name).read_text(encoding="utf-8")).group(1)
         self.assertEqual(found, dict.fromkeys(found, version))
 
@@ -39,15 +44,51 @@ class Install(unittest.TestCase):
         self.manifest = self.state / "install.json"
         self.cli = self.home / "bin/inflight"
         self.plugin = self.hermes / "plugins/agent-inflight"
-        self.env = dict(HOME=str(self.home), TMPDIR=str(self.home), HERMES_HOME=str(self.hermes),
-                        HERMES_ROOT=str(self.hermes), INFLIGHT_HOME=str(self.data),
-                        INFLIGHT_BIN_DIR=str(self.cli.parent), PIP_NO_INDEX="1",
-                        PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ["PATH"])
+        self.env = dict(
+            HOME=str(self.home),
+            TMPDIR=str(self.home),
+            HERMES_HOME=str(self.hermes),
+            HERMES_ROOT=str(self.hermes),
+            INFLIGHT_HOME=str(self.data),
+            INFLIGHT_BIN_DIR=str(self.cli.parent),
+            PIP_NO_INDEX="1",
+            PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ["PATH"],
+        )
 
     def call(self, *args, rc=0):
         result = subprocess.run(args, env=self.env, cwd=self.home, capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, rc, result.stdout + result.stderr)
         return result.stdout + result.stderr
+
+    def test_fallback_installs_a_working_cli_and_preserves_the_tracker(self):
+        repo = self.home / "source"
+        for folder in ("bin", "src", "adapters/codex"):
+            shutil.copytree(ROOT / folder, repo / folder)
+        for file in ("install.sh", "install-python.sh", "uninstall.sh", "uninstall-python.sh", "VERSION", "Makefile"):
+            shutil.copy2(ROOT / file, repo / file)
+        (repo / "blood").mkdir()
+        (repo / "blood/platform.c").touch()
+        self.env["BLOOD"] = "missing-blood-compiler"
+        self.call(repo / "install.sh")
+        self.call(self.cli, "add", "Review receipt", "--next", "Confirm the total")
+        self.assertIn("Confirm the total", self.call(self.cli, "brief"))
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        sender, receiver = re.findall(r"```sh\n(# Session [AB]\n.*?)```", readme, re.S)
+        self.env["PATH"] = str(self.cli.parent) + os.pathsep + self.env["PATH"]
+        add, handoff = sender.rstrip().rsplit("\n", 1)
+        task = json.loads(self.call("sh", "-eu", "-c", add))
+        self.env["INFLIGHT_SESSION_ID"] = task["creator"]
+        self.call("sh", "-eu", "-c", handoff.replace("4e0028", task["id"]))
+        brief = self.call("sh", "-eu", "-c", receiver.replace("4e0028", task["id"]))
+        self.assertIn("Review the diff", brief)
+        entry = json.loads(self.call(self.cli, "show", task["id"], "--json"))
+        self.assertEqual((entry["creator"], entry["owner"], entry["state"]), ("build-7", "review-3", "done"))
+        tracker = self.data / "inflight.md"
+        saved = tracker.read_bytes()
+        self.assertIn("would remove", self.call(repo / "uninstall.sh"))
+        self.call(repo / "uninstall.sh", "--apply")
+        self.assertFalse(os.path.lexists(self.cli))
+        self.assertEqual(saved, tracker.read_bytes())
 
     def test_standalone_round_trip_without_checkout(self):
         repo = self.home / "copy $1"
@@ -61,8 +102,12 @@ class Install(unittest.TestCase):
         self.assertIn(str(self.cli), self.call(self.cli, "doctor"))
         tracker = self.data / "inflight.md"
         saved = {tracker: tracker.read_bytes()}
-        for path in (self.data / "inflight-archive/old.md", self.state / "sessions/example.json",
-                     self.state / "config.json", self.state / "hooks.log"):
+        for path in (
+            self.data / "inflight-archive/old.md",
+            self.state / "sessions/example.json",
+            self.state / "config.json",
+            self.state / "hooks.log",
+        ):
             path.parent.mkdir(exist_ok=True)
             path.write_bytes(b"untouched")
             saved[path] = path.read_bytes()
@@ -139,10 +184,12 @@ class Install(unittest.TestCase):
         manifest = self.manifest.read_bytes()
         original = self.data / "inflight.md"
         other = self.home / "other"
-        for settings in ({"INFLIGHT_FILE": str(self.data / "other.md")},
-                         {"INFLIGHT_HOME": str(other)},
-                         {"INFLIGHT_HOME": "", "HERMES_HOME": str(other)},
-                         {"INFLIGHT_HOME": "", "HERMES_HOME": ""}):
+        for settings in (
+            {"INFLIGHT_FILE": str(self.data / "other.md")},
+            {"INFLIGHT_HOME": str(other)},
+            {"INFLIGHT_HOME": "", "HERMES_HOME": str(other)},
+            {"INFLIGHT_HOME": "", "HERMES_HOME": ""},
+        ):
             self.env["INFLIGHT_FILE"] = ""
             self.env.update(settings)
             current = self.call(self.cli, "path").strip()

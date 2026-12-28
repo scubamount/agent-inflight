@@ -2,9 +2,9 @@
 name: inflight-tracker
 description: Resume unfinished work, check who owns a task before editing, and hand off a next step across coding agents. Use for session starts, “where were we?”, blocked work and handoffs.
 license: Apache-2.0
-compatibility: Requires the agent-inflight 2.x CLI on Linux or macOS (Python 3.9+).
+compatibility: Requires the agent-inflight 2.x CLI on Linux or macOS. Both Blood and the Python fallback support the Codex plugin. Check that inflight --help lists codex-hook.
 metadata:
-  version: "2.1.0"
+  version: "2.1.1"
   author: scubamount
 ---
 

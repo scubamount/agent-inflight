@@ -1,6 +1,6 @@
 # Agent Inflight in Blood
 
-Use one Markdown tracker to carry open work between agents on the same machine. The `inflight` executable edits the tracker, reads session activity, delivers hook responses and audits local Git checkouts. It needs neither Python nor a running service. [Reproduce a handoff](#reproduce-a-handoff) in a temporary directory.
+Use one Markdown tracker to carry open work between agents on the same machine. The `inflight` executable edits the tracker, reads session activity, delivers hook responses and audits local Git checkouts. It needs neither Python nor a running service. The [handoff walkthrough](../docs/index.html#blood) uses the same commands.
 
 ## Build and install
 
@@ -16,7 +16,7 @@ inflight init
 inflight doctor
 ```
 
-`make` and `make build` produce `blood/inflight`; `bin/inflight` executes that binary without any fallback. `./install.sh` delegates to `make install`. The installer copies only the executable and refuses existing commands. Stage a package with `make install PREFIX=/usr/local DESTDIR="$stage"`. The installed file runs independently of the checkout. Native `doctor` checks tracker readiness, not adapter activation. See [installation and removal](../docs/install.md) before upgrading or setting up the separate Python backend plugins.
+`make` and `make build` produce `blood/inflight`; `bin/inflight` executes that binary without any fallback. `./install.sh` chooses Python if it cannot build or run the native command. For native only, use `make install`. It copies only the executable and refuses existing commands. Stage a package with `make install PREFIX=/usr/local DESTDIR="$stage"`. The installed file runs independently of the checkout. Native `doctor` checks tracker readiness, not adapter activation. See [installation and removal](../docs/install.md) before upgrading or setting up the separate Python backend plugins.
 
 ## Reproduce a handoff
 
@@ -109,7 +109,7 @@ python3 blood/compare.py --csv
 
 Python is needed only for these cross-process tests and the comparison against the original CLI. The tests create temporary homes and synthetic SQLite, Markdown and Git fixtures. They exercise handoff, no-op updates, stale revisions, concurrent claims and additions, malformed state, compression, hook collisions, scope, byte limits and archive recovery. The separate audit guide gives its Git checks.
 
-One M4 Pro Mac running macOS 27.3, Python CLI 2.1.0 under Python 3.12.16 and native CLI 2.2 built with Blood 0.0.23. Wall-time medians in milliseconds include fresh-process startup and captured output:
+One M4 Pro Mac running macOS 27.3, [measured revision](https://github.com/scubamount/agent-inflight/tree/0bc8964371e053ea3c5fa94a5bc7952c1ace118e), Python 3.12.16 and Blood 0.0.23. Wall-time medians in milliseconds include fresh-process startup and captured output:
 
 | Work | Python CLI | Blood executable |
 |---|---:|---:|

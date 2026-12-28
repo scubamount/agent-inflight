@@ -1,4 +1,4 @@
-// Optional browser check. Uses the same Playwright installation as scripts/render-art.cjs.
+// Optional browser check. Requires Playwright and Chromium.
 const { strict: assert } = require('node:assert');
 const { pathToFileURL } = require('node:url');
 const { join, resolve } = require('node:path');
@@ -133,7 +133,7 @@ async function checkResize(browser) {
 async function checkEnds(browser) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
   await serve(page);
-  await page.waitForFunction(() => document.querySelector('.sc-crew.live'));
+  await page.waitForFunction(() => document.querySelector('.project-signs img'));
   // How far the first and the last block are from their place at rest, with this much scroll left.
   const left = (end, scroll) => page.evaluate(async ([end, scroll]) => {
     const all = document.documentElement.scrollHeight - innerHeight;
@@ -302,9 +302,9 @@ async function checkPicture(browser) {
   const still = await lines(page, 0);
   assert.ok(still.all && !still.small);
   assert.deepEqual(await lines(page, 400), still, 'with less motion the lines stand still');
-  await page.locator('.sc-crew.live').waitFor({ timeout: 2500 });
+  await page.locator('.project-signs img').last().waitFor({ timeout: 2500 });
   await open(page);
-  assert.deepEqual(await page.evaluate(() => [!!document.querySelector('.hero.printed'), !!pour, !!document.querySelector('.sc-crew.live')]), [true, false, false], 'from disk the picture has no lines, and the crew is a still print');
+  assert.deepEqual(await page.evaluate(() => [!!document.querySelector('.hero.printed'), !!pour, !!document.querySelector('.project-signs img')]), [true, false, true], 'from disk the picture has no lines and the signs still appear');
   await page.close();
   console.log('PASS picture, lines and pointer on the first screen, and the page from disk');
 }
@@ -381,23 +381,21 @@ async function checkFile(browser) {
   console.log('PASS the task is written into the file');
 }
 
-// On paper the drawings and the still crew stand there, because a canvas keeps the size of the window.
+// On paper the drawings and the project signs stand there, because a canvas keeps the size of the window.
 async function checkPaper(browser) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
   await serve(page);
-  await page.locator('.sc-crew.live').waitFor({ timeout: 2500 });
+  await page.locator('.project-signs img').last().waitFor({ timeout: 2500 });
   await page.emulateMedia({ media: 'print' });
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('canvas')].filter(canvas => canvas.getClientRects().length).length), 0);
   assert.deepEqual(await page.evaluate(() => ['#airframe', '#blueprint', '#file-front'].map(id => getComputedStyle(document.querySelector(id)).visibility)), Array(3).fill('visible'));
-  assert.notEqual(await page.locator('.sc-crew').evaluate(crew => getComputedStyle(crew, '::before').display), 'none');
-  // The window gave the crew another number of columns than this paper needs.
-  for (const [width, drawn, columns, second] of [[1440, 3, 6, 'none'], [650, 6, 3, 'block']]) {
+  for (const [width, columns] of [[1440, 6], [650, 3]]) {
     await page.setViewportSize({ width, height: 900 });
-    const paper = await page.locator('.sc-crew').evaluate((crew, drawn) => {
-      crew.style.setProperty('--n', drawn);
-      return [getComputedStyle(crew).gridTemplateColumns.split(' ').length, getComputedStyle(crew, '::after').display];
-    }, drawn);
-    assert.deepEqual(paper, [columns, second], `crew on paper of ${width} px`);
+    const paper = await page.locator('.project-signs').evaluate(nav => [
+      getComputedStyle(nav).gridTemplateColumns.split(' ').length,
+      [...nav.querySelectorAll('img')].filter(sign => sign.naturalWidth && sign.clientWidth).length,
+    ]);
+    assert.deepEqual(paper, [columns, 6], `project signs on paper of ${width} px`);
   }
   await page.close();
   // Paper gets the end of each scene, also from a page that is still at its top.
@@ -420,7 +418,7 @@ async function checkPaper(browser) {
   await moving.pdf();
   assert.deepEqual(await moving.evaluate(() => window.printed), ['3 / 3', 'true'], 'a print from the top of the page');
   await moving.close();
-  console.log('PASS drawings, still crew and the end of each scene on paper');
+  console.log('PASS drawings, project signs and the end of each scene on paper');
 }
 
 // In high contrast the drawing itself stands there. The headline and the notes look the same without the sheets: nothing covers them or lies behind them.
@@ -631,7 +629,7 @@ async function checkBottom(browser) {
   for (const [width, height, scale] of [[1440, 900, 2], [1024, 1366, 2], [390, 844, 3], [375, 667, 2], [412, 915, 2.625]]) {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion: 'no-preference' });
     await serve(page);
-    await page.waitForFunction(() => document.querySelectorAll('.sc-glow').length === 4 && document.querySelector('.sc-crew.live'));
+    await page.waitForFunction(() => document.querySelectorAll('.sc-glow').length === 4 && document.querySelector('.project-signs img'));
     for (const open of [true, false]) {
       await page.locator('.questions details').first().evaluate((row, open) => { row.open = open; }, open);
       for (const left of [height * .7, 500, 250, 137, 61, 0]) {
@@ -641,11 +639,11 @@ async function checkBottom(browser) {
           const end = document.querySelector('.sc-end'), { top } = end.getBoundingClientRect();
           const dots = document.querySelector('.last .sc-glow').getBoundingClientRect();
           const over = [2, 30, 60].filter(y => top + y > 0 && top + y < innerHeight).map(y => end.contains(document.elementFromPoint(innerWidth * .5, top + y)));
-          return { over, top, crew: document.querySelector('.sc-crew').getBoundingClientRect().top, bottom: end.getBoundingClientRect().bottom, seam: dots.bottom - top, room: dots.top - document.querySelector('.questions').getBoundingClientRect().bottom, wide: dots.width - document.documentElement.clientWidth };
+          return { over, top, signs: document.querySelector('.project-signs').getBoundingClientRect().top, bottom: end.getBoundingClientRect().bottom, seam: dots.bottom - top, room: dots.top - document.querySelector('.questions').getBoundingClientRect().bottom, wide: dots.width - document.documentElement.clientWidth };
         }, left);
         assert.ok(seen.over.every(Boolean) && Math.abs(seen.seam) < 2 && seen.room > 0 && Math.abs(seen.wide) < 1, `the edge of the last screen at ${width}x${height}, ${left} px before the end: ${JSON.stringify(seen)}`);
         // The page brakes here, so the edges lie between two pixels. A line would be a row that is darker or brighter than both its neighbours.
-        for (const edge of [seen.top, seen.crew, seen.bottom]) {
+        for (const edge of [seen.top, seen.signs, seen.bottom]) {
           if (edge < 3 || edge > height - 3) continue;
           const found = await rows(page, edge);
           const line = found.some((row, i) => i && i < found.length - 1 && (row - found[i - 1]) * (row - found[i + 1]) > 200);

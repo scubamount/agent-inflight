@@ -2,6 +2,17 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 2.1.1
+
+- The installer builds the faster Blood CLI when it can and falls back to
+  Python. Both run the Codex hooks and the README handoff.
+- The native brief keeps the creator and the full next step. Use
+  `brief --handoffs` to see assignments and work ready to pick up.
+- If the native CLI cannot open the tracker lock, it now tells you to check
+  write access instead of asking you to retry.
+- Before updating a Python install, [remove the old launcher](docs/install.md#native-cli).
+  Your tracker stays in place. Reinstall the Codex plugin and review its new hooks.
+
 ## 2.1.0
 
 - Connect Claude Code and Codex with a native plugin. Each one brings the

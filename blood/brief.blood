@@ -61,10 +61,9 @@ priv fn brief_text(rows: Vec<BriefRow>, omitted: u64, reason: str) -> str {
     for level in 0..3 {
         let text = header.clone()
         for row in rows {
-            if level == 2 { text.push(" #${row.id}") } else {
-                text.push("\n${row.summary}")
-                if level == 0 && !row.detail.is_empty() { text.push("\n${row.detail}") }
-            }
+            if level == 2 { text.push(" #${row.id}") }
+            else if level == 0 && !row.detail.is_empty() { text.push("\n${row.detail}") }
+            else { text.push("\n${row.summary}") }
             if text.len() + footer.len() >= 6000 { break }
         }
         if text.len() + footer.len() < 6000 { text.push(footer); return text }
@@ -169,8 +168,10 @@ priv fn brief(o: Options, j: Journal, root: str, reader: Reader) -> str needs { 
         } else {
             line = headline(e, w, p, st)
             if mine {
-                detail = "Owner: $owner ($st)"
                 let lines = e.lines()
+                detail = "${lines[0]}\nOwner: $owner ($st)"
+                if !w.summary.is_empty() { detail.push("\nSummary: ${w.summary}") }
+                if !w.next_step.is_empty() { detail.push("\nNext: ${w.next_step}") }
                 for k in 1..lines.len() {
                     if k == 1 && lines[k].starts_with("inflight: ") { continue }
                     if !detail.is_empty() { detail.push("\n") }

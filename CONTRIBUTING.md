@@ -50,12 +50,9 @@ command in that file.
 
 Open `docs/index.html` directly. It needs no server or build step. The page replays a CLI capture, not a live tracker. Four parts of it stand still while the scroll plays them, and then the next part comes up over them. Run `python3 tests/test_site.py` to check the recorded transition and stale-write refusal. Run `node tests/site-motion.cjs` with Playwright to check the first screen, forward and reverse scrolling, how long each part stands still, how it plays on when the scroll stops, the place after a turned phone, the edges between the parts, keyboard and touch controls, small and short screens, reduced motion, high contrast, paper and the no-script view. The manual controls remain available when the replay cannot fit in the viewport.
 
-A browser does not load modules from disk. There the plane has no lines and the divers on the last screen are a still print. To see both, run `python3 -m http.server --directory docs`.
+A browser does not load modules from disk. Run `python3 -m http.server --directory docs` to see the lines under the plane.
 
-The illustration lives in the page as an SVG drawing, and the script of the page prints it in dots. With Node, Playwright and a Chromium browser available, `node scripts/render-art.cjs` renders the link preview. Set `CHROME` to use an existing browser executable. It is an optional artwork tool, not a CLI dependency. The metadata assumes GitHub Pages serves `docs/` under `/agent-inflight/`.
-
-The fonts, marks, README banner and signal flags are copies from [Scuba Labs](https://github.com/scubamount/scuba-labs), and so are `crew.css`, `crew.js`, `crew.png`, `diver.js`, `drip.js`, `scene.css` and `scene.js` in `docs/`. `docs/flame-carbon.json` records their source and SHA-256, and `tests/test_site.py` compares them. Do not edit the copies.
-
+`docs/flame-carbon.json` records SHA-256 checksums for the finished page and its local assets. After updating a file, use `shasum -a 256` to update its entry and run `python3 tests/test_site.py`. When you update `docs/share.png`, copy it to `docs/share-<hash>.png` using the first 12 digits of its SHA-256, replace the two image URLs in `docs/index.html` and remove the previous copy.
 ## Pull requests
 
 - One change per PR, with a test that fails without it.

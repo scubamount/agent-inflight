@@ -18,6 +18,11 @@ priv extern service Native {
     fn query(path: [u8], sql: [u8], id: [u8], mut out: [u8]) -> i32 = "inflight_query"
 }
 
+priv fn lock_error(fd: i32) -> u8 needs { std.sys.Stdio } {
+    if fd == -2 { return refuse(3, "tracker busy; retry") }
+    refuse(3, "cannot lock tracker; check write access to the tracker directory and its .lock file")
+}
+
 priv fn env(key: str) -> str needs { std.sys.Env } { std.sys.Env.var(key) ?? "" }
 
 priv fn real(path: str) -> str needs { Native } {

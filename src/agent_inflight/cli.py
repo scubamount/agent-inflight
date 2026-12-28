@@ -1,4 +1,5 @@
 """`inflight <command>` dispatcher. Stdlib only; Python >= 3.9."""
+
 from __future__ import annotations
 
 import sys
@@ -34,6 +35,7 @@ USAGE = f"""inflight {__version__}: shared work tracker for agent sessions
   inflight adapter install|uninstall|status claude-code [--apply]
                                 Claude Code user hooks (dry run by default)
   inflight hook <event>         hook protocol v1: JSON on stdin, always exit 0
+  inflight codex-hook           accept a Codex event on stdin
   inflight plugin list|enable|disable <name>
                                 allowlist for backend plugins (entry points)
 
@@ -46,26 +48,40 @@ def main(argv: Optional[List[str]] = None) -> int:
     cmd = argv.pop(0) if argv else "help"
     if cmd in ("doctor", "uninstall"):
         from . import lifecycle
+
         return lifecycle.main(paths.inflight_file().absolute(), cmd, argv)
     if cmd == "hook":  # fast path: imports only what the hook needs
         from . import hook
+
         return hook.run(argv)
+    if cmd == "codex-hook" and not argv:
+        import runpy
+        from pathlib import Path
+
+        runpy.run_path(str(Path(__file__).resolve().parents[2] / "adapters/codex/inflight.py"), run_name="__main__")
+        return 0
     if cmd == "plugin":
         from . import plugins
+
         return plugins.main(argv)
     if cmd == "audit":
         from . import audit
+
         return audit.main(argv)
     if cmd == "adapter":
         from . import adapter_claude
+
         return adapter_claude.main(argv)
     if cmd == "brief":
         from . import brief
+
         return brief.main(argv)
     if cmd in ("show", "log"):
         from . import history
+
         return (history.show_main if cmd == "show" else history.log_main)(argv)
     from . import entries, sessions, trim
+
     if cmd in ("claim", "handoff", "release", "update"):
         return entries.work_main(cmd, argv)
     table = {

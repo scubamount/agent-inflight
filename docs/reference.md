@@ -7,7 +7,8 @@ manifest are specific to Python. Native handoff features are identified below.
 
 ## Installation and removal
 
-`./install.sh` installs the native binary without modifying host settings.
+`./install.sh` prefers the native binary and installs the Python CLI if
+the build cannot run. Neither changes host settings.
 `inflight init` creates a missing tracker, `doctor` checks its privacy and
 `check` inspects its contents. [Host plugins](integrations.md) connect agent
 events to the tracker. Disconnect them before removal. Preview the matching
@@ -119,6 +120,8 @@ with the same name do not. Activity warnings remain checkout-specific.
 | `--orphaned` | Confirmed ended owners and explicitly unowned work, not idle, unknown or untagged legacy notes |
 | `--all` | All open work, regardless of checkout |
 
+For your own work, the detailed brief keeps the original creator and
+the full next step even after someone hands the task to you.
 Text fits 6,000 UTF-8 bytes. Detail folds to headlines, then IDs, then a
 count if even IDs will not fit. `show ID` retrieves one entry. `--json`
 returns `entries` and `omitted` without the text byte cap. Use
@@ -378,6 +381,13 @@ backup first, then merges, and never changes existing hooks.
 Hook protocol v1: one JSON object on stdin, and the exit status is always 0.
 See [hook-protocol.md](hook-protocol.md).
 
+### `inflight codex-hook`
+
+The [Codex adapter](../adapters/codex/README.md) takes one host event on stdin.
+It forwards only protocol metadata to `inflight hook` on PATH. Like the hook,
+it returns zero on errors and never makes a permission decision.
+Both CLIs accept the same plugin commands. Run `inflight --version` to check.
+
 ### `inflight plugin list|enable|disable <name>`
 
 Manages the allowlist for [backend plugins](extending.md#2-backend-plugin-secondary).
@@ -400,7 +410,7 @@ Nothing is imported until a plugin is enabled. Every change is logged to
 | 0 | Success, or nothing to do. | all |
 | 1 | `check` found problems; `done`, `wait`, `show` or `log` matched no entry; `plugin enable` named a plugin that isn't installed. | `check`, `done`, `wait`, `show`, `log`, `plugin` |
 | 2 | `done`, `wait` or `show` matched more than one entry (the candidates are listed); the tracker is missing; the settings file is unreadable or in a non-standard layout; the command is unknown. | `done`, `sessions`, `adapter`, `inflight` |
-| 3 | Another writer held the lock or changed the file; re-run. For `adapter install`, a managed setting blocks user hooks. | `add`, `done`, `wait`, `trim`, `audit`, `adapter` |
+| 3 | Retry if another writer held the lock or changed the file. If the native CLI cannot open the lock, check write access to the tracker directory and its `.lock` file. For `adapter install`, a managed setting blocks user hooks. | `init`, `add`, `update`, `handoff`, `release`, `claim`, `done`, `wait`, `trim`, `audit`, `adapter` |
 | 4 | `add` or `wait` refused text that would forge or corrupt an entry. | `add`, `wait` |
 | 5 | `add` or `wait` refused text that looks like a credential. | `add`, `wait` |
 

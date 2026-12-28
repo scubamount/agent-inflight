@@ -188,7 +188,7 @@ priv fn trim(o: Options, path: str, root: str) -> u8 needs { Native, std.sys.Fs,
     if changes == 0 && archived.is_empty() { return 0 }
     if !has(o, "apply") || has(o, "dry-run") { output("dry run; pass --apply to write")?; return 0 }
     let fd = Native.lock(path, 250)
-    if fd < 0 { return refuse(3, "tracker busy; retry") }
+    if fd < 0 { return lock_error(fd) }
     defer Native.unlock(fd)
     if Native.stamp(path) != before { return refuse(3, "tracker changed while trimming; retry") }
     if !archived.is_empty() {
