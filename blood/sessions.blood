@@ -1,0 +1,165 @@
+namespace inflight
+
+@derive(std.Json)
+priv struct Session {
+    session: str = ""
+    started_at: f64 = 0.0
+    heartbeat_at: f64 = 0.0
+    ended_at: Option<f64> = .None
+    end_reason: Option<str> = .None
+    harness: str = ""
+    repos: Map<str, f64> = Map.new()
+    writes: Map<str, f64> = Map.new()
+    warned: Vec<str> = []
+    profile: str = ""
+    title: str = ""
+    parent: str = ""
+    backend: str = ""
+}
+
+priv fn claude_nearer(pid: str) -> bool needs { Native } {
+    if pid.is_empty() { return false }
+    let current: i32 = 0
+    for _ in 0..64 {
+        let buf_name: Vec<u8> = Vec.filled(96, 0)
+        current = Native.parent(current, mut buf_name)
+        if current <= 0 { return false }
+        let line = std.text.from_utf8(buf_name) ?? ""
+        if line.starts_with("$pid ") { return true }
+        if std.text.lower(line).contains("hermes") || current == 1 { return false }
+    }
+    false
+}
+
+priv fn session_id() -> str needs { Native, std.sys.Env } {
+    for key in ["INFLIGHT_SESSION_ID", "CODEX_SESSION_ID", "CODEX_THREAD_ID"] {
+        let sid = env(key).trim()
+        if !sid.is_empty() { return sid }
+    }
+    let hermes = env("HERMES_SESSION_ID").trim()
+    let claude = env("CLAUDE_CODE_SESSION_ID").trim()
+    if !hermes.is_empty() && !claude.is_empty() && claude_nearer(env("CLAUDE_PID")) { return claude }
+    if !hermes.is_empty() { return hermes }
+    if !claude.is_empty() { return claude }
+    env("PI_SESSION_ID").trim()
+}
+
+priv fn databases() -> Vec<str> needs { Native, std.sys.Env, std.sys.Fs } {
+    let root = env("HERMES_ROOT")
+    if root.is_empty() { root = env("HERMES_HOME") }
+    if root.is_empty() { root = "${env("HOME")}/.hermes" }
+    let dbs: Vec<str> = []
+    let profiles = std.sys.Fs.list("$root/profiles") ?? []
+    for p in profiles {
+        let db = "$root/profiles/${p.name}/state.db"
+        let stamp = Native.stamp(db)
+        if stamp != 0 && stamp != std.u64.MAX { dbs.push(db) }
+    }
+    dbs.sort()
+    let d = "$root/state.db"
+    let stamp = Native.stamp(d)
+    if stamp != 0 && stamp != std.u64.MAX {
+        let ordered: Vec<str> = [d.clone()]
+        for x in dbs { ordered.push(x.clone()) }
+        return ordered
+    }
+    dbs
+}
+
+priv fn sql_value(db: str, sql: str, sid: str) -> str needs { Native } {
+    let b: Vec<u8> = Vec.filled(2048, 0)
+    let n = Native.query(db, sql, sid, mut b)
+    if n < 0 {
+        b = Vec.filled((-n).to_u64(), 0)
+        n = Native.query(db, sql, sid, mut b)
+    }
+    if n <= 0 { return "" }
+    std.text.from_utf8_slice(b[0..n.to_u64()]) ?? ""
+}
+
+priv fn heartbeat(root: str, sid: str) -> Session needs { Native, std.sys.Fs } {
+    if !valid_sid(sid) { return Session {} }
+    let path = "$root/inflight-state/sessions/$sid.json"
+    let stamp = Native.stamp(path)
+    if stamp == 0 || stamp == std.u64.MAX { return Session {} }
+    let data = std.sys.Fs.read_text(path) ?? ""
+    let rec: Session = std.json.decode(data) ?? Session {}
+    if rec.session.is_empty() && (rec.heartbeat_at > 0.0 || rec.ended_at.is_some()) { rec.session = sid.clone() }
+    if rec.session != sid { return Session {} }
+    rec.backend = "heartbeat"
+    rec.profile = rec.harness.clone()
+    rec
+}
+
+priv fn original(root: str, sid: str) -> Session needs { Native, std.sys.Fs, std.sys.Env } {
+    let rec = heartbeat(root, sid)
+    if !valid_sid(sid) { return rec }
+    for db in databases() {
+        let sql = "select json_object('session',id,'title',coalesce(title,''),'started_at',coalesce(started_at,0),'heartbeat_at',coalesce(last_activity_at,started_at,0),'ended_at',ended_at,'end_reason',end_reason,'parent',coalesce(parent_session_id,'')) from sessions where id=?1"
+        let data = sql_value(db, sql, sid)
+        if data.is_empty() { continue }
+        let row: Session = std.json.decode(data) ?? Session {}
+        if row.session != sid { continue }
+        row.backend = "hermes"
+        row.harness = "hermes"
+        let parts = db.split("/")
+        row.profile = if db.contains("/profiles/") && parts.len() >= 2 { parts[parts.len() - 2].clone() } else { "default" }
+        row.repos = std.mem.take(mut rec.repos)
+        row.writes = std.mem.take(mut rec.writes)
+        return row
+    }
+    rec
+}
+
+priv fn continued(sid: str) -> str needs { Native, std.sys.Fs, std.sys.Env } {
+    for db in databases() {
+        let sql = "select c.id from sessions c join sessions p on c.parent_session_id=p.id where p.id=?1 and p.end_reason='compression' and c.started_at>=coalesce(p.ended_at,0)-1 order by c.started_at desc limit 1"
+        let id = sql_value(db, sql, sid)
+        if valid_sid(id) { return id }
+    }
+    ""
+}
+
+priv fn lookup(root: str, sid: str) -> Session needs { Native, std.sys.Fs, std.sys.Env } {
+    let rec = original(root, sid)
+    let seen: Vec<str> = [sid.clone()]
+    while rec.end_reason == .Some("compression") && seen.len() < 50 {
+        let next = continued(rec.session)
+        if next.is_empty() || seen.contains(next) { break }
+        let child = original(root, next)
+        if child.session.is_empty() { break }
+        rec = child
+        seen.push(next)
+    }
+    rec
+}
+
+priv fn lineage(root: str, sid: str, family: bool) -> Vec<str> needs { Native, std.sys.Fs, std.sys.Env } {
+    let names: Vec<str> = []
+    if !valid_sid(sid) { return names }
+    names.push(sid.clone())
+    let node = original(root, sid)
+    while valid_sid(node.parent) && names.len() < 50 && !names.contains(node.parent) {
+        let parent = original(root, node.parent)
+        if parent.session.is_empty() || (!family && (parent.end_reason != .Some("compression") || node.started_at < (parent.ended_at ?? 0.0) - 1.0)) { break }
+        names.push(node.parent.clone())
+        node = parent
+    }
+    names
+}
+
+priv fn children(sid: str) -> Vec<std.json.Value> needs { Native, std.sys.Fs, std.sys.Env } {
+    let sql = "with recursive chain(id) as (values(?1) union select c.id from chain join sessions p on chain.id=p.id join sessions c on c.parent_session_id=p.id where p.end_reason='compression' and c.started_at>=coalesce(p.ended_at,0)-1) select json_group_array(json_object('id',id,'title',title,'parent',parent_session_id,'started_at',started_at,'ended_at',ended_at,'end_reason',end_reason,'last_activity_at',last_activity_at)) from (select c.* from chain join sessions p on p.id=chain.id join sessions c on c.parent_session_id=p.id where not (coalesce(p.end_reason,'')='compression' and c.started_at>=coalesce(p.ended_at,0)-1) order by c.started_at desc limit 50)"
+    for db in databases() {
+        let rows: Vec<std.json.Value> = std.json.decode(sql_value(db, sql, sid)) ?? []
+        if !rows.is_empty() { return rows }
+    }
+    []
+}
+
+priv fn status(rec: Session, minutes: u64, available: bool) -> str needs { Native } {
+    if rec.session.is_empty() { return if available { "UNKNOWN" } else { "NO-BACKEND" } }
+    if rec.ended_at.is_some() { return "ENDED" }
+    if Native.now() - rec.heartbeat_at < minutes.to_f64() * 60.0 { return "ACTIVE" }
+    "IDLE"
+}

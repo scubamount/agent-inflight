@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import List
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / "bin" / "inflight"
+BIN = ROOT / "bin" / "inflight-python"
 sys.path.insert(0, str(ROOT / "src"))
 
 from agent_inflight import backends, hook, plugins, state  # noqa: E402
@@ -444,7 +444,7 @@ class NestedHarnessId(unittest.TestCase):
 
 
 class Install(unittest.TestCase):
-    """install.sh offline + idempotent, into a temp home."""
+    """install-python.sh offline + idempotent, into a temp home."""
 
     def test_new_hermes_skill_directory_does_not_hide_tracker(self):
         with tempfile.TemporaryDirectory() as t:
@@ -469,7 +469,7 @@ class Install(unittest.TestCase):
             skills.mkdir(parents=True)
             (skills / "inflight-tracker").symlink_to(shared)
             env = env_for(home, INFLIGHT_BIN_DIR=str(home / "bin"), HERMES_HOME=str(hermes))
-            subprocess.run(["sh", str(ROOT / "install.sh"), "--no-plugin"], env=env,
+            subprocess.run(["sh", str(ROOT / "install-python.sh"), "--no-plugin"], env=env,
                            capture_output=True, check=True, timeout=30)
             self.assertEqual((skills / "inflight-tracker" / "SKILL.md").read_text(), "managed externally")
             self.assertFalse((skills / "agent" / "inflight-tracker").exists())
@@ -480,7 +480,7 @@ class Install(unittest.TestCase):
             env = env_for(home, INFLIGHT_BIN_DIR=str(home / "bin"), HERMES_HOME=str(home / "nohermes"))
             env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
             def run():
-                return subprocess.run(["sh", str(ROOT / "install.sh"), "--no-skill", "--no-plugin"],
+                return subprocess.run(["sh", str(ROOT / "install-python.sh"), "--no-skill", "--no-plugin"],
                                       env=env, capture_output=True, text=True, timeout=180)
             p1 = run()
             self.assertEqual(p1.returncode, 0, p1.stdout + p1.stderr)

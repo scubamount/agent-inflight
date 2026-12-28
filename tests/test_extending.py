@@ -7,7 +7,7 @@ backend in examples/backend-example works as a real third-party package.
   (dist-info + entry point read from its own pyproject.toml), enabled by name,
   answering `inflight sessions` (offline, always runs).
 - Walkthrough: the shell block between the walkthrough markers in
-  docs/extending.md, run verbatim from a clean temp dir (real install.sh, real
+  docs/extending.md, run verbatim from a clean temp dir (real install-python.sh, real
   `pip install` of the example: needs network), and its output compared with
   the doc's expected block. Also the hook-protocol smoke block.
   Offline: skipped locally, FAILS under CI=true, so CI can't go green on a skip.
@@ -26,7 +26,7 @@ import venv
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / "bin" / "inflight"
+BIN = ROOT / "bin" / "inflight-python"
 DOC = ROOT / "docs" / "extending.md"
 EXAMPLE = ROOT / "examples" / "backend-example"
 sys.path.insert(0, str(EXAMPLE / "src"))
@@ -205,7 +205,8 @@ class Walkthrough(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             home = Path(t).resolve()
             env = clean_env(home, TMPDIR=str(home))
-            env["PATH"] = str(ROOT / "bin") + os.pathsep + os.path.dirname(sys.executable) + os.pathsep + env["PATH"]
+            (home / "inflight").symlink_to(BIN)
+            env["PATH"] = str(home) + os.pathsep + os.path.dirname(sys.executable) + os.pathsep + env["PATH"]
             p = subprocess.run(["sh", "-eu", "-c", script], env=env, cwd=str(home), capture_output=True,
                                text=True, timeout=120)
             self.assertEqual(p.returncode, 0, p.stdout + p.stderr)

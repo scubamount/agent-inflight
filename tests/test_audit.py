@@ -19,7 +19,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / "bin" / "inflight"
+BIN = ROOT / "bin" / "inflight-python"
 sys.path.insert(0, str(ROOT / "src"))
 
 from agent_inflight import audit, core, hook, paths, progress, safegit, safety, state, work  # noqa: E402

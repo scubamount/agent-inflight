@@ -134,7 +134,7 @@ def inspect_install(tracker: Path, doctor: bool, apply: bool) -> int:
         healthy = True
         if doctor:
             print(f"checkout: {data['checkout']}")
-            for required in (tracker, Path(data["checkout"]) / "bin/inflight"):
+            for required in (tracker, Path(data["checkout"]) / "bin/inflight-python"):
                 if not required.is_file():
                     print(f"missing {required}")
                     healthy = False

@@ -1,11 +1,8 @@
-#!/usr/bin/env python3
-"""Launcher: runs the package from the checkout, no pip install needed."""
-import os
-import sys
-
-here = os.path.dirname(os.path.realpath(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(here), "src"))
-
-from agent_inflight.cli import main  # noqa: E402
-
-raise SystemExit(main())
+#!/bin/sh
+set -eu
+root=$(CDPATH= cd -P "$(dirname "$0")/.." && pwd)
+if [ ! -x "$root/blood/inflight" ]; then
+    echo 'inflight: run make in the checkout first' >&2
+    exit 1
+fi
+exec "$root/blood/inflight" "$@"

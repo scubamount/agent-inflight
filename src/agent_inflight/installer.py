@@ -1,4 +1,4 @@
-"""Offline per-user installation, invoked by install.sh."""
+"""Offline per-user installation, invoked by install-python.sh."""
 from __future__ import annotations
 
 import argparse
@@ -23,7 +23,7 @@ case "${{1:-}}" in
 esac
 PY={shlex.quote(str(files['venv'] / 'bin/python'))}
 [ -x "$PY" ] || {{ echo "inflight: private venv missing; using python3 without backend plugins" >&2; PY=python3; }}
-exec "$PY" -B {shlex.quote(str(ROOT / 'bin/inflight'))} "$@"
+exec "$PY" -B {shlex.quote(str(ROOT / 'bin/inflight-python'))} "$@"
 '''.encode()
 
 
@@ -128,7 +128,7 @@ def install(tracker: Path, state: Path, files: Dict[str, Path]) -> None:
 
 
 def main(argv: List[str]) -> int:
-    parser = argparse.ArgumentParser(prog="install.sh", allow_abbrev=False)
+    parser = argparse.ArgumentParser(prog="install-python.sh", allow_abbrev=False)
     parser.add_argument("--hermes", action="store_true", help="link the Hermes plugin")
     parser.add_argument("--hermes-cron", action="store_true", help="also copy the legacy trim script")
     parser.add_argument("--no-skill", action="store_true", help="legacy: plugin without skill")
@@ -151,5 +151,5 @@ def main(argv: List[str]) -> int:
             install(tracker, state, files)
         return 0
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
-        print(f"install.sh: {exc}", file=sys.stderr)
+        print(f"install-python.sh: {exc}", file=sys.stderr)
         return 1

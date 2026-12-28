@@ -1,0 +1,87 @@
+namespace inflight
+
+priv extern service Native {
+    fn lock(path: [u8], attempts: i32) -> i32 = "inflight_lock"
+    fn unlock(fd: i32) = "inflight_unlock"
+    fn stamp(path: [u8]) -> u64 = "inflight_stamp"
+    fn is_private(path: [u8]) -> i32 = "inflight_private"
+    fn directory(path: [u8]) -> i32 = "inflight_directory"
+    fn save(path: [u8], text: [u8], expected: u64) -> i32 = "inflight_save"
+    fn append(path: [u8], text: [u8]) -> i32 = "inflight_append"
+    fn now() -> f64 = "inflight_now"
+    fn parent(pid: i32, mut out: [u8]) -> i32 = "inflight_parent"
+    fn date(ts: f64, mut out: [u8]) -> i32 = "inflight_date"
+    fn random() -> i32 = "inflight_random"
+    fn canonical(path: [u8], mut out: [u8]) -> i32 = "inflight_real"
+    fn matches(text: [u8], pattern: [u8]) -> i32 = "inflight_matches"
+    fn glob(pattern: [u8], path: [u8], repo: i32) -> i32 = "inflight_glob"
+    fn query(path: [u8], sql: [u8], id: [u8], mut out: [u8]) -> i32 = "inflight_query"
+}
+
+priv fn env(key: str) -> str needs { std.sys.Env } { std.sys.Env.var(key) ?? "" }
+
+priv fn real(path: str) -> str needs { Native } {
+    let b: Vec<u8> = Vec.filled(4096, 0)
+    let n = Native.canonical(path, mut b)
+    if n <= 0 { return "" }
+    std.text.from_utf8_slice(b[0..n.to_u64()]) ?? ""
+}
+
+priv fn local_date(ts: f64) -> str needs { Native } {
+    let b: Vec<u8> = Vec.filled(32, 0)
+    let n = Native.date(ts, mut b)
+    if n <= 0 { return "" }
+    std.text.from_utf8_slice(b[0..n.to_u64()]) ?? ""
+}
+
+priv fn home() -> str needs { std.sys.Env, std.sys.Fs } {
+    for key in ["INFLIGHT_HOME", "HERMES_HOME"] {
+        let s = env(key)
+        if !s.is_empty() { return s }
+    }
+    let base = env("HOME")
+    let h = "$base/.hermes"
+    let a = "$base/.agent-inflight"
+    if (std.sys.Fs.exists("$h/inflight.md") ?? false) || (!(std.sys.Fs.exists("$a/inflight.md") ?? false) && (std.sys.Fs.exists(h) ?? false)) { return h }
+    a
+}
+
+priv fn expand(s: str) -> str needs { std.sys.Env } {
+    if s == "~" { return env("HOME") }
+    if s.starts_with("~/") { return "${env("HOME")}${s[1..s.len()]}" }
+    s.clone()
+}
+
+priv fn tracker_path() -> str needs { std.sys.Env, std.sys.Fs } {
+    let file = env("INFLIGHT_FILE")
+    if !file.is_empty() { return expand(file) }
+    "${expand(home())}/inflight.md"
+}
+
+priv fn state_root() -> str needs { std.sys.Env, std.sys.Fs } {
+    std.path.parent(tracker_path()) ?? "."
+}
+
+priv fn repo_root(path: str) -> str needs { Native, std.sys.Fs } {
+    let p = real(path)
+    while !p.is_empty() {
+        if std.sys.Fs.exists("$p/.git") ?? false { return p }
+        if p == "/" { break }
+        p = std.path.parent(p) ?? ""
+    }
+    ""
+}
+
+priv fn project(repo: str) -> str needs { Native, std.sys.Fs } {
+    if repo.is_empty() { return "" }
+    let marker = "$repo/.git"
+    if Native.stamp(marker) == std.u64.MAX { return repo.clone() }
+    let line = head(std.sys.Fs.read_text(marker) ?? "")
+    if line.starts_with("gitdir: ") {
+        let target = line[8..line.len()].trim()
+        let admin = real(if target.starts_with("/") { target.clone() } else { "$repo/$target" })
+        let dir = std.path.parent(admin) ?? ""
+        if dir.ends_with("/.git/worktrees") { return dir[0..dir.len() - 15].clone() }
+    }
+    repo.clone()
+}

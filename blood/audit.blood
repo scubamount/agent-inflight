@@ -1,0 +1,142 @@
+namespace inflight
+
+priv fn audit_pairs(mut text: str, label: str, pairs: Vec<AuditPair>) needs { Native, std.sys.Env } {
+    text.push("\n$label: ${pairs.len()}\n")
+    for row in pairs { text.push("  ${audit_short(row.repo)}  (${row.session})\n") }
+}
+
+priv fn audit_text(report: AuditReport) -> str needs { Native, std.sys.Env } {
+    let mode = if report.written.is_some() { "apply" } else { "dry run: nothing written" }
+    let out = "inflight audit ($mode)\n\ncatch-up: ${report.catch_up.len()} (session ended or idle past the stale limit; one entry per session and repo, its own work only)\n"
+    for row in report.catch_up {
+        out.push("  [session ${row.session}, ${row.status}] ${audit_short(row.repo)}\n")
+        for finding in row.findings { out.push("      - $finding\n") }
+    }
+    if !report.waiting.is_empty() { audit_pairs(mut out, "not yet (owner idle, under the stale limit)", report.waiting) }
+    if !report.pending.is_empty() { audit_pairs(mut out, "not inspected (every recorder idle under the stale limit)", report.pending) }
+    audit_pairs(mut out, "in use by an ACTIVE session (skipped)", report.in_use)
+    out.push("\nunowned (scan roots, no recorded session; listed only, never written): ${report.unowned.len()}\n")
+    for row in report.unowned {
+        out.push("  ${audit_short(row.repo)}: ${std.text.join(row.findings, "; ")}\n")
+        for note in row.notes { out.push("      note: $note\n") }
+    }
+    if !report.already_on_default.is_empty() {
+        let total: u64 = 0
+        for row in report.already_on_default { total += row.branches.len() }
+        out.push("\nalready on the default branch (not owed work): $total branch(es)\n")
+        for row in report.already_on_default {
+            out.push("  ${audit_short(row.repo)}:\n")
+            for b in row.branches { out.push("      ${b.branch} (${b.commits} commit(s), already on ${b.default})\n") }
+        }
+    }
+    if !report.unattributed.is_empty() {
+        out.push("\nunattributed (recorded repo, but no session provably made it; listed only, never written): ${report.unattributed.len()}\n")
+        for row in report.unattributed { out.push("  ${audit_short(row.repo)}: ${std.text.join(row.findings, "; ")}\n") }
+    }
+    if !report.notes.is_empty() {
+        out.push("\nnotes (not owed work): ${report.notes.len()}\n")
+        for row in report.notes { for note in row.notes { out.push("  ${audit_short(row.repo)}: $note\n") } }
+    }
+    if !report.ignored.is_empty() {
+        out.push("\nignored (audit.ignore_repos, never inspected): ${report.ignored.len()}\n")
+        for repo in report.ignored { out.push("  ${audit_short(repo)}\n") }
+    }
+    if !report.errors.is_empty() {
+        out.push("\nskipped on error: ${report.errors.len()}\n")
+        for row in report.errors { out.push("  ${audit_short(row.repo)}: ${row.error}\n") }
+    }
+    out.push("\nclean: ${report.clean}\n")
+    if report.truncated { out.push("(stopped at the time limit; re-run for the rest)\n") }
+    if report.written is .Some(n) { out.push("\nwritten: added ${n.added}, updated ${n.updated}, done ${n.done}, unchanged ${n.unchanged}\n") }
+    out
+}
+
+priv fn audit_ended_since(root: str, last: f64, deadline: u64) -> bool needs { Native, std.sys.Fs } {
+    let dir = "$root/inflight-state/sessions"
+    let files = std.sys.Fs.list(dir) ?? []
+    for file in files {
+        if expired(deadline) { return false }
+        if file.kind != .File || !file.name.ends_with(".json") { continue }
+        let .Ok(info) = try std.sys.Fs.lstat("$dir/${file.name}") else { continue }
+        if info.modified.ns.to_f64() / 1_000_000_000.0 < last - 1.0 { continue }
+        let sid = file.name[0..file.name.len() - 5].clone()
+        if (heartbeat(root, sid).ended_at ?? 0.0) > last { return true }
+    }
+    false
+}
+
+priv fn startup_audit(tracker: str) needs { Native, std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let deadline = std.perf.now_ns() + 200_000_000
+    let started = Native.now()
+    let root = state_root()
+    let dir = "$root/inflight-state"
+    let path = "$dir/last-catch-up"
+    let version = Native.stamp(path)
+    if version == std.u64.MAX { return }
+    let fields = (std.sys.Fs.read_text(path) ?? "").trim().split(" ")
+    let last = if fields.is_empty() { 0.0 } else { std.num.parse_f64(fields[0]) ?? 0.0 }
+    let start: u64 = if fields.len() < 2 { 0 } else { std.num.parse_u64(fields[1]) ?? 0 }
+    if started - last < 600.0 && !audit_ended_since(root, last, deadline) { return }
+    if Native.directory(dir) == 0 { return }
+    let tracked = audit_tracked(tracker)
+    let plan = plan_audit(root, tracked, 7200.0, false, deadline - 40_000_000, start)
+    if Native.save(path, "$started ${plan.resume}\n", version) != 0 || expired(deadline) { return }
+    if plan.report.catch_up.is_empty() {
+        let changed = for repo in tracked.items_view() {
+            if plan.checked.contains(repo) { break true }
+        } else { false }
+        if !changed { return }
+    }
+    if apply_audit(plan, tracker, root, deadline).is_none() {
+        let _ = log_event(root, "audit-error", "catch-up", LogFields { kind: "tracker unavailable" })
+    }
+}
+
+priv fn audit(args: Vec<str>, tracker: str) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
+    let usage = "usage: inflight audit [--apply] [--dry-run] [--catch-up] [--stale-min MIN] [--json] [--file PATH]"
+    let path = tracker.clone()
+    let stale = std.num.parse_i64(std.sys.Env.var_strict("INFLIGHT_STALE_MIN")? ?? "") ?? 120
+    let apply = false
+    let dry_run = false
+    let json = false
+    let roots = true
+    let i: u64 = 0
+    while i < args.len() {
+        let arg = args[i]
+        i += 1
+        if arg == "--help" || arg == "-h" { std.sys.Stdio.write_out("$usage\nOwed git work per session. Dry run unless --apply. --catch-up skips scan roots.\n")?; return 0 }
+        if arg == "--apply" { apply = true; continue }
+        if arg == "--dry-run" { dry_run = true; continue }
+        if arg == "--catch-up" { roots = false; continue }
+        if arg == "--json" { json = true; continue }
+        if arg == "--file" || arg == "--stale-min" || arg.starts_with("--file=") || arg.starts_with("--stale-min=") {
+            let value = if arg.contains("=") {
+                let eq = arg.find("=") ?? 0
+                arg[eq + 1..arg.len()].clone()
+            } else {
+                if i == args.len() { std.sys.Stdio.eprintln(usage); return 2 }
+                i += 1
+                args[i - 1].clone()
+            }
+            if arg.starts_with("--file") { path = expand(value) }
+            else {
+                let parsed: Option<i64> = try std.num.parse_i64(value)
+                let .Some(n) = parsed else { std.sys.Stdio.eprintln(usage); return 2 }
+                stale = n
+            }
+            continue
+        }
+        std.sys.Stdio.eprintln(usage)
+        return 2
+    }
+    let root = state_root()
+    let plan = plan_audit(root, audit_tracked(path), stale.to_f64() * 60.0, roots, 0, 0)
+    if apply && !dry_run {
+        let written = apply_audit(plan, path, root, 0)
+        if written.is_none() { std.sys.Stdio.eprintln("REFUSED: tracker busy, changed or unavailable; re-run"); return 3 }
+        plan.report.written = written
+    }
+    if json { std.sys.Stdio.write_out("${std.json.encode_pretty(plan.report)}\n")? }
+    else { std.sys.Stdio.write_out(audit_text(plan.report))? }
+    0
+}

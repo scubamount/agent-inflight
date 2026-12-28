@@ -423,8 +423,8 @@ def lint(text: str, max_bytes: int = trim.DEFAULT_MAX_BYTES) -> Tuple[str, List[
 
 
 def interpreter_warning(tracker: Path) -> str:
-    """Non-fatal: install.sh pinned a venv but this process runs another
-    Python (e.g. bin/inflight called directly), so plugins installed in the
+    """Non-fatal: install-python.sh pinned a venv but this process runs another
+    Python (e.g. bin/inflight-python called directly), so plugins installed in the
     venv are invisible here."""
     venv = tracker.parent / "inflight-state" / "venv"
     if not (venv / "bin" / "python").exists():
@@ -435,7 +435,7 @@ def interpreter_warning(tracker: Path) -> str:
     except OSError:
         return ""
     return (f"running {sys.executable}, not the pinned venv {venv}; backend plugins installed there "
-            "are not visible (run `inflight` from PATH, or re-run install.sh)")
+            "are not visible (run `inflight` from PATH, or re-run install-python.sh)")
 
 
 def check_main(argv: Optional[List[str]] = None) -> int:

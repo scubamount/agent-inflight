@@ -1,0 +1,81 @@
+namespace inflight
+
+priv fn sk_key(s: str) -> bool {
+    let pos: u64 = 0
+    while pos < s.len() {
+        let start = s.find_from("sk-", pos) ?? s.len()
+        if start == s.len() { return false }
+        pos = start + 3
+        let i = pos
+        for _ in 0..4 {
+            let first = i
+            let alpha = false
+            let digit = false
+            while i < s.len() {
+                let b = s.byte(i)
+                if b >= '0' && b <= '9' { digit = true } else if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') { alpha = true } else { break }
+                i += 1
+            }
+            if i - first >= 16 && digit && alpha { return true }
+            if first == i || i == s.len() || (s.byte(i) != '-' && s.byte(i) != '_') { break }
+            i += 1
+        }
+    }
+    false
+}
+
+priv fn secret_kind(s: str) -> str needs { Native } {
+    if s.contains("sk-") && sk_key(s) { return "openai/anthropic-style key" }
+    if (s.contains("gh") || s.contains("github_pat_")) && Native.matches(s, "(gh[pousr]_[a-zA-Z0-9]{20,}|github_pat_[a-zA-Z0-9_]{20,})") != 0 { return "GitHub token" }
+    if (s.contains("AKIA") || s.contains("ASIA")) && Native.matches(s, "(AKIA|ASIA)[A-Z0-9]{16}") != 0 { return "AWS access key id" }
+    if s.contains("xox") && Native.matches(s, "xox[abprs]-[a-zA-Z0-9-]{10,}") != 0 { return "Slack token" }
+    if s.contains("AIza") && Native.matches(s, "AIza[a-zA-Z0-9_-]{35}") != 0 { return "Google API key" }
+    if s.contains("-----BEGIN ") && s.contains("PRIVATE KEY-----") { return "private key block" }
+    if s.contains("eyJ") && Native.matches(s, "eyJ[a-zA-Z0-9_-]{10,}[.]eyJ[a-zA-Z0-9_-]{10,}[.][a-zA-Z0-9_-]{10,}") != 0 { return "JWT" }
+    if s.contains("://") && s.contains("@") && Native.matches(s, "://[^[:space:]/:@]+:[^[:space:]/@]+@[^[:space:]/]+") != 0 { return "URL with embedded password" }
+    if s.contains(":") || s.contains("=") {
+        let lower = std.text.lower(s)
+        for k in ["password", "passwd", "pwd", "secret", "api", "token"] {
+            if !lower.contains(k) { continue }
+            if Native.matches(lower, "(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)[[:space:]]*[:=][[:space:]]*['\"]?[^[:space:]'\"]{8,}") != 0 { return "password/token assignment" }
+            break
+        }
+    }
+    ""
+}
+
+priv fn secret(s: str) -> bool needs { Native } { !secret_kind(s).is_empty() }
+
+priv fn forged(title: str, body: str) -> bool {
+    if !plain(title) || title.starts_with("## ") || title.contains("[session ") || title.contains("[#") || title.contains(r"[$") { return true }
+    if body.contains("\r") || body.contains("\x00") { return true }
+    for line in body.lines() {
+        if dated(line) || line.starts_with("## ") || line.starts_with("inflight:") { return true }
+    }
+    false
+}
+
+priv struct LogFields {
+    sid: str = ""
+    id: str = ""
+    kind: str = ""
+}
+
+priv fn log_event(root: str, action: str, event: str, fields: LogFields) -> bool needs { Native } {
+    let sid = fields.sid
+    let id = fields.id
+    let kind = fields.kind
+    let dir = "$root/inflight-archive"
+    if Native.directory(dir) == 0 { return false }
+    let obj = std.json.object()
+    obj.push("ts", std.json.Value.from_f64(Native.now()))
+    obj.push("action", .Str(action.clone()))
+    obj.push("event", .Str(event.clone()))
+    if valid_sid(sid) && !secret(sid) { obj.push("session", .Str(sid.clone())) }
+    if !id.is_empty() { obj.push("entry_id", .Str(id.clone())) }
+    if !kind.is_empty() {
+        let kinds: Vec<str> = [kind.clone()]
+        obj.push("kinds", std.json.Value.parse(std.json.encode(kinds)) ?? .Null)
+    }
+    Native.append("$dir/hooks.log", "${obj.finish().encode()}\n") == 1
+}

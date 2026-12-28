@@ -1,0 +1,109 @@
+namespace inflight
+
+priv fn audit_test_members() -> Vec<AuditMember> {
+    [AuditMember { index: 0, last: 800.0 }, AuditMember { index: 1, last: 900.0 }]
+}
+
+test "audit: ties, absent mtimes and competing hours never nominate a writer" {
+    let members = audit_test_members()
+    let a = AuditRecorder { sid: "a", start: 300.0, end: 700.0 }
+    let b = AuditRecorder { sid: "b", start: 500.0, end: 800.0, hermes: true }
+    let file = GitFact { kind: "modified", time: 600.0, path: "file" }
+    assert audit_owner(file, [a.clone(), b.clone()], members) == ""
+    b.writes.insert("file", 479.0)
+    assert audit_owner(file, [a.clone(), b.clone()], members) == ""
+    b.writes.insert("file", 480.0)
+    assert audit_owner(file, [a.clone(), b.clone()], members) == "b"
+    a.writes.insert("file", 480.0)
+    b.start = 800.0
+    assert audit_owner(file, [a.clone(), b.clone()], members) == ""
+    a.writes.insert("file", 610.0)
+    assert audit_owner(file, [a.clone(), b.clone()], members) == "a"
+    file.time = 0.0
+    assert audit_owner(file, [a, b], members) == ""
+}
+
+test "audit: stashes and commits use original intervals; blind time cannot assign Hermes files" {
+    let a = AuditRecorder { sid: "first", start: 1.0, end: 700.0 }
+    let b = AuditRecorder { sid: "later", start: 800.0, end: 1000.0, hermes: true }
+    let facts: Vec<GitFact> = [GitFact { kind: "branch", time: 420.0, finding: "1 unpushed commit(s) on main" },
+        GitFact { kind: "stash", time: 820.0 }, GitFact { kind: "stash", time: 821.0 },
+        GitFact { kind: "untracked", time: 960.0, path: "new" }, GitFact { kind: "modified", time: 390.0, path: "old" }]
+    let groups = audit_attribute(facts, [a, b], audit_test_members())
+    assert std.text.join(groups.get("first")?, ";") == "uncommitted: 1 modified;1 unpushed commit(s) on main"
+    assert std.text.join(groups.get("later")?, ";") == "1 stash entry"
+    assert std.text.join(groups.get("")?, ";") == "uncommitted: 1 untracked;1 stash entry"
+}
+
+test "audit: porcelain copies and renames skip source names even with spaces and line breaks" {
+    provide { std.sys.MemFs } {
+        let facts = status_facts("C  b\x00source\x00?? n o\x00R  x\nz\x00source2\x00", "repo", 0)?
+        assert facts.len() == 3
+        assert facts[0].path == "repo/b"
+        assert facts[1].path == "repo/n o"
+        assert facts[1].kind == "untracked"
+        assert facts[2].path == "repo/x\nz"
+    }
+}
+
+test "audit: squash comparison requires all resulting paths in one commit" {
+    let a = ":100644 100644 aa bb M\ta"
+    let b = ":100644 100644 cc dd M\tb"
+    let want: Vec<str> = [raw_change(a), raw_change(b)]
+    assert same_squash(want, "id\n$b\n$a\n")
+    assert !same_squash(want, "one\n$b\ntwo\n$a\n")
+    assert !same_squash(want, "one\n$b\n:100644 100644 aa ff M\ta\n")
+    assert !same_squash(want, "one\n$b\n$a\n:100644 100644 aa ff M\textra\n")
+}
+
+test "audit: ambiguous remnants retain only old kinds and never erase manual obligations" {
+    provide { Native } {
+        let title = "**2026-01-01 00:00 [session first #abcdef] - audit: repo: owed work.**"
+        let manual = "Next: review\nwaiting on: checks\n- [ ] 1 stash entry\n(took over first)\nstatus: paused (stale since 2026-01-01)"
+        let entry = "$title\nrepo: /repo\n- [ ] uncommitted: review notes\n- [ ] uncommitted: 1 modified\n$manual"
+        let after = audit_reconcile(entry, ["uncommitted: 1 modified"], ["uncommitted: 1 untracked", "1 unpushed commit(s) on other"], "2026-01-02")
+        assert after.contains("- [ ] uncommitted: 1 modified\n- [ ] uncommitted: 1 untracked$UNPROVEN")
+        assert !after.contains("on other")
+        assert after.ends_with(manual)
+        assert after.contains("uncommitted: review notes")
+        let clean = audit_reconcile(after, [], [], "2026-01-03")
+        assert clean.ends_with(manual)
+        assert !clean.contains("1 modified")
+        assert !clean.contains("maker not provable")
+        assert parse(clean).state == "paused"
+    }
+}
+
+test "audit: an unchanged block leaves intervening human notes in place" {
+    provide { Native } {
+        let entry = "**2026-01-01 00:00 [session first #abcdef] - audit: repo: owed work.**\nrepo: /repo\n- [ ] uncommitted: 1 modified\nReview before dropping the stash.\n- [ ] 1 stash entry\nNext: review"
+        assert audit_reconcile(entry, ["uncommitted: 1 modified", "1 stash entry"], [], "2026-01-02") == entry
+    }
+}
+
+test "audit: clean automatic entries close, then reopen with their original id" {
+    provide { Native } {
+        let entry = "**2026-01-01 00:00 [session first #abcdef] - audit: repo: owed work.**\nrepo: /repo\n- [ ] 1 stash entry\nNext: review"
+        let closed = audit_reconcile(entry, [], [], "2026-01-02")
+        assert parse(closed).state == "done"
+        let again = audit_reconcile(closed, ["2 stash entries"], [], "2026-01-03")
+        assert parse(again).state == "active"
+        assert entry_id(again) == "abcdef"
+        assert again.contains("- [ ] 2 stash entries")
+        assert !again.contains("1 stash entry")
+    }
+}
+
+test "audit: safe Git refuses mutation and timed out probes before spawning" {
+    provide { std.sys.MemFs, std.sys.Env.Empty, std.sys.SystemProcess } {
+        std.sys.Fs.make_dir_all("/fixture/.git")?
+        let g = SafeGit { repo: "/fixture", deadline: 0, environment: [] }
+        for verb in ["commit", "config", "checkout", "gc"] {
+            let .Err(reason) = try git_read(g, [verb.clone()]) else { assert false; return }
+            assert reason.message == "not a read-only git command"
+        }
+        g.deadline = 1
+        let .Err(reason) = try git_read(g, ["status"]) else { assert false; return }
+        assert reason.message == "audit deadline reached"
+    }
+}

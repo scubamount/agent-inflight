@@ -1,0 +1,53 @@
+namespace inflight
+
+test "Unicode decimal dates match the pattern but ISO parsing rejects them" {
+    let p = parse("h\nstatus: done 20２６-05-01")
+    assert p.invalid
+    assert p.state == "active"
+}
+
+test "the head cannot start a fence; either marker toggles any fence" {
+    let p = parse("```\n- [x] real\n  ~~~~markdown\nstatus: done\nwaiting on: ignored\n* [~] ignored\n```end\n- [ ] real\n~~~\n- [x] ignored")
+    assert p.done == 1
+    assert p.open == 1
+    assert p.blocked == 0
+    assert p.state == "active"
+    assert p.waiting == ""
+}
+
+test "checkbox separators require whitespace, not text" {
+    let p = parse("- [x] head\n\t*\t[X]\t\n　- [~] blocked\n- [ ] \n- [x]no\n-[x] no\n- [x]\n+ [~] no\n- [✓] no")
+    assert p.done == 1
+    assert p.open == 1
+    assert p.blocked == 1
+}
+
+test "last recognized status wins; word characters do not end a status" {
+    let p = parse("head\nstatus: done 2025-02-29\n STATUS: PaUsEd(stale since 2000-02-29)\nstatus: done_soon\nstatus: active2\nstatus: doneé")
+    assert p.state == "paused"
+    assert p.since == "2000-02-29"
+    assert !p.invalid
+}
+
+test "the first matching date controls visibility even before a valid date" {
+    for date in ["2025-02-29", "2020-04-31", "2000-01-00", "2099-13-01", "2001-00-01"] {
+        let p = parse("head\nstatus: paused\nstatus: done 1999-01-01 $date or 2024-02-29")
+        assert p.invalid
+        assert p.state == "active"
+        assert p.since == ""
+    }
+}
+
+test "nonmatching dates are missing, not invalid; active dates are retained" {
+    let p = parse("head\nstatus: DONE 1999-11-12 and 2020-2-02")
+    assert p.state == "done"
+    assert p.since == ""
+    assert !p.invalid
+    assert parse("head\nstatus: active!2024-12-31Z").since == "2024-12-31"
+}
+
+test "waiting trims only the ends; an empty last value clears it" {
+    let p = parse("h\nwaiting on: old\n\tWAITING ON:　CI  and\tJo \r\nwaiting  on: nope\nstatus: done")
+    assert p.waiting == "CI  and\tJo"
+    assert parse("h\nwaiting on: CI\nwaiting on: \t").waiting == ""
+}

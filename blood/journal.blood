@@ -1,0 +1,225 @@
+namespace inflight
+
+priv struct Journal {
+    before: str = ""
+    entries: Vec<str> = []
+    after: str = ""
+    found: bool = false
+}
+
+priv fn head(s: str) -> str { s[0..(s.find("\n") ?? s.len())].clone() }
+
+priv fn dated(line: str) -> bool {
+    if !line.starts_with("**") { return false }
+    let i = skip_space(line, 2)
+    i + 10 <= line.len() && line[i..line.len()].starts_with("20") && date_end(line, i).is_some()
+}
+
+priv fn right(line: str) -> bool { std.text.lower(line.trim()) == "## right now" }
+
+priv fn clean_lines(s: str) -> str {
+    let end = s.len()
+    while end > 0 && (s.byte(end - 1) == '\n' || s.byte(end - 1) == '\r') { end -= 1 }
+    s[0..end].clone()
+}
+
+priv fn parse_tracker(text: str) -> Journal {
+    let j = Journal {}
+    let entry = ""
+    let tail = false
+    for line in text.lines() {
+        if line.starts_with("## ") {
+            if j.found { tail = true } else if right(line) { j.found = true }
+        }
+        if tail {
+            j.after.push("$line\n")
+        } else if j.found && dated(line) {
+            if !entry.is_empty() { j.entries.push(clean_lines(entry)) }
+            entry = "$line\n"
+        } else if !entry.is_empty() {
+            entry.push("$line\n")
+        } else {
+            j.before.push("$line\n")
+        }
+    }
+    if !entry.is_empty() { j.entries.push(clean_lines(entry)) }
+    j
+}
+
+priv fn render(j: Journal) -> str {
+    let s = clean_lines(j.before)
+    if !j.found {
+        if !s.is_empty() { s.push("\n\n") }
+        s.push("## Right now")
+    }
+    for entry in j.entries { s.push("\n\n$entry") }
+    if !j.after.is_empty() { s.push("\n\n${clean_lines(j.after)}") }
+    s.push("\n")
+    s
+}
+
+priv fn valid_sid(s: str) -> bool {
+    if s.is_empty() || s.len() > 128 || s.contains("..") { return false }
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') { continue }
+        if i == 0 || !(b == '_' || b == '-' || b == '.' || b == ':') { return false }
+    }
+    true
+}
+
+priv fn valid_id(s: str) -> bool {
+    if s.len() < 4 || s.len() > 12 { return false }
+    for c in s.chars() {
+        if !(c >= 48 && c <= 57) && !(c >= 97 && c <= 102) { return false }
+    }
+    true
+}
+
+priv fn normalized(s: str) -> str {
+    let t = std.text.lower(s.trim())
+    let i: u64 = 0
+    while i < t.len() && t.byte(i) == '#' { i += 1 }
+    t[i..t.len()].clone()
+}
+
+priv fn tag(entry: str, want_id: bool) -> str {
+    let h = head(entry)
+    let pos: u64 = 0
+    while pos < h.len() {
+        let start = h.find_from("[", pos) ?? h.len()
+        if start == h.len() { break }
+        pos = start + 1
+        let stop = h.find_from("]", pos) ?? h.len()
+        if stop == h.len() { break }
+        let t = h[pos..stop]
+        if want_id && t.starts_with("#") && valid_id(t[1..t.len()]) { return t[1..t.len()].clone() }
+        let literal = t.starts_with(r"$")
+        if !literal && !t.starts_with("session ") { continue }
+        let offset: u64 = if literal { 0 } else { 8 }
+        let parts = t[offset..t.len()].clone().split(" #")
+        if parts.is_empty() || parts.len() > 2 { continue }
+        if !valid_sid(parts[0]) && !(want_id && parts[0].starts_with(r"$")) { continue }
+        if parts.len() == 2 && !valid_id(parts[1]) { continue }
+        if !want_id { return parts[0].clone() }
+        if parts.len() == 2 { return parts[1].clone() }
+    }
+    ""
+}
+
+priv fn entry_id(entry: str) -> str { tag(entry, true) }
+priv fn creator(entry: str) -> str { tag(entry, false) }
+priv fn optional(s: str) -> Option<str> { if s.is_empty() { .None } else { .Some(s.clone()) } }
+
+@derive(std.Json)
+priv struct Work {
+    owner: Option<str> = .None
+    revision: u64 = 0
+    updated: Option<str> = .None
+    repo: Option<str> = .None
+    summary: str = ""
+    next_step: str = ""
+    evidence: Map<str, str> = Map.new()
+    invalid: bool = false
+}
+
+priv fn plain(s: str) -> bool { !s.contains("\r") && !s.contains("\n") && !s.contains("\x00") }
+
+priv fn key_ok(s: str) -> bool {
+    if s.is_empty() || s.len() > 32 { return false }
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if b >= 'a' && b <= 'z' { continue }
+        if i == 0 || (!(b >= '0' && b <= '9') && b != '-' && b != '_') { return false }
+    }
+    true
+}
+
+priv fn work(entry: str) -> Work {
+    let first = entry.find("\n") ?? entry.len()
+    let w = Work { owner: optional(creator(entry)) }
+    if first == entry.len() { return w }
+    let line = head(entry[first + 1..entry.len()])
+    if !line.starts_with("inflight: ") {
+        if head(entry).contains("audit: ") {
+            for l in entry.lines() { if l.starts_with("repo: /") { w.repo = .Some(l[6..l.len()].clone()) } }
+        }
+        return w
+    }
+    w.invalid = true
+    let json = line[10..line.len()]
+    let cursor = std.json.Cursor.new(json)
+    if (try cursor.field("owner")).is_err() { return w }
+    let fields = std.json.Cursor.new(json)
+    let allowed: Vec<str> = ["owner", "revision", "updated", "repo", "summary", "next_step", "evidence"]
+    while true {
+        let .Some(f) = fields.next_field() ?? .None else { break }
+        let name = std.text.from_utf8_slice(f.key_raw) ?? ""
+        if !allowed.contains(name) { return w }
+    }
+    let item: Work = std.json.decode(json) ?? w.clone()
+    if item.invalid || item.revision == 0 || item.revision == std.u64.MAX || (try std.time.parse_date(item.updated ?? "")).is_err() { return w }
+    if item.owner is .Some(s) { if !valid_sid(s) { return w } }
+    if item.repo is .Some(s) { if !s.starts_with("/") || !plain(s) { return w } }
+    if !plain(item.summary) || !plain(item.next_step) { return w }
+    for k in item.evidence.keys_view() { if !key_ok(k) || !plain(item.evidence.get(k) ?? "") { return w } }
+    item
+}
+
+priv fn write_work(entry: str, w: Work, day: str) -> str {
+    let lines = entry.split("\n")
+    let meta = std.json.object()
+    meta.push("owner", if w.owner is .Some(s) { .Str(s.clone()) } else { .Null })
+    meta.push("revision", std.json.Value.from_u64(w.revision + 1))
+    meta.push("updated", .Str(day.clone()))
+    if w.repo is .Some(s) { meta.push("repo", .Str(s.clone())) }
+    if !w.summary.is_empty() { meta.push("summary", .Str(w.summary.clone())) }
+    if !w.next_step.is_empty() { meta.push("next_step", .Str(w.next_step.clone())) }
+    if w.evidence.len() > 0 {
+        let refs = std.json.object()
+        for k in w.evidence.keys_view() { refs.push(k, .Str(w.evidence.get(k) ?? "")) }
+        meta.push("evidence", refs.finish())
+    }
+    let result = "${lines[0]}\ninflight: ${meta.finish().encode()}"
+    for i in 1..lines.len() {
+        if i == 1 && lines[i].starts_with("inflight: ") { continue }
+        result.push("\n${lines[i]}")
+    }
+    result
+}
+
+priv fn replace_line(entry: str, key: str, value: str) -> str {
+    let out = ""
+    let fenced = false
+    let fence_start: u64 = 0
+    for line in entry.split("\n") {
+        if !out.is_empty() {
+            let l = line.trim()
+            if l.starts_with("```") || l.starts_with("~~~") {
+                if !fenced { fence_start = out.len() }
+                fenced = !fenced
+            }
+            if !fenced {
+                if prefix(l, key) is .Some(after) {
+                    if key != "status:" { continue }
+                    let parsed = Record { state: "" }
+                    lifecycle(mut parsed, l, skip_space(l, after), l.len())
+                    if !parsed.state.is_empty() { continue }
+                }
+            }
+            out.push("\n")
+        }
+        out.push(line)
+    }
+    if !value.is_empty() {
+        // A half-written code fence must not swallow the lifecycle change.
+        if fenced { return "${out[0..fence_start]}\n$key $value${out[fence_start..out.len()]}" }
+        out.push("\n$key $value")
+    }
+    out
+}
+
+priv fn set_status(entry: str, status: str, day: str) -> str {
+    let value = if status == "done" { "done $day" } else if status == "paused" { "paused (stale since $day)" } else { "" }
+    replace_line(entry, "status:", value)
+}

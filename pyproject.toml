@@ -1,5 +1,5 @@
 # Tool configuration only. agent-inflight is not a pip-installable package:
-# install.sh creates a private stdlib venv and runs src/ directly.
+# install-python.sh creates a private stdlib venv and runs src/ directly.
 
 [tool.ruff]
 target-version = "py39"

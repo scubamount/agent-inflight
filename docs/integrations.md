@@ -2,7 +2,7 @@
 
 Choose one integration per host. Start with the native [Claude Code](../adapters/claude-code/README.md), [Codex](../adapters/codex/README.md) or [Hermes](../adapters/hermes/README.md) plugin. The manual Codex setup below is an alternative, not an extra step.
 
-Install the CLI first. The manual adapters below run `inflight` from the host's PATH and use the [hook protocol](hook-protocol.md). Keep the checkout intact: the two TypeScript adapters share a subprocess helper. Neither needs an npm install in this repository.
+[Install the native CLI](install.md#native-cli) first. Verify `inflight --version` reports Blood in the host's environment. The manual adapters below run `inflight` from PATH using the [hook protocol](hook-protocol.md). Keep the checkout intact: both TypeScript adapters use the same subprocess helper. Neither requires npm packages in the checkout. The Codex bridge itself needs Python 3.9+; the in-process Hermes plugin uses the separate [Python reference](install.md#python-reference).
 
 Start in a throwaway checkout. Run `inflight me` inside the agent's shell and compare it with the session reported by `inflight sessions` after an `add`. Check `inflight path` in both harnesses; it must be the same file for a handoff. Never set one global `INFLIGHT_SESSION_ID` for all agents.
 
@@ -20,7 +20,21 @@ OMP sets `PI_SESSION_ID` when each shell command starts. When running inside ano
 PATH="$HOME/agent-inflight/adapters/omp:$PATH" omp --extension "$HOME/agent-inflight/adapters/omp/index.ts"
 ```
 
-The extension queues one brief for the next prompt after start, switch, branch, clear or compaction. Edit-capable tools check for collisions and record activity. Session shutdown signals an end. To disconnect, omit the extension and PATH prefix on the next launch.
+By default the extension queues a brief on start, switch, branch, clear or compaction. Edit-capable tools check for collisions and record activity. Session shutdown signals an end. To disconnect, omit the extension and PATH prefix on the next launch.
+
+### Handoffs without activity tracking
+
+For a host with its own session inventory, launch from this checkout with the installed executable and the OMP shell wrapper:
+
+```sh
+INFLIGHT_BIN_DIR="$HOME/.local/bin" \
+PATH="$PWD/adapters/omp:$HOME/.local/bin:$PATH" \
+INFLIGHT_MODE=handoff omp --extension "$PWD/adapters/omp/index.ts"
+```
+
+Set both bin paths to your install directory if using a different prefix. `inflight me` in the new tab identifies the recipient. In another session, transfer a task with `inflight handoff ID --to SESSION --next 'Check the diff'`. The extension waits for the recipient's first actual prompt before invoking `inflight hook session-start --harness omp`, so it can see work transferred while the tab was idle. A revive does not consume the brief. Switching or compacting schedules another read. Delegated agents do not get an automatic brief. No tool or shutdown callback runs the CLI in this mode.
+
+To bind one absolute binary path in a custom extension, import `handoffs` from `adapters/omp/index.ts` and call `handoffs(pi, absolutePath)` instead of loading the default extension. This sets handoff mode only for the hook child. Use the same binary for manual commands.
 
 ## Codex CLI
 

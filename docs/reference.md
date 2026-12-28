@@ -1,16 +1,21 @@
 # Reference
 
-agent-inflight 2.1: commands, exit codes, entry
-format, configuration, status backends, files and guarantees. For what it is
-and how to set it up, start with the [README](../README.md).
+Start with the [native CLI guide](../blood/README.md) for the installed command.
+This reference also documents the Python 2.1 distribution. Its `plugin`,
+`adapter` and `uninstall` commands, private environment and installation
+manifest are specific to Python. Native handoff features are identified below.
 
 ## Installation and removal
 
-`./install.sh` installs the CLI without opting a host into hooks. [Host plugins](integrations.md) connect agent events to the tracker. `inflight plugin` instead manages Python status backends. Neither a skill nor a host plugin replaces the CLI.
+`./install.sh` installs the native binary without modifying host settings.
+`inflight init` creates a missing tracker, `doctor` checks its privacy and
+`check` inspects its contents. [Host plugins](integrations.md) connect agent
+events to the tracker. Disconnect them before removal. Preview the matching
+binary with `./uninstall.sh`; `--apply` removes it, not your work.
 
-`inflight doctor` checks the local installation against its private manifest. It returns 1 for a missing or unhealthy installation. It does not test host activation. `inflight check` checks tracker contents instead.
-
-Disconnect each host and check for old manual hooks before removing the CLI. `inflight uninstall` or `./uninstall.sh` previews removal. Only `--apply` makes changes. The installed helper works even without the checkout. [Removal rules and legacy installs](install.md#preview-and-remove) explain which files stay on disk.
+The separate [Python installer](install.md#python-reference) uses a private
+manifest. Its `doctor` checks installation health and its `uninstall` helper
+can preview removal even after the checkout has moved.
 
 ## Terms
 
@@ -80,6 +85,12 @@ to clear it. Evidence names start with a lowercase letter; letters, digits,
 `_` and `-` are allowed, up to 32 characters. Audit work stays in its original
 checkout.
 
+In the native CLI, `handoff` and `release` also accept `--state`, `--next`
+and repeatable `--evidence`. These fields and the owner change in a single
+revision or not at all. Waiting items keep their wait. Use `update --repo`
+separately to move the checkout. Native `done` and `wait`, including
+`--reopen` and `--clear`, accept the same revision guard.
+
 Use `--dry-run` for a preview. `--if-revision N` rejects a stale work revision
 under the same lock as the owner check and write. Re-read `show ID --json`
 after a refusal. The revision tracks explicit work changes, not hand edits,
@@ -104,6 +115,7 @@ with the same name do not. Activity warnings remain checkout-specific.
 |---|---|
 | `--repo PATH` | Only the Git project containing PATH, including linked worktrees |
 | `--mine` | Current owner or compression lineage only |
+| `--handoffs` | Native: assigned work and project handoffs (see below) |
 | `--orphaned` | Confirmed ended owners and explicitly unowned work, not idle, unknown or untagged legacy notes |
 | `--all` | All open work, regardless of checkout |
 
@@ -112,6 +124,25 @@ count if even IDs will not fit. `show ID` retrieves one entry. `--json`
 returns `entries` and `omitted` without the text byte cap. Use
 `brief --all --json` for the complete open set. Done entries stay out.
 `--session ID` selects whose brief to read, not who can change the tracker.
+
+### Handoff mode
+
+`brief --handoffs` includes open entries with a work ID and valid ownership
+and lifecycle data. Work assigned to this session or its compression lineage
+appears first, regardless of project. Within the current Git project it also
+shows waiting, released and confirmed ended-owner work. Outside Git only
+assignments appear. Legacy and automatic notes need adoption to qualify.
+An idle or unknown owner is not a release.
+
+Text leaves out entry bodies. `--json` explains each selection in `handoff`:
+`owned`, `blocked`, `unowned` or `ended`, in priority order. Inspect `owner`
+and `waiting` before acting: another live session may own a blocked entry.
+Set `INFLIGHT_MODE=handoff` for this default on unscoped native `brief` and
+[session-start hooks](hook-protocol.md#handoff-mode-native-cli). An explicit
+scope such as `--all` still wins. Hooks in this mode do not update activity
+or end times, so consult the host's inventory before a takeover.
+
+### Automatic delivery
 
 When the hooks deliver it (see also [modern integrations](integrations.md)):
 
@@ -434,7 +465,8 @@ All settings are optional and read from the environment.
 | `INFLIGHT_DAYS` | `7` | Age at which dated non-`Right now` sections are archived |
 | `INFLIGHT_STALE_MIN` | `120` | `audit`: minutes idle before a session's owed work is caught up |
 | `INFLIGHT_REINJECT` | `1` | Hermes plugin: `0` turns off delivery of the brief |
-| `INFLIGHT_BIN_DIR` | `~/.local/bin` | `install.sh`: where to link the `inflight` command |
+| `INFLIGHT_BIN_DIR` | `~/.local/bin` | Installation directory and adapter wrapper target; overrides `PREFIX/bin` |
+| `INFLIGHT_MODE` | unset | Native: `handoff` for focused, read-only hook delivery |
 
 Settings that live in `inflight-state/config.json`: `audit.roots`,
 `audit.ignore_branches` and `audit.ignore_repos` (see [`audit`](#inflight-audit---apply---catch-up---json---stale-min-n)).
@@ -476,7 +508,7 @@ sessions.
 | `inflight-state/config.json` | 0600 | `audit.*` settings and the plugin allowlist |
 | `inflight-state/last-catch-up` | 0600 | Time of the last `session-start` catch-up (rate limit) |
 
-`~/.local/bin/inflight` is a link to the launcher.
+Only the Python installation creates the venv and links `inflight` to the launcher. Native installs copy one executable.
 
 ## Guarantees
 

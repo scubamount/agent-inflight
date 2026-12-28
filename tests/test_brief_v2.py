@@ -56,7 +56,7 @@ class ProjectBrief(unittest.TestCase):
     def cli(self, *args, rc=0):
         env = {"HOME": str(self.home), "HERMES_ROOT": str(self.home), "INFLIGHT_FILE": str(self.tracker),
                "INFLIGHT_SESSION_ID": "ME", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1"}
-        result = subprocess.run([sys.executable, str(ROOT / "bin" / "inflight"), "brief", *args],
+        result = subprocess.run([sys.executable, str(ROOT / "bin" / "inflight-python"), "brief", *args],
                                 cwd=self.tree / "src", env=env, capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, rc, result.stderr)
         return result.stdout

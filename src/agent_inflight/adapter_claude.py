@@ -65,11 +65,11 @@ def settings_path() -> Path:
 
 
 def launcher() -> str:
-    """The pinned launcher install.sh wrote, else this checkout's bin/inflight."""
+    """The pinned launcher install-python.sh wrote, else this checkout's bin/inflight-python."""
     p = state.state_dir() / "inflight"
     if p.is_file() and os.access(p, os.X_OK):
         return str(p)
-    return str(Path(__file__).resolve().parents[2] / "bin" / "inflight")
+    return str(Path(__file__).resolve().parents[2] / "bin" / "inflight-python")
 
 
 def managed_sources() -> List[Path]:

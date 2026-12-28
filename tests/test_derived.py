@@ -15,7 +15,7 @@ from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BIN = ROOT / "bin" / "inflight"
+BIN = ROOT / "bin" / "inflight-python"
 sys.path.insert(0, str(ROOT / "src"))
 
 from agent_inflight import progress as pg  # noqa: E402

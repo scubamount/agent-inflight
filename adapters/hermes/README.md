@@ -2,11 +2,11 @@
 
 ## Connect the native plugin
 
-The default CLI install does not attach to Hermes. From the checkout, select the intended Hermes profile (`$HERMES_HOME` or `~/.hermes`). Review the plugin, link it and use Hermes to enable it:
+The Blood CLI reads Hermes session data but does not install hooks. This in-process plugin uses the [Python reference](../../docs/install.md#python-reference). Give its launcher a separate directory if the native CLI is already on PATH. Keep that directory setting for later Python installation checks and removal. Select the intended Hermes profile (`$HERMES_HOME` or `~/.hermes`), then review and enable the plugin from the checkout:
 
 ```sh
 hermes plugins validate adapters/hermes/plugin
-./install.sh --hermes
+INFLIGHT_BIN_DIR="$HOME/.local/agent-inflight-python/bin" ./install-python.sh --hermes
 hermes plugins enable agent-inflight --no-allow-tool-override
 hermes plugins show agent-inflight
 ```
@@ -58,7 +58,7 @@ two lines to `<hermes-home>/SOUL.md` (or the profile's SOUL.md):
 
 Pick one:
 
-- **Hermes cron** (`./install.sh --hermes-cron` copies the job script to
+- **Hermes cron** (`./install-python.sh --hermes-cron` copies the job script to
   `<hermes-home>/scripts/inflight-trim.sh`), then register it once:
   `hermes cron create "0 9 * * *" --name inflight-trim --script inflight-trim.sh --no-agent --deliver local`
   Silent on success; prints the error on failure.

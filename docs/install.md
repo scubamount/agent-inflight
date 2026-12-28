@@ -1,11 +1,63 @@
 # Install and remove agent-inflight
 
+## Native CLI
+
+From a checkout with Blood 0.0.23, Clang 16+, Make and SQLite development files:
+
+```sh
+make
+make install PREFIX="$HOME/.local"
+export PATH="$HOME/.local/bin:$PATH"
+inflight --version
+inflight path
+inflight init
+inflight doctor
+```
+
+`./install.sh` builds and installs the same native executable. Neither command
+needs Python or activates a host integration. The installed executable works
+without the checkout. `init` creates the tracker if missing. Set `INFLIGHT_HOME`
+before `init` and in your agents to select another data directory. Check
+`inflight path` first, especially if you have a Hermes profile.
+
+`PREFIX` defaults to `$HOME/.local`. `INFLIGHT_BIN_DIR`, if set, overrides
+`$PREFIX/bin`. Package with `make install PREFIX=/usr/local DESTDIR="$stage"`
+to install into `$stage/usr/local/bin` without touching your actual prefix.
+Use the same settings for removal. For example:
+
+```sh
+PREFIX="$HOME/.local" ./uninstall.sh
+# Disconnect host hooks and inspect the path before applying.
+PREFIX="$HOME/.local" ./uninstall.sh --apply
+```
+
+The script only removes a regular file identical to the checkout's built
+binary. It refuses symlinks, missing builds and changed files. Preview and
+remove the old binary **before** rebuilding to upgrade. If the build is
+gone, review the installed command manually. Keep the tracker, archive and
+state directory. The installer never replaces an existing command.
+
+If switching from a Python installation, stop writers and disconnect old
+hooks first. Its installed launcher references the checkout's old `bin/inflight`
+as Python source. Remove that installation with its original version before
+updating the checkout, or keep it in a separate checkout with its own bin
+directory. A manifest-based installation can also use the installed
+`inflight uninstall` helper as described [below](#preview-and-remove).
+Do not point two installations at the same command path.
+
+## Python reference
+
+The remaining instructions apply only to the Python distribution, including
+its backend plugins and in-process Hermes integration. For comparisons without
+installing anything, run `./bin/inflight-python` from the checkout.
+
 Use a local checkout, a POSIX shell and Python 3.9+ with `venv`. No root,
 network, package download or shell profile edit is needed.
 
 ```sh
-./install.sh
-export PATH="$HOME/.local/bin:$PATH"
+export INFLIGHT_BIN_DIR="$HOME/.local/agent-inflight-python/bin"
+./install-python.sh
+export PATH="$INFLIGHT_BIN_DIR:$PATH"
 inflight doctor
 inflight path
 inflight check
@@ -13,7 +65,7 @@ inflight check
 
 The default install creates the command and initializes a missing tracker.
 It does not install skills, plugins, hooks or scheduled jobs, even if an agent
-is present. Keep the checkout: the launcher runs its `bin/inflight`. Update
+is present. Keep the checkout: the launcher runs its `bin/inflight-python`. Update
 the checkout in place. Repeating the install does not remove earlier opt-ins.
 
 The installer uses the same [tracker resolution](reference.md) as `inflight path`.
@@ -37,21 +89,19 @@ environment. Extra backend packages alone do not make the install unhealthy.
 
 ## Update from 2.0
 
-Update the checkout in place, for example with `git pull --ff-only`. The
-installed command runs the new version at once. The tracker, archive, hooks and
-Hermes plugin link stay as they are.
+If your launcher still runs the old Python `bin/inflight`, do not update that
+checkout in place with the native launcher. Stop your agents, review the old
+installation and use its own uninstall script before switching versions.
 
 A 2.0 install has no manifest, so `inflight doctor` and `inflight uninstall`
-report that there is none, and `./install.sh` leaves the existing command
-alone. To use them, reinstall once. Stop your agents, then run these commands
-in the checkout:
+report that there is none, and `./install-python.sh` leaves the existing command
+alone. To use them, reinstall once. From the old 2.0 checkout, then the new
+checkout containing `install-python.sh`:
 
 ```sh
-git checkout v2.0.0
-./uninstall.sh      # the 2.0 script; keeps the tracker, archive and sessions
-git checkout main
-git pull --ff-only
-./install.sh        # add --hermes if you use the Hermes plugin
+./uninstall.sh      # in the 2.0 checkout; keeps the tracker, archive and sessions
+# Switch to the new checkout before continuing.
+./install-python.sh # add --hermes if you use the Hermes plugin
 inflight doctor
 ```
 
@@ -72,7 +122,7 @@ codex plugin add agent-inflight@inflight-local
 With an existing `HERMES_HOME` (default `~/.hermes`), run:
 
 ```sh
-./install.sh --hermes
+./install-python.sh --hermes
 ```
 
 This adds only the `plugins/agent-inflight` link to the checkout's Hermes
@@ -102,8 +152,8 @@ inflight uninstall           # preview only
 inflight uninstall --apply   # recheck and remove
 ```
 
-The equivalent checkout commands are `./uninstall.sh` and
-`./uninstall.sh --apply`. The installed launcher includes a local helper for
+The equivalent checkout commands are `./uninstall-python.sh` and
+`./uninstall-python.sh --apply`. The installed launcher includes a local helper for
 `doctor` and `uninstall`, so both work without the original checkout as long
 as the launcher, helper and `python3` remain available.
 
@@ -119,4 +169,4 @@ Without a manifest, removal does nothing. A malformed, unsafe or mismatched
 manifest stops removal. The installer refuses to replace unowned destinations,
 including legacy launchers and venvs. Inspect and back up those paths before
 moving them aside; do not remove the entire state directory. If a command is
-broken, use `./bin/inflight doctor` from a checkout with the same settings.
+broken, use `./bin/inflight-python doctor` from a checkout with the same settings.

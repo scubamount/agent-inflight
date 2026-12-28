@@ -1,0 +1,129 @@
+namespace inflight
+
+priv struct Found {
+    entry: str
+    location: str
+}
+
+priv fn archives(path: str) -> Vec<str> needs { Native, std.sys.Fs } fails { std.sys.IoError } {
+    let dir = "${std.path.parent(path) ?? "."}/inflight-archive"
+    let files: Vec<str> = []
+    if !std.sys.Fs.exists(dir)? { return files }
+    for item in std.sys.Fs.list(dir)? {
+        if item.name.starts_with("inflight-") && item.name.ends_with(".md") && Native.stamp("$dir/${item.name}") != std.u64.MAX { files.push(item.name.clone()) }
+    }
+    files.sort()
+    files.reverse()
+    files
+}
+
+priv fn new_id(path: str, text: str) -> str needs { Native, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let taken: Set<str> = Set.new()
+    for line in text.lines() { if dated(line) { let _ = taken.insert(entry_id(line)) } }
+    let dir = "${std.path.parent(path) ?? "."}/inflight-archive"
+    for file in archives(path)? {
+        let archived = std.sys.Fs.read_text("$dir/$file")?
+        for line in archived.lines() { if dated(line) { let _ = taken.insert(entry_id(line)) } }
+    }
+    for _ in 0..256 {
+        let random = Native.random()
+        if random < 0 { break }
+        let id = std.text.fmt_hex_u64(random.to_u64(), 6)
+        if !taken.contains(id) { return id }
+    }
+    ""
+}
+
+priv fn find_matches(entries: Vec<str>, needle: str, action: str) -> Vec<u64> {
+    let matches: Vec<u64> = []
+    let exact: Vec<u64> = []
+    let id = normalized(needle)
+    let query = std.text.lower(needle.trim())
+    for i in 0..entries.len() {
+        let key = entry_id(entries[i])
+        if !key.is_empty() && key == id { exact.push(i); continue }
+        if query.is_empty() { continue }
+        if action == "done" || action == "wait" || (action == "claim" && key.is_empty()) {
+            if std.text.lower(head(entries[i])).contains(query) { matches.push(i) }
+        }
+    }
+    if exact.is_empty() { matches } else { exact }
+}
+
+priv fn history(path: str, j: Journal, query: str) -> Vec<Found> needs { Native, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let all: Vec<Found> = []
+    let files = archives(path)?
+    let dir = "${std.path.parent(path) ?? "."}/inflight-archive"
+    for e in j.entries { all.push(Found { entry: e.clone(), location: "tracker" }) }
+    for file in files {
+        let text = std.sys.Fs.read_text("$dir/$file")?
+        let entry = ""
+        for line in text.lines() {
+            if dated(line) || line.starts_with("## ") {
+                if !entry.is_empty() { all.push(Found { entry: clean_lines(entry), location: file.clone() }) }
+                entry = ""
+            }
+            if dated(line) || !entry.is_empty() { entry.push("$line\n") }
+        }
+        if !entry.is_empty() { all.push(Found { entry: clean_lines(entry), location: file.clone() }) }
+    }
+    let seen: Set<str> = Set.new()
+    let found: Vec<Found> = []
+    let id = normalized(query)
+    let needle = std.text.lower(query.trim())
+    for item in all {
+        let eid = entry_id(item.entry)
+        let key = if eid.is_empty() { head(item.entry) } else { eid.clone() }
+        if !seen.insert(key) { continue }
+        if !id.is_empty() && id == eid { return [item.clone()] }
+        if needle.is_empty() || std.text.lower(item.entry).contains(needle) { found.push(item.clone()) }
+    }
+    found.sort_by { a, b => std.text.cmp(b.entry, a.entry) }
+    found
+}
+
+priv fn describe(entry: str, w: Work, p: Record) -> std.json.ObjectBuilder needs { Native, std.sys.Fs } {
+    let obj = std.json.object()
+    obj.push("id", nullable(entry_id(entry)))
+    obj.push("creator", nullable(creator(entry)))
+    obj.push("owner", nullable(w.owner ?? ""))
+    obj.push("revision", std.json.Value.from_u64(w.revision))
+    obj.push("repo", nullable(w.repo ?? ""))
+    obj.push("project", nullable(project(w.repo ?? "")))
+    obj.push("updated", nullable(w.updated ?? ""))
+    obj.push("summary", .Str(w.summary.clone()))
+    obj.push("next_step", .Str(w.next_step.clone()))
+    obj.push("evidence", std.json.Value.parse(std.json.encode(w.evidence)) ?? .Null)
+    obj.push("invalid", .Bool(w.invalid))
+    obj.push("managed", .Bool(w.invalid || w.revision > 0))
+    obj.push("head", .Str(head(entry)))
+    obj.push("state", .Str(p.state.clone()))
+    obj.push("waiting", .Str(p.waiting.clone()))
+    obj
+}
+
+priv fn nullable(s: str) -> std.json.Value { if s.is_empty() { .Null } else { .Str(s.clone()) } }
+
+priv fn show_history(o: Options, path: str, j: Journal) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let records = history(path, j, word(o, 0))?
+    if records.is_empty() { return refuse(1, "no matching entry") }
+    if o.cmd == "show" && records.len() == 1 {
+        let e = records[0].entry
+        if has(o, "json") {
+            let obj = describe(e, work(e), parse(e))
+            obj.push("entry", .Str(e.clone()))
+            obj.push("where", .Str(records[0].location.clone()))
+            output(obj.finish().encode())?
+        } else { output("[${records[0].location}]\n$e")? }
+        return 0
+    }
+    let limit = amount(o, "n", 30)
+    for i in 0..records.len() {
+        if limit > 0 && i >= limit { break }
+        let e = records[i].entry
+        let state = if records[i].location == "tracker" { parse(e).state } else { "archived" }
+        output("#${entry_id(e)} [${records[i].location}] $state ${head(e)}")?
+    }
+    if o.cmd == "show" { return refuse(2, "multiple entries match; use an exact ID") }
+    0
+}

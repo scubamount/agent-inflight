@@ -1,0 +1,101 @@
+namespace inflight
+
+priv struct GitError { message: str }
+
+priv struct SafeGit {
+    repo: str
+    deadline: u64
+    environment: Vec<str>
+    overrides: Vec<str> = []
+}
+
+priv fn expired(deadline: u64) -> bool {
+    deadline != 0 && std.perf.now_ns() >= deadline
+}
+
+priv fn git_environment(repo: str) -> Vec<str> needs { std.sys.Env } {
+    let parent = std.path.parent(repo) ?? repo.clone()
+    let vars: Vec<str> = ["GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", "GIT_PAGER=cat", "GIT_NO_LAZY_FETCH=1",
+        "GIT_CEILING_DIRECTORIES=$parent", "GIT_DIR=.git", "GIT_WORK_TREE=.", "GIT_ALLOW_PROTOCOL=", "LC_ALL=C"]
+    for (key, value) in std.sys.Env.vars() {
+        if !key.starts_with("GIT_") && key != "LC_ALL" { vars.push("$key=$value") }
+    }
+    vars
+}
+
+priv fn git_run(g: SafeGit, args: Vec<str>, config: bool) -> str needs { std.sys.Process, std.sys.Fs } fails { GitError } {
+    if !(std.sys.Fs.exists("${g.repo}/.git") ?? false) { fail GitError { message: "not a repo directory" } }
+    let cmd = std.sys.command("git")
+    cmd.cwd = g.repo.clone()
+    cmd.env = .Some(g.environment.clone())
+    cmd.args = ["--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never",
+        "-c", "credential.helper=", "-c", "core.pager=cat", "-c", "log.showSignature=false", "-c", "core.untrackedCache=false",
+        "-c", "submodule.recurse=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0"]
+    for item in g.overrides { cmd.args.push(item.clone()) }
+    if config {
+        cmd.args.push("config")
+        cmd.args.push("--includes")
+        cmd.args.push("--show-scope")
+        cmd.args.push("--name-only")
+        cmd.args.push("--null")
+        cmd.args.push("--get-regexp")
+        cmd.args.push(r"^filter\..*\.(clean|smudge|process|required)$")
+    } else {
+        if args.is_empty() { fail GitError { message: "missing git command" } }
+        let verb = args[0]
+        match verb {
+            "status" | "rev-parse" | "for-each-ref" | "rev-list" | "merge-base" | "diff-tree" | "log" => (),
+            _ => fail GitError { message: "not a read-only git command" },
+        }
+        cmd.args.push(verb.clone())
+        if verb == "status" { cmd.args.push("--ignore-submodules=all") }
+        for i in 1..args.len() {
+            if verb == "status" && args[i].starts_with("--ignore-submodules") { continue }
+            cmd.args.push(args[i].clone())
+        }
+    }
+    cmd.timeout_ns = 5_000_000_000
+    if g.deadline != 0 {
+        let now = std.perf.now_ns()
+        if now >= g.deadline { fail GitError { message: "audit deadline reached" } }
+        cmd.timeout_ns = std.num.min(cmd.timeout_ns, g.deadline - now)
+    }
+    let out = std.sys.run_bytes(cmd, 0) catch {
+        std.sys.IoError { kind, .. } => fail GitError { message: if kind is .TimedOut { "git timed out" } else { "git could not run" } }
+    }
+    if out.timed_out || expired(g.deadline) { fail GitError { message: "git timed out" } }
+    if out.truncated { fail GitError { message: "incomplete git output" } }
+    let .Code(code) = out.status else { fail GitError { message: "git interrupted" } }
+    if config && code == 1 && out.stderr.is_empty() { return "" }
+    if code != 0 {
+        let label = if config { "config" } else { args[0].clone() }
+        fail GitError { message: "git $label exited $code" }
+    }
+    out.stdout.into_str() catch { std.Malformed {} => fail GitError { message: "git output is not UTF-8" } }
+}
+
+priv fn safe_git(repo: str, deadline: u64) -> SafeGit needs { std.sys.Process, std.sys.Fs, std.sys.Env } fails { GitError } {
+    let g = SafeGit { repo: repo.clone(), deadline, environment: git_environment(repo) }
+    // --name-only keeps filter values (including newlines) out of the argument builder.
+    let keys = git_run(g, [], true)?.split("\0")
+    let seen: Set<str> = Set.new()
+    let i: u64 = 0
+    while i + 1 < keys.len() {
+        let scope = keys[i]
+        let key = keys[i + 1]
+        i += 2
+        if scope == "system" || scope == "global" { continue }
+        if !key.starts_with("filter.") || key.contains("=") || key.contains("\n") || key.contains("\r") {
+            fail GitError { message: "cannot neutralize git filter" }
+        }
+        if !seen.insert(key.clone()) { continue }
+        g.overrides.push("-c")
+        g.overrides.push(if key.ends_with(".required") { "$key=false" } else { "$key=" })
+    }
+    if i >= keys.len() || !keys[i].is_empty() { fail GitError { message: "incomplete filter listing" } }
+    g
+}
+
+priv fn git_read(g: SafeGit, args: Vec<str>) -> str needs { std.sys.Process, std.sys.Fs } fails { GitError } {
+    git_run(g, args, false)?
+}

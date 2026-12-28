@@ -1,5 +1,8 @@
 # Extending agent-inflight
 
+The hook protocol works with the native CLI. Python backend packages and the
+settings installer described below require the [Python reference](install.md#python-reference).
+
 There are three ways in. Pick the first one that fits:
 
 | You want to | Use | Code in this repo? |
@@ -139,7 +142,7 @@ export INFLIGHT_HOME="$PWD/home" INFLIGHT_BIN_DIR="$PWD/bin"
 export EXAMPLE_HARNESS_SESSIONS="$PWD/sessions.json"
 
 # 1. agent-inflight with its private venv, in the scratch dir
-"$REPO/install.sh" --no-skill --no-plugin
+"$REPO/install-python.sh" --no-skill --no-plugin
 
 # 2. copy the example (your plugin starts as this copy) and install it into
 #    that venv, never the system Python
