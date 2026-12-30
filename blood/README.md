@@ -4,7 +4,7 @@ Use one Markdown tracker to carry open work between agents on the same machine. 
 
 ## Build and install
 
-Use [Blood](https://github.com/anomalyco/blood) 0.0.26, Clang 16 or newer, a POSIX host and SQLite with JSON support (headers and library, for example `libsqlite3-dev` on Debian). Install Git for `audit`. The observed build and timings below are on Apple silicon macOS. Linux is not measured here. From the checkout:
+Use [Blood](https://github.com/anomalyco/blood) 0.0.28, Clang 16 or newer, a POSIX host and SQLite with JSON support (headers and library, for example `libsqlite3-dev` on Debian). Install Git for `audit`. The observed build and timings below are on Apple silicon macOS. Linux is not measured here. From the checkout:
 
 ```sh
 blood --version

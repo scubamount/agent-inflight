@@ -15,7 +15,7 @@ Both sessions need the same local Markdown tracker. There’s no server or backg
 
 These instructions cover **Agent Inflight 3.0**. Coming from Python 2.1.0 or a 2.1.1 source checkout? [Stop old writers and migrate first](docs/install.md#upgrading-to-300). There is no automatic Python fallback.
 
-On Linux or macOS, install Git, [Blood 0.0.26](https://github.com/anomalyco/blood), Clang 16+, Make and SQLite development headers with JSON support. The installer builds the native CLI. Keep the checkout if you use its host integrations. Python 3.9+ with `venv` is needed only for the optional Python host tools.
+On Linux or macOS, install Git, [Blood 0.0.28](https://github.com/anomalyco/blood), Clang 16+, Make and SQLite development headers with JSON support. The installer builds the native CLI. Keep the checkout if you use its host integrations. Python 3.9+ with `venv` is needed only for the optional Python host tools.
 
 For a fresh install, get the source and check the version:
 
