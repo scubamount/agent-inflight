@@ -2,7 +2,9 @@
 
 ## Connect the native plugin
 
-The Blood CLI reads Hermes session data but does not install hooks. This in-process plugin uses the [Python reference](../../docs/install.md#python-reference). Give its launcher a separate directory if the native CLI is already on PATH. Keep that directory setting for later Python installation checks and removal. Select the intended Hermes profile (`$HERMES_HOME` or `~/.hermes`), then review and enable the plugin from the checkout:
+Build or install the [native CLI](../../docs/install.md#native-cli) first. Keep the checkout: the Python plugin runs inside Hermes and uses `bin/inflight` to request briefs from Blood. The launcher uses `INFLIGHT_NATIVE` if set, then the checkout's `blood/inflight` or the installed `inflight` on PATH. Set the override in the environment that starts Hermes if it needs a different executable.
+
+Select the intended Hermes profile (`$HERMES_HOME` or `~/.hermes`), then review and enable the plugin from the checkout. The [Python installer](../../docs/install.md#python-reference) creates the plugin link; keep its separate bin directory for later checks and removal.
 
 ```sh
 hermes plugins validate adapters/hermes/plugin
@@ -30,17 +32,25 @@ Look for `Status: enabled`. Start a fresh Hermes process for that profile. Check
   findings to that tool's result. It only claims entries the call's own text
   contains (a concurrent session's entry is reported, not claimed). Hooks:
   `pre_tool_call` (observe only, never blocks) + `transform_tool_result`
-  (the only hook whose return reaches the model). No tool calls, no
-  subprocesses; any error leaves the result unchanged.
-  Also `pre_llm_call`: on a session's first turn, the first turn after a
-  context compaction (hermes-lcm in-place summaries or the built-in
-  compressor), and the first turn the process sees of a resumed or restarted
-  session (skipped when its history already holds a brief since the last
-  compaction), it injects the
-  brief into the user turn: current ownership follows compression, not
-  delegation. When session cwd is known, other work is scoped to the
-  project and unscoped notes. Subagents and cron runs get
-  nothing. `INFLIGHT_REINJECT=0` turns it off.
+  (the hook that can amend the tool result). In full mode the plugin also
+  records touched repositories and writes, and warns about concurrent edits.
+- brief: `pre_llm_call` runs `inflight hook brief --harness hermes` with
+  only the session ID, session cwd and trigger. Tool inputs and history stay
+  in Hermes. Before the first terminal command, the local CLI uses the directory
+  Hermes sets from `terminal.cwd`. Gateway sessions never use the daemon's directory.
+  The first eligible turn gets the brief. A new assignment or
+  revision can arrive on any subsequent turn. Compaction restores the brief;
+  after a restart, a matching brief in the latest user delivery since
+  compaction prevents a duplicate. Ownership follows compression, not
+  delegation. Subagents and cron jobs get no brief. `INFLIGHT_REINJECT=0`
+  disables delivery. A missing tracker, invalid reply or two-second timeout
+  leaves the turn unchanged and the next turn retries.
+  A successful transition from a nonempty brief to an empty one sends
+  one notice. An initially empty brief or another empty read stays silent.
+- **Read-only handoffs:** start Hermes with `INFLIGHT_MODE=handoff` to see
+  owned work and relevant project handoffs without retagging, recording
+  writes, changing collision warnings or modifying tracker state. Rendering
+  a brief does not acknowledge corrections or record a delivery receipt.
 - status backend: `inflight sessions` reads `<hermes-home>/state.db` and
   `profiles/*/state.db` read-only, and follows compression children
 
@@ -50,7 +60,7 @@ The skill loads on trigger. To make the start/end steps unconditional, add
 two lines to `<hermes-home>/SOUL.md` (or the profile's SOUL.md):
 
 ```markdown
-- **Session start** (repo/infra work): read the `[inflight brief]` block the plugin injects (no block: run `inflight brief`); run `inflight sessions`. ACTIVE sibling on the same files = coordinate, don't mutate. Read the full file only when an entry's detail matters.
+- **Session start** (repo/infra work): read the injected brief (no block: run `inflight brief`); run `inflight sessions`. ACTIVE sibling on the same files = coordinate, don't mutate. Read the full file only when an entry's detail matters.
 - **Session close:** use `inflight update ID --state "..." --next "..."` for existing work, `add` for new work, `handoff ID --to SESSION` to transfer it and `done ID` when resolved.
 ```
 

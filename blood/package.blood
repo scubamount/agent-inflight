@@ -1,8 +1,8 @@
 Package {
     name: "inflight"
-    version: "2.1.1"
+    version: "3.0.0"
     entry: "inflight.main"
-    toolchain: "0.0.23"
+    toolchain: "0.0.26"
     ffi: Ffi {
         symbols: ["inflight_*", "audit_*"]
         common: Link { c_sources: ["platform.c"], libs: ["sqlite3"] }

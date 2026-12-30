@@ -1,8 +1,99 @@
 #!/bin/sh
 set -eu
+unavailable() {
+    echo 'inflight: native Blood CLI unavailable; run make or set INFLIGHT_NATIVE to the executable' >&2
+    case "${1:-}" in
+        hook)
+            if [ "${2:-}" = brief ]; then
+                echo '{"status":"error","context":""}'
+            fi
+            exit 0 ;;
+        codex-hook) exit 0 ;;
+        *) exit 1 ;;
+    esac
+}
+
+# An installed Python host or another checkout may itself be called "inflight".
+[ -z "${_INFLIGHT_RESOLVING:-}" ] || unavailable "$@"
+export _INFLIGHT_RESOLVING=1
 root=$(CDPATH= cd -P "$(dirname "$0")/.." && pwd)
-if [ ! -x "$root/blood/inflight" ]; then
-    echo 'inflight: run make in the checkout first' >&2
-    exit 1
+usable() {
+    [ -f "$1" ] && [ -x "$1" ] && ! [ "$1" -ef "$0" ] && ! [ "$1" -ef "$root/bin/inflight-python" ]
+}
+
+# Several 2.2.0 builds advertise different commands. Never probe with a
+# tracker operation, even a read: some commands create state.
+requested=
+case "${1:-}" in
+    inbox|pending|steer|delivered|ack|receipt) requested=$1 ;;
+esac
+for arg do
+    case "$arg" in
+        --) break ;;
+        --preflight) requested=$arg; break ;;
+    esac
+done
+
+advertises() {
+    case " $help " in
+        *[![:alnum:]_-]"$1"[![:alnum:]_-]*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+fallback=
+compatible=
+installed() {
+    usable "$1" || return 1
+    help=$("$1" --help </dev/null 2>/dev/null) || help=
+    case "$help" in
+        "inflight "*" (Blood)"*) ;;
+        *)
+            version=$("$1" --version </dev/null 2>/dev/null) || return 1
+            case "$version" in
+                "inflight "*" (Blood)") ;;
+                *) return 1 ;;
+            esac ;;
+    esac
+    if advertises inbox && advertises pending && advertises --preflight; then
+        native=$1
+        return 0
+    fi
+    if [ -z "$fallback" ]; then fallback=$1; fi
+    if [ -n "$requested" ] && [ -z "$compatible" ] && advertises "$requested"; then
+        compatible=$1
+    fi
+    return 1
+}
+
+upgrade() {
+    echo "inflight: $native lacks $requested; run make build for Inflight 3.0.0 or set INFLIGHT_NATIVE to a current build" >&2
+}
+
+native=${INFLIGHT_NATIVE:-}
+if [ -n "$native" ]; then
+    usable "$native" || unavailable "$@"
+    case "$native" in */*) ;; *) native=./$native ;; esac
+    if [ -n "$requested" ]; then
+        help=$("$native" --help </dev/null 2>/dev/null) || help=
+        advertises "$requested" || upgrade
+    fi
+elif [ -z "$requested" ] && usable "$root/blood/inflight"; then
+    native=$root/blood/inflight
+elif ! installed "$root/blood/inflight" &&
+     ! { [ -n "${INFLIGHT_BIN_DIR:-}" ] && installed "$INFLIGHT_BIN_DIR/inflight"; } &&
+     ! installed "${PREFIX:-${HOME:-}/.local}/bin/inflight"; then
+    # Search past a host launcher that shadows a native install on PATH.
+    set -f
+    IFS=:
+    for dir in ${PATH:-}; do
+        if installed "${dir:-.}/inflight"; then break; fi
+    done
+    unset IFS
+    if [ -z "$native" ]; then
+        native=${compatible:-$fallback}
+        [ -n "$native" ] || unavailable "$@"
+        if [ -n "$requested" ] && [ -z "$compatible" ]; then upgrade; fi
+    fi
 fi
-exec "$root/blood/inflight" "$@"
+exec "$native" "$@"

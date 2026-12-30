@@ -32,9 +32,30 @@ jobs:
         if: matrix.python != '3.9'
         with:
           python-version: ${{ matrix.python }}
+      - name: Verify and unpack Blood 0.0.26 for the host integrations
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) target=linux-x86_64; digest=48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6 ;;
+            macOS-ARM64) target=macos-arm64; digest=d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028 ;;
+            *) echo "No pinned Blood toolchain for $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1 ;;
+          esac
+          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-$target.tar.gz" -o blood.tar.gz
+          echo "$digest  blood.tar.gz" | shasum -a 256 -c -
+          mkdir toolchain
+          tar -xzf blood.tar.gz -C toolchain
+          echo "$PWD/toolchain" >> "$GITHUB_PATH"
       # No ~/.hermes on the runner: proves the core works without Hermes.
       - name: make check
         run: make check PY=python
+      # Reuse the host build once. Blood's macOS job runs these via check-blood.
+      - name: Linux native recovery
+        if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.12'
+        run: |
+          python blood/test_cli.py
+          python blood/test_handoffs.py
+          make simulate PY=python
 
   lint:
     runs-on: ubuntu-latest

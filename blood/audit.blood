@@ -80,7 +80,8 @@ priv fn startup_audit(tracker: str) needs { Native, std.sys.Fs, std.sys.Env, std
     if Native.directory(dir) == 0 { return }
     let tracked = audit_tracked(tracker)
     let plan = plan_audit(root, tracked, 7200.0, false, deadline - 40_000_000, start)
-    if Native.save(path, "$started ${plan.resume}\n", version) != 0 || expired(deadline) { return }
+    let throttle_at = if plan.report.truncated && plan.checked.len() == 0 { 0.0 } else { started }
+    if Native.save(path, "$throttle_at ${plan.resume}\n", version) != 0 || expired(deadline) { return }
     if plan.report.catch_up.is_empty() {
         let changed = for repo in tracked.items_view() {
             if plan.checked.contains(repo) { break true }

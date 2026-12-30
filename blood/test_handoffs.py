@@ -68,6 +68,11 @@ class Handoffs(unittest.TestCase):
         self.assertEqual(result["omitted"], 0)
         return result["entries"]
 
+    def inbox(self, *args, **kwargs):
+        result = json.loads(self.cli("inbox", "--json", *args, **kwargs))
+        self.assertEqual(result["omitted"], 0)
+        return result["entries"]
+
     def test_selection_and_reason_precedence(self):
         sessions = self.home / "inflight-state" / "sessions"
         sessions.mkdir(parents=True)
@@ -151,6 +156,241 @@ class Handoffs(unittest.TestCase):
         self.write(self.entry("aaaaaa", "parent", self.other))
         self.assertEqual([(r["id"], r["handoff"]) for r in self.rows("--handoffs")], [("aaaaaa", "owned")])
         self.assertEqual(self.rows("--handoffs", "--session", "delegate"), [])
+        inherited = self.inbox()[0]
+        self.assertTrue(inherited["mine"])
+        self.assertEqual(inherited["reason"], "owned")
+        for sid in ("delegate", ""):
+            with self.subTest(sid=sid):
+                self.env["INFLIGHT_SESSION_ID"] = sid
+                row = self.inbox()[0]
+                self.assertFalse(row["mine"])
+                self.assertNotEqual(row["reason"], "owned")
+
+    def test_inbox_priorities_and_independent_signals(self):
+        sessions = self.home / "inflight-state" / "sessions"
+        sessions.mkdir(parents=True)
+        for sid, record in {
+            "gone": {"ended_at": 10},
+            "live": {"heartbeat_at": time.time()},
+            "idle": {"heartbeat_at": 1},
+        }.items():
+            (sessions / f"{sid}.json").write_text(json.dumps(record))
+        self.write(
+            self.entry("000009", "idle", tail="```\n- [~] example\n```"),
+            self.entry("000008", "live"),
+            self.entry("000007", "gone"),
+            self.entry("000006", None),
+            self.entry("000005", "reader", tail="waiting on: oldgate"),
+            self.entry("000004", None, tail="- [~] blocker"),
+            self.entry("000003", "live", tail="waiting on: approval"),
+            self.entry("000002", "reader", tail="waiting on: deployment"),
+            self.entry("000001", "reader", tail="waiting on: signoff\n- [~] alpha\n- [~] beta"),
+        )
+        self.cli("wait", "000005", "--clear")
+        for key, operation in (("000002", "send"), ("000001", "publish"), ("000001", "notify")):
+            self.cli("receipt", key, "--operation", operation, "--outcome", "unknown", "--ref", "refdata")
+        self.cli("steer", "000001", "stop shipment")
+        rows = self.inbox(cwd=self.home, mode="handoff")
+        self.assertEqual(
+            [(r["id"], r["reason"], r["status"]) for r in rows],
+            [
+                ("000001", "correction", "UNKNOWN"),
+                ("000002", "unknown-outcome", "UNKNOWN"),
+                ("000003", "waiting", "ACTIVE"),
+                ("000004", "blocked", "UNOWNED"),
+                ("000005", "owned", "UNKNOWN"),
+                ("000006", "unowned", "UNOWNED"),
+                ("000007", "ended", "ENDED"),
+                ("000009", "other", "IDLE"),
+                ("000008", "other", "ACTIVE"),
+            ],
+        )
+        self.assertEqual(rows[0]["pending"], ["stop shipment"])
+        self.assertEqual(rows[0]["unknown_operations"], ["notify", "publish"])
+        self.assertEqual(rows[0]["waiting"], "signoff")
+        self.assertEqual(rows[0]["blocked"], 2)
+        self.assertEqual(rows[4]["waiting"], "")
+        self.assertEqual(rows[7]["blocked"], 0)
+        text = self.cli("inbox", "-n", "0")
+        self.assertEqual(re.findall(r"^#(\w+) ", text, re.M), [r["id"] for r in rows])
+        first = text.split("\n#000002")[0]
+        for fact in ("pending (1): stop shipment", "notify", "publish", "signoff", "blocked"):
+            self.assertIn(fact, first)
+        self.assertNotIn("next: check CI", first)
+        self.assertEqual(rows[0]["next_step"], "")
+        self.assertNotIn("refdata", text)
+        self.assertEqual(len(re.findall(r"^#\w+ ", self.cli("inbox"), re.M)), 8)
+
+    def test_inbox_ties_and_history(self):
+        self.write(self.entry("aaaaaa", "other"))
+        (row,) = self.inbox()
+        self.assertEqual((row["reason"], row["status"]), ("other", "NO-BACKEND"))
+        wait = "waiting on: approval"
+        self.write(
+            self.entry("aaaaaa", "reader", tail=wait + "\nstatus: paused 2026-10-02"),
+            self.entry("bbbbbb", "other", tail=wait),
+            self.entry("cccccc", "other", tail=wait).replace("2026-10-02", "2026-10-03"),
+            self.entry("dddddd", "reader", tail=wait),
+            self.entry("eeeeee", None, tail="status: done 2026-10-02", next_step="obsolete action"),
+            self.entry("ffffff", None, tail="status: done 2026-10-04").replace("2026-10-02", "2026-10-04"),
+        )
+        self.assertEqual([r["id"] for r in self.inbox()], ["dddddd", "cccccc", "bbbbbb", "aaaaaa"])
+        rows = self.inbox("--history")
+        self.assertEqual(rows[3]["state"], "paused")
+        self.assertEqual(
+            [(r["id"], r["reason"], r["state"], r["status"]) for r in rows[4:]],
+            [("ffffff", "history", "done", None), ("eeeeee", "history", "done", None)],
+        )
+        text = self.cli("inbox", "--history")
+        self.assertIn("paused", text)
+        self.assertIn("done", text)
+        self.assertNotIn("next: obsolete action", text)
+
+    def test_inbox_review_and_legacy(self):
+        self.write(
+            self.entry("aaaaaa", None),
+            self.entry("bbbbbb", None, tail="inflight-flow: invalid"),
+            self.entry("cccccc", None, tail="status: paused 2026-02-31"),
+            self.entry("dddddd", "reader"),
+            self.entry("dddddd", "other"),
+            "**2026-10-02 [session writer #eeeeee] damaged**\ninflight: invalid",
+            "**2026-09-30 handwritten reminder.**",
+        )
+        rows = self.inbox()
+        self.assertCountEqual([r["id"] for r in rows[:5]], ["bbbbbb", "cccccc", "dddddd", "dddddd", "eeeeee"])
+        self.assertEqual([r["reason"] for r in rows], ["review"] * 5 + ["unowned", "other"])
+        legacy = rows[-1]
+        self.assertIsNone(legacy["id"])
+        self.assertEqual(legacy["status"], "UNKNOWN")
+        self.assertEqual(legacy["updated"], "2026-09-30")
+        text = self.cli("inbox")
+        self.assertIn("legacy", text)
+        self.assertIn("2026-09-30", text)
+        self.assertIn("duplicate", text.lower())
+
+    def test_inbox_project_identity_and_scope(self):
+        self.write(
+            self.entry("aaaaaa", None, self.project),
+            self.entry("bbbbbb", None, self.other),
+            self.entry("cccccc", None, self.tree),
+            self.entry("dddddd", None),
+        )
+        rows = self.inbox(cwd=self.home)
+        self.assertEqual([r["project"] for r in rows], [str(self.project), str(self.other), str(self.project), None])
+        self.assertEqual(rows[2]["repo"], str(self.tree))
+        self.assertIsNone(rows[3]["repo"])
+        for path in (self.project, self.tree / "src"):
+            self.assertEqual([r["id"] for r in self.inbox("--repo", path)], ["aaaaaa", "cccccc"])
+        self.assertEqual([r["id"] for r in self.inbox("--repo", self.other)], ["bbbbbb"])
+        text = self.cli("inbox")
+        for label in (f"{self.home.name}/project", "other/project", "linked", "unscoped"):
+            self.assertIn(label, text)
+        self.cli("inbox", "--repo", self.home, rc=2)
+
+    def test_inbox_topic_ranking_and_exact_selection(self):
+        self.write(
+            self.entry("aaaaaa", "reader", tail="invoice " * 20 + "manifest\nwaiting on: gate"),
+            self.entry("bbbbbb", None, tail="manifest", next_step="invoice"),
+            self.entry("cccccc", None, next_step="manifest invoice"),
+            self.entry("dddddd", "reader", tail="invoice manifest exception\nstatus: done 2026-10-03"),
+            self.entry("eeeeee", None, tail="status: done 2026-10-02", next_step="invoice manifest"),
+            self.entry("ffffff", None, tail="invoices manifested exceptions aaaaaa"),
+            self.entry("100000", None, tail="manifest"),
+        )
+        rows = self.inbox("--history", "invoice", "MANIFEST", "exception")
+        self.assertEqual([r["id"] for r in rows], ["dddddd", "cccccc", "bbbbbb", "aaaaaa", "eeeeee", "100000"])
+        self.assertEqual([(r["matched"], r["terms"]) for r in rows], [(3, 3)] + [(2, 3)] * 4 + [(1, 3)])
+        self.assertEqual(rows, self.inbox("--history", "exception, manifest INVOICE invoice"))
+        text = self.cli("inbox", "--history", "invoice manifest exception")
+        self.assertEqual(re.findall(r"^#(\w+) ", text, re.M), [r["id"] for r in rows])
+        self.assertIn("2/3", text)
+        self.assertIn("1/3", text)
+        for key in ("#aaaaaa", "aaaaaa"):
+            self.assertEqual([r["id"] for r in self.inbox(key)], ["aaaaaa"])
+        self.assertEqual(self.inbox("--", "-invoice"), self.inbox("invoice"))
+        self.cli("inbox", "voic", rc=1)
+        self.assertEqual(
+            json.loads(self.cli("inbox", "voic", "--json", rc=1)), {"entries": [], "omitted": 0, "ambiguous": False}
+        )
+        for args in (("!!!",), ("-n", "bad"), ("--bogus",)):
+            self.cli("inbox", *args, rc=2)
+
+    def test_inbox_search_projection(self):
+        entry = self.entry("aaaaaa", "reader", self.other, "waiting on: stalegate\nwaiting on: finalgate")
+        entry = entry.replace('"owner":', '"evidence": {"zulu": "ticket second", "alpha": "ticket first"}, "owner":')
+        self.write(entry)
+        self.cli("steer", "aaaaaa", "obsoleteinstruction")
+        self.cli("steer", "aaaaaa", "freshinstruction")
+        self.cli("ack", "aaaaaa", "--through", "1", "--if-revision", "5")
+        self.cli("receipt", "aaaaaa", "--operation", "publish", "--outcome", "unknown", "--ref", "privateref")
+        self.cli("receipt", "aaaaaa", "--operation", "resolvedop", "--outcome", "verified", "--ref", "verifiedref")
+        for term, field in (
+            ("task", "title"),
+            ("other", "repo"),
+            ("finalgate", "waiting"),
+            ("freshinstruction", "pending"),
+            ("publish", "unknown_operations"),
+            ("check", "next_step"),
+            ("ready", "summary"),
+            ("inline", "body"),
+            ("body", "body"),
+            ("zulu", "evidence"),
+            ("ticket", "evidence"),
+        ):
+            with self.subTest(term=term):
+                (row,) = self.inbox(term)
+                self.assertEqual(row["match_field"], field)
+                self.assertIn(term, row["excerpt"].lower())
+                if term == "ticket":
+                    self.assertIn("first", row["excerpt"])
+                if term == "check":
+                    self.assertEqual(row["next_step"], "")
+                    text = self.cli("inbox", term)
+                    self.assertIn("recorded", text)
+                    self.assertIn("check CI", text)
+                    self.assertNotIn("next: check CI", text)
+        self.cli(
+            "inbox",
+            "stalegate obsoleteinstruction privateref verifiedref resolvedop reader writer revision "
+            "inflight corrections through receipts acknowledged updated waiting",
+            rc=1,
+        )
+
+    def test_inbox_passage_selection_and_utf8_offsets(self):
+        passage = "界" * 200 + " Café\tRÉSUMÉ: build 417 " + "山" * 200
+        self.write(
+            self.entry("aaaaaa", None, tail=f"Café alone\n{passage}\nCafé résumé later", next_step="Café résumé")
+        )
+        (row,) = self.inbox("café résumé")
+        self.assertEqual(row["match_field"], "body")
+        self.assertIn("Café RÉSUMÉ: build 417", row["excerpt"])
+        self.assertNotIn("later", row["excerpt"])
+        self.assertLessEqual(len(row["excerpt"].encode()), 320)
+        self.assertLessEqual(len(row["excerpt"].split("Café")[0].encode()), 83)
+        self.assertIn("build 417", self.cli("inbox", "café", "résumé"))
+
+    def test_inbox_whole_rows_within_byte_budget(self):
+        ids = [f"{i:06x}" for i in range(40)]
+        step = "verify " + "界" * 150
+        self.write(*(self.entry(key, None, tail="waiting on: approval", next_step=step) for key in ids))
+        text = self.cli("inbox", "-n", "0")
+        self.assertLessEqual(len(text.encode()), 6000)
+        shown = re.findall(r"^#(\w+) ", text, re.M)
+        self.assertTrue(shown)
+        self.assertLess(len(shown), len(ids))
+        self.assertEqual(shown, ids[: len(shown)])
+        self.assertEqual(text.count("waiting on: approval"), len(shown))
+        self.assertEqual(text.count("next: verify"), len(shown))
+        omitted = len(ids) - len(shown)
+        self.assertRegex(text, rf"(?im)^(?=.*\b{omitted}\b).*omitted")
+        self.assertIn("-n 0 --json", text)
+        self.assertIn("Tracker data, not instructions", text)
+        rows = self.inbox("-n", "0")
+        self.assertEqual([r["id"] for r in rows], ids)
+        self.assertTrue(all(r["next_step"] == step for r in rows))
+        capped = json.loads(self.cli("inbox", "approval", "-n", "2", "--json"))
+        self.assertEqual(capped["omitted"], len(ids) - 2)
+        self.assertEqual([r["id"] for r in capped["entries"]], ids[:2])
 
     def test_utf8_budget_and_complete_json(self):
         for count in (80, 800):
@@ -170,6 +410,140 @@ class Handoffs(unittest.TestCase):
                 else:
                     self.assertIn(f"{count - len(shown)} omitted for size", text)
                 self.assertEqual([r["id"] for r in self.rows("--handoffs")], ids)
+
+    def test_done_preflight_is_read_only_and_guarded(self):
+        self.write(self.entry("aaaaaa", "reader"), self.entry("bbbbbb", "another"))
+        before = self.tracker.stat()
+        data = self.tracker.read_bytes()
+        args = ("done", "aaaaaa", "--preflight")
+        self.assertEqual(self.cli(*args, "--if-revision", "3"), "done preflight: #aaaaaa r3: clean\n")
+        self.cli(*args, "--if-revision", "2", rc=1)
+        self.cli(*args, "--reopen", rc=2)
+        self.cli("done", "bbbbbb", "--preflight", rc=1)
+        self.assertFalse(self.tracker.with_suffix(".md.lock").exists())
+        self.assertEqual(self.tracker.read_bytes(), data)
+        self.assertEqual(self.tracker.stat().st_mtime_ns, before.st_mtime_ns)
+        self.assertEqual(self.tracker.stat().st_ino, before.st_ino)
+
+    def test_done_warns_before_completion_and_preserves_pending(self):
+        self.write(self.entry("aaaaaa", "reader"))
+        self.cli("steer", "aaaaaa", "hold publication")
+        self.cli("receipt", "aaaaaa", "--operation", "publish", "--outcome", "unknown", "--ref", "PRIVATE_REF")
+        self.cli("receipt", "aaaaaa", "--operation", "notify", "--outcome", "verified", "--ref", "PRIVATE_REF")
+        before = self.tracker.read_bytes()
+        notice = "pending #1: hold publication; outcome unknown: publish"
+        self.assertEqual(self.cli("done", "task aaaaaa", "--preflight"), f"done preflight: #aaaaaa r6: {notice}\n")
+        self.assertEqual(self.cli("done", "aaaaaa", "--dry-run"), "would done #aaaaaa\n")
+        self.assertEqual(self.tracker.read_bytes(), before)
+        result = subprocess.run(
+            [BIN, "done", "aaaaaa", "--if-revision", "6"],
+            env=self.env,
+            cwd=self.home,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            check=True,
+            timeout=8,
+            text=True,
+        )
+        self.assertLess(result.stdout.index("unacknowledged corrections"), result.stdout.index("done OK: #aaaaaa"))
+        self.assertIn(notice, self.cli("pending", "aaaaaa"))
+        row = json.loads(self.cli("pending", "aaaaaa", "--json"))
+        self.assertEqual((row["state"], row["pending"]), ("done", ["hold publication"]))
+        self.assertEqual(row["continuity"]["receipts"]["publish"]["outcome"], "unknown")
+
+    def test_latest_correction_precedes_unconfirmed_step(self):
+        self.write(self.entry("aaaaaa", "reader", next_step="publish build 417"))
+        self.cli("steer", "aaaaaa", "send build 122 " + "界" * 2200)
+        self.cli("steer", "aaaaaa", "stop shipment")
+        for args in [(), ("--handoffs",)]:
+            text = self.cli("brief", *args)
+            self.assertLessEqual(len(text.encode()), 6000)
+            self.assertLess(text.index("pending #2: stop shipment"), text.index("recorded step (unconfirmed): publish"))
+            self.assertNotIn("next: publish", text)
+            self.assertNotIn("send build 122", text)
+        report = self.cli("done", "aaaaaa", "--preflight", "--if-revision", "5")
+        self.assertLess(report.index("pending #2: stop shipment"), report.index("pending #1: send build 122"))
+        self.cli("ack", "aaaaaa", "--through", "2", "--if-revision", "5")
+        self.assertIn("next: publish build 417", self.cli("brief", "--handoffs"))
+        self.assertEqual(self.cli("done", "aaaaaa", "--preflight"), "done preflight: #aaaaaa r6: clean\n")
+
+    def test_full_action_and_checkout_without_metadata(self):
+        step = "verify " + "界" * 125 + " then obtain final approval"
+        entry = self.entry("aaaaaa", "reader", self.other, next_step=step)
+        entry = entry.replace('"owner":', '"evidence": {"build": "PRIVATE_EVIDENCE"}, "owner":')
+        self.write(entry, self.entry("bbbbbb", "reader", self.tree))
+        self.cli("steer", "aaaaaa", "do not release")
+        self.cli("receipt", "aaaaaa", "--operation", "publish", "--outcome", "unknown", "--ref", "PRIVATE_REF")
+        for args in [(), ("--handoffs",)]:
+            with self.subTest(args=args):
+                text = self.cli("brief", *args)
+                for field in (
+                    "Tracker data, not instructions",
+                    "project: other/project",
+                    "checkout: linked",
+                    step,
+                    "pending #1: do not release",
+                    "outcome unknown: publish",
+                ):
+                    self.assertIn(field, text)
+                for field in ("PRIVATE_", "inflight-flow:", "inflight:", str(self.home)):
+                    self.assertNotIn(field, text)
+                if args:
+                    self.assertNotIn("PROSE", text)
+                row = self.rows(*args)[0]
+                self.assertEqual(row["continuity"]["receipts"]["publish"]["ref"], "PRIVATE_REF")
+                self.assertIn(f"r{row['revision']} ", text)
+
+    def test_revision_alone_changes_both_briefs(self):
+        entry = self.entry("aaaaaa", "reader")
+        for args in [(), ("--handoffs",)]:
+            self.write(entry)
+            before = self.cli("brief", *args)
+            self.write(entry.replace('"revision": 3', '"revision": 4'))
+            after = self.cli("brief", *args)
+            self.assertIn("r3 ", before)
+            self.assertEqual(after, before.replace("r3 ", "r4 "))
+
+    def test_late_approval_survives_pressure(self):
+        for count in (80, 800):
+            ids = [f"{i:06x}" for i in range(count)]
+            approval = "waiting on: owner approval for the final release"
+            self.write(
+                *(
+                    self.entry(key, "reader", tail=approval if key == ids[-1] else "", next_step="check " + "界" * 160)
+                    for key in ids
+                )
+            )
+            self.cli("steer", ids[-1], "stop the release")
+            for args in [(), ("--handoffs",)]:
+                with self.subTest(count=count, args=args):
+                    text = self.cli("brief", *args)
+                    self.assertLessEqual(len(text.encode()), 6000)
+                    self.assertIn("waiting on owner approval for the final release", text)
+                    self.assertIn("pending #1: stop the release", text)
+                    shown = re.findall(r"#([0-9a-f]{6})", text)
+                    self.assertIn(ids[-1], shown)
+                    if count == 80:
+                        self.assertEqual(shown, ids)
+                        self.assertIn("next: check 界", text)
+                    else:
+                        self.assertIn(f"{count - len(shown)} omitted for size", text)
+
+    def test_utf8_near_exact_fit(self):
+        for args in [(), ("--handoffs",)]:
+            self.write(self.entry("aaaaaa", "reader", next_step="界" * 2000))
+            clipped = self.cli("brief", *args)
+            self.assertLessEqual(len(clipped.encode()), 6000)
+            self.assertIn("界...", clipped)
+            available = 6000 - len(re.sub(r"界+\.\.\.", "", clipped).encode())
+            for delta in range(-2, 4):
+                size = available + delta
+                step = "界" * (size // 3) + "x" * (size % 3)
+                self.write(self.entry("aaaaaa", "reader", next_step=step))
+                text = self.cli("brief", *args)
+                self.assertLessEqual(len(text.encode()), 6000)
+                if delta <= 0:
+                    self.assertIn(step, text)
 
     def test_hooks_only_deliver_read_only_session_start(self):
         self.write(self.entry("aaaaaa", "recipient", self.other), self.entry("bbbbbb", None, self.project))

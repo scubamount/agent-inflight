@@ -2,19 +2,27 @@ import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "@opencode/plugin";
 import type { Plugin as V1Plugin } from "@opencode-ai/plugin";
-import { hook } from "../omp/hook.ts";
+import { Brief, hook } from "../omp/hook.ts";
 
 const edits = ["shell", "bash", "write", "edit", "patch", "apply_patch", "multiedit"];
-type Session = { cwd: string; brief?: Promise<string>; warning?: string };
+type Session = { cwd: string; brief: Brief; ready?: Promise<void>; warning?: string };
 
 // A server hosts multiple sessions, even within one directory. Neither an idle
 // event nor unloading a plugin means the user has closed a session.
 function tracker(directory: string) {
     const sessions = new Map<string, Session>();
 
-    function start(sid: string, cwd: string, source: string) {
-        const state = { cwd, brief: hook("opencode", "session-start", sid, cwd, { source }) };
+    const handoffs = process.env.INFLIGHT_MODE === "handoff";
+
+    function start(sid: string, cwd: string, source: string, locate?: () => Promise<string>) {
+        const state: Session = { cwd, brief: new Brief() };
         sessions.set(sid, state);
+        state.ready = (async () => {
+            if (locate) state.cwd = await locate().catch(() => directory);
+            if (!handoffs && sessions.get(sid) === state) {
+                await hook("opencode", "session-start", sid, state.cwd, { source });
+            }
+        })();
         return state;
     }
     return {
@@ -23,23 +31,28 @@ function tracker(directory: string) {
         },
         compact(sid: string) {
             const state = sessions.get(sid);
-            if (state) state.brief = hook("opencode", "session-start", sid, state.cwd, { source: "compact" });
+            if (!state) return;
+            state.brief = new Brief();
+            if (!handoffs) state.ready = state.ready?.then(async () => {
+                if (sessions.get(sid) === state) await hook("opencode", "session-start", sid, state.cwd, { source: "compact" });
+            });
         },
         async context(sid: string, locate?: () => Promise<string>) {
             if (!sid) return "";
-            if (!sessions.has(sid)) {
-                // First request after resuming an existing session or reloading the plugin.
-                const cwd = locate ? await locate().catch(() => directory) : directory;
-                if (!sessions.has(sid)) start(sid, cwd, "resume");
-            }
-            const state = sessions.get(sid)!;
-            const { brief, warning } = state;
-            delete state.brief;
+            const state = sessions.get(sid) ?? start(sid, directory, "resume", locate);
+            const brief = state.brief;
+            const current = () => sessions.get(sid) === state && state.brief === brief;
+            await state.ready;
+            if (!current()) return "";
+            const result = await brief.read("opencode", sid, state.cwd);
+            if (!current()) return "";
+            const text = brief.accept(result);
+            const warning = state.warning;
             delete state.warning;
-            return [await brief, warning].filter(Boolean).join("\n");
+            return [text, warning].filter(Boolean).join("\n");
         },
         async tool(event: "pre-tool" | "post-tool", sid: string, tool: string, call_id: string) {
-            if (!sid || !edits.includes(tool)) return;
+            if (handoffs || !sid || !edits.includes(tool)) return;
             const state = sessions.get(sid);
             const text = await hook("opencode", event, sid, state?.cwd ?? directory, { tool, call_id });
             // No permission decision or result rewriting. Context is per model call.
@@ -48,8 +61,8 @@ function tracker(directory: string) {
         async end(sid: string, reason: string) {
             const state = sessions.get(sid);
             sessions.delete(sid);
-            if (!state || reason === "session.moved") return;
-            await state.brief;
+            if (handoffs || !state || reason === "session.moved") return;
+            await state.ready;
             await hook("opencode", "session-end", sid, state.cwd, { reason });
         },
     };
@@ -74,9 +87,11 @@ async function setup(ctx: Plugin.Context) {
     await ctx.tool.hook("execute.after", ({ sessionID, tool, id }) => current.tool("post-tool", sessionID, tool, id));
 
     const controller = new AbortController();
-    const events = ctx.event.subscribe({ signal: controller.signal, types: [
-        "session.created", "session.compaction.ended", "session.archived", "session.deleted", "session.moved",
-    ] });
+    const events = ctx.event.subscribe({
+        signal: controller.signal, types: [
+            "session.created", "session.compaction.ended", "session.archived", "session.deleted", "session.moved",
+        ]
+    });
     async function observe() {
         for await (const event of events) {
             const sid = event.data.sessionID;

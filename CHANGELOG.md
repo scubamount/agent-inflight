@@ -2,7 +2,34 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 3.0.0
+
+The previous published release, 2.1.0, used Python.
+
+- Blood now runs all tracker commands, including those from the Python host
+  launcher. [Upgrade the CLI and its adapters together](docs/install.md).
+  The installer reports a failed native build instead of switching runtimes.
+- `inflight inbox` ranks open work across projects without a checkout or
+  session ID. Search by topic for matching passages, or add `--history` for
+  closed and archived work. A tie is reported even with `-n 1`.
+- `steer` records a correction after transfer. `pending`, `delivered` and
+  `ack` distinguish what a session received from what it acknowledged.
+  `receipt` links a dispatch or verification record without running the action.
+- OMP, OpenCode and Hermes refresh context at the next prompt. Briefs
+  prioritize outstanding waits and corrections, label cross-project work
+  and use remaining space for complete next steps. After a nonempty brief,
+  a successful empty refresh clears the old context with one notice.
+- Replacing work with `add --supersedes` keeps unresolved waits, corrections
+  and operations whose outcome is unknown. `show ID --json` identifies the
+  direct replacement; `inbox --history` can trace it to current work.
+- `done ID --preflight --if-revision N` reports unresolved work without
+  closing it. A normal close can still proceed with a warning.
+- If the startup Git scan times out before checking any repository, the
+  next startup resumes without waiting ten minutes.
+
 ## 2.1.1
+
+Source changes, not a published release.
 
 - The installer builds the faster Blood CLI when it can and falls back to
   Python. Both run the Codex hooks and the README handoff.

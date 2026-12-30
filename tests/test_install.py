@@ -55,21 +55,39 @@ class Install(unittest.TestCase):
             PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ["PATH"],
         )
 
-    def call(self, *args, rc=0):
-        result = subprocess.run(args, env=self.env, cwd=self.home, capture_output=True, text=True, timeout=120)
+    def call(self, *args, rc=0, stdin=""):
+        result = subprocess.run(
+            args, env=self.env, cwd=self.home, capture_output=True, input=stdin, text=True, timeout=120
+        )
         self.assertEqual(result.returncode, rc, result.stdout + result.stderr)
         return result.stdout + result.stderr
 
-    def test_fallback_installs_a_working_cli_and_preserves_the_tracker(self):
+    def test_missing_compiler_never_installs_python(self):
         repo = self.home / "source"
-        for folder in ("bin", "src", "adapters/codex"):
-            shutil.copytree(ROOT / folder, repo / folder)
-        for file in ("install.sh", "install-python.sh", "uninstall.sh", "uninstall-python.sh", "VERSION", "Makefile"):
-            shutil.copy2(ROOT / file, repo / file)
-        (repo / "blood").mkdir()
+        (repo / "blood").mkdir(parents=True)
         (repo / "blood/platform.c").touch()
+        for name in ("install.sh", "Makefile"):
+            shutil.copy2(ROOT / name, repo / name)
         self.env["BLOOD"] = "missing-blood-compiler"
+        output = self.call(repo / "install.sh", rc=2)
+        self.assertIn("missing-blood-compiler", output)
+        self.assertFalse(os.path.lexists(self.cli))
+        self.assertFalse(self.data.exists())
+
+    def test_native_install_works_without_checkout_and_preserves_tracker(self):
+        repo = self.home / "source"
+        (repo / "blood").mkdir(parents=True)
+        (repo / "blood/platform.c").touch()
+        for name in ("install.sh", "uninstall.sh", "Makefile"):
+            shutil.copy2(ROOT / name, repo / name)
+        shutil.copy(ROOT / "blood/inflight", repo / "blood/inflight")
         self.call(repo / "install.sh")
+        self.assertFalse(self.cli.is_symlink())
+        self.assertFalse(self.manifest.exists())
+        moved = self.home / "moved"
+        repo.rename(moved)
+        self.assertIn("(Blood)", self.call(self.cli, "--version"))
+        self.call(self.cli, "init")
         self.call(self.cli, "add", "Review receipt", "--next", "Confirm the total")
         self.assertIn("Confirm the total", self.call(self.cli, "brief"))
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -85,10 +103,129 @@ class Install(unittest.TestCase):
         self.assertEqual((entry["creator"], entry["owner"], entry["state"]), ("build-7", "review-3", "done"))
         tracker = self.data / "inflight.md"
         saved = tracker.read_bytes()
-        self.assertIn("would remove", self.call(repo / "uninstall.sh"))
-        self.call(repo / "uninstall.sh", "--apply")
+        self.assertIn("Would remove", self.call(moved / "uninstall.sh"))
+        self.call(moved / "uninstall.sh", "--apply")
         self.assertFalse(os.path.lexists(self.cli))
         self.assertEqual(saved, tracker.read_bytes())
+
+    def test_host_and_checkout_use_blood_for_tracker_and_hook(self):
+        self.env["INFLIGHT_SESSION_ID"] = "reader"
+        host = ROOT / "bin/inflight-python"
+        self.assertIn("(Blood)", self.call(host, "--version"))
+        self.call(host, "init")
+        task = json.loads(self.call(host, "add", "Check totals", "--json"))
+        self.call(ROOT / "bin/inflight", "steer", task["id"], "Check the subtotal")
+        self.assertEqual(
+            json.loads(self.call(host, "pending", task["id"], "--json"))["pending"], ["Check the subtotal"]
+        )
+        self.env["INFLIGHT_MODE"] = "handoff"
+        result = json.loads(
+            self.call(
+                host,
+                "hook",
+                "brief",
+                "--harness",
+                "omp",
+                stdin=json.dumps({"session_id": "reader", "cwd": str(self.home), "source": "refresh"}),
+            )
+        )
+        self.assertEqual(result["status"], "ok")
+        self.assertIn("Check the subtotal", result["context"])
+
+    def test_missing_or_recursive_override_cannot_use_another_core(self):
+        recursive = self.home / "recursive"
+        recursive.symlink_to(ROOT / "bin/inflight")
+        for override in (self.home / "missing", recursive, ROOT / "bin/inflight-python"):
+            self.env["INFLIGHT_NATIVE"] = str(override)
+            for launcher in (ROOT / "bin/inflight", ROOT / "bin/inflight-python"):
+                with self.subTest(launcher=launcher, override=override):
+                    self.assertIn("INFLIGHT_NATIVE", self.call(launcher, "init", rc=1))
+                    self.assertFalse(self.data.exists())
+                    for args in (("hook", "session-start"), ("codex-hook",), ("hook", "brief")):
+                        result = subprocess.run(
+                            [launcher, *args],
+                            cwd=self.home,
+                            env=self.env,
+                            input="{}",
+                            capture_output=True,
+                            text=True,
+                            timeout=5,
+                            check=True,
+                        )
+                        if args == ("hook", "brief"):
+                            self.assertEqual(json.loads(result.stdout), {"status": "error", "context": ""})
+                        else:
+                            self.assertEqual(result.stdout, "")
+
+    def test_installed_lookup_skips_legacy_and_recursive_launchers(self):
+        repo = self.home / "source"
+        shutil.copytree(ROOT / "bin", repo / "bin")
+        legacy = self.home / "legacy/inflight"
+        legacy.parent.mkdir()
+        legacy.write_text('#!/bin/sh\nif [ "$1" = --version ]; then echo 2.0; else echo legacy; fi\n')
+        legacy.chmod(0o700)
+        self.cli.parent.mkdir()
+        self.cli.write_text(f'#!/bin/sh\nexec "{repo}/bin/inflight" "$@"\n')
+        self.cli.chmod(0o700)
+        native = self.home / "native bin/inflight"
+        native.parent.mkdir()
+        shutil.copy(ROOT / "blood/inflight", native)
+        self.env["PATH"] = os.pathsep.join([str(legacy.parent), str(native.parent), self.env["PATH"]])
+        self.assertEqual(self.call(repo / "bin/inflight", "path").strip(), str(self.data / "inflight.md"))
+
+    def recovery_launcher(self):
+        repo = self.home / "source"
+        shutil.copytree(ROOT / "bin", repo / "bin")
+        self.env["PATH"] = os.defpath
+        self.env["CALLS"] = str(self.home / "calls")
+        return repo / "bin/inflight"
+
+    def recovery_binary(self, path, commands):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            "#!/bin/sh\n"
+            "case $1 in\n"
+            "  --version) echo 'inflight 2.2.0 (Blood)'; exit 0 ;;\n"
+            f"  --help) echo 'inflight 2.2.0 (Blood) | {commands}'; exit 0 ;;\n"
+            "esac\n"
+            'echo "$0 $*" >> "$CALLS"\n'
+            'case $1 in hook|codex-hook) cat >/dev/null ;; *) echo "$0" ;; esac\n'
+        )
+        path.chmod(0o700)
+        return path
+
+    def test_recovery_prefers_capabilities_at_the_same_version(self):
+        launcher = self.recovery_launcher()
+        self.recovery_binary(self.cli, "pending inbox")
+        current = self.recovery_binary(self.home / "new bin/inflight", "pending --preflight inbox")
+        self.env["PATH"] = str(current.parent) + os.pathsep + self.env["PATH"]
+        for args in (("inbox", "two words"), ("pending", "abc"), ("path",)):
+            self.assertEqual(self.call(launcher, *args).strip(), str(current))
+        self.assertEqual(
+            Path(self.env["CALLS"]).read_text().splitlines(),
+            [f"{current} inbox two words", f"{current} pending abc", f"{current} path"],
+        )
+
+    def test_stale_checkout_and_explicit_recovery_selection(self):
+        launcher = self.recovery_launcher()
+        stale = self.recovery_binary(launcher.parents[1] / "blood/inflight", "pending")
+        self.recovery_binary(self.cli, "inbox pending [--preflight]")
+        self.assertEqual(self.call(launcher, "inbox").strip(), str(self.cli))
+        self.env["INFLIGHT_NATIVE"] = str(stale)
+        output = self.call(launcher, "inbox")
+        self.assertIn(f"{stale} lacks inbox", output)
+        self.assertIn("INFLIGHT_NATIVE", output)
+        self.assertEqual(Path(self.env["CALLS"]).read_text().splitlines(), [f"{self.cli} inbox", f"{stale} inbox"])
+
+    def test_stale_install_preserves_legacy_commands_and_quiet_hooks(self):
+        launcher = self.recovery_launcher()
+        self.recovery_binary(self.cli, "path pending hook")
+        self.assertEqual(self.call(launcher, "path").strip(), str(self.cli))
+        self.assertEqual(self.call(launcher, "pending", "abc").strip(), str(self.cli))
+        self.assertIn("make build", self.call(launcher, "inbox"))
+        self.assertIn("lacks --preflight", self.call(launcher, "show", "abc", "--preflight"))
+        for args in (("hook", "session-start"), ("codex-hook",)):
+            self.assertEqual(self.call(launcher, *args, stdin="{}"), "")
 
     def test_standalone_round_trip_without_checkout(self):
         repo = self.home / "copy $1"
@@ -96,7 +233,10 @@ class Install(unittest.TestCase):
             shutil.copytree(ROOT / folder, repo / folder)
         for file in ("install-python.sh", "VERSION"):
             shutil.copy2(ROOT / file, repo / file)
+        self.env["INFLIGHT_NATIVE"] = str(ROOT / "blood/inflight")
         self.call(repo / "install-python.sh")
+        self.assertIn("(Blood)", self.call(self.cli, "--version"))
+        self.assertIn("Refusing removal", self.call(ROOT / "uninstall.sh", "--apply", rc=1))
         self.assertEqual(list(self.hermes.iterdir()), [])
         self.assertEqual(self.manifest.stat().st_mode & 0o777, 0o600)
         self.assertIn(str(self.cli), self.call(self.cli, "doctor"))
@@ -244,14 +384,11 @@ class Install(unittest.TestCase):
                 self.assertFalse((tracker.parent / "inflight-state").exists())
 
     def test_tracker_must_be_regular_after_init(self):
-        probe = """
-import sys
-sys.path.insert(0, sys.argv[1])
-from agent_inflight import installer
-installer.entries.init_main = lambda argv: installer.paths.inflight_file().mkdir()
-sys.exit(installer.main([]))
-"""
-        output = self.call(sys.executable, "-IB", "-c", probe, ROOT / "src", rc=1)
+        probe = self.home / "broken-init"
+        probe.write_text('#!/bin/sh\nmkdir "$INFLIGHT_HOME/inflight.md"\n')
+        probe.chmod(0o700)
+        self.env["INFLIGHT_NATIVE"] = str(probe)
+        output = self.call(ROOT / "install-python.sh", rc=1)
         self.assertIn("regular file", output)
         self.assertEqual(list(self.state.iterdir()), [])
         self.assertFalse(os.path.lexists(self.cli))

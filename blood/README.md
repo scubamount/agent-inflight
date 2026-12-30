@@ -4,7 +4,7 @@ Use one Markdown tracker to carry open work between agents on the same machine. 
 
 ## Build and install
 
-Use [Blood](https://github.com/anomalyco/blood) 0.0.23, Clang 16 or newer, a POSIX host and SQLite with JSON support (headers and library, for example `libsqlite3-dev` on Debian). Install Git for `audit`. The observed build and timings below are on Apple silicon macOS. Linux is not measured here. From the checkout:
+Use [Blood](https://github.com/anomalyco/blood) 0.0.26, Clang 16 or newer, a POSIX host and SQLite with JSON support (headers and library, for example `libsqlite3-dev` on Debian). Install Git for `audit`. The observed build and timings below are on Apple silicon macOS. Linux is not measured here. From the checkout:
 
 ```sh
 blood --version
@@ -16,7 +16,13 @@ inflight init
 inflight doctor
 ```
 
-`make` and `make build` produce `blood/inflight`; `bin/inflight` executes that binary without any fallback. `./install.sh` chooses Python if it cannot build or run the native command. For native only, use `make install`. It copies only the executable and refuses existing commands. Stage a package with `make install PREFIX=/usr/local DESTDIR="$stage"`. The installed file runs independently of the checkout. Native `doctor` checks tracker readiness, not adapter activation. See [installation and removal](../docs/install.md) before upgrading or setting up the separate Python backend plugins.
+`make` and `make build` produce `blood/inflight`. Both `./install.sh` and `make install` install only the native executable and refuse existing commands. Stage a package with `make install PREFIX=/usr/local DESTDIR="$stage"`. The installed file runs independently of the checkout. Native `doctor` checks tracker readiness, not adapter activation. See [installation and removal](../docs/install.md) before upgrading or setting up the separate Python backend plugins.
+
+For 3.0.0, [migrate older writers](../docs/install.md#upgrading-to-300)
+before sharing a tracker. `./blood/inflight --help` checks the local build;
+`inflight --help` checks the command selected by the shell. Look for
+`inbox`, `pending` and `--preflight` in both. A rebuild does not replace an
+installed copy.
 
 ## Reproduce a handoff
 
@@ -56,7 +62,11 @@ Set `INFLIGHT_HOME` to the shared directory, and use a unique `INFLIGHT_SESSION_
 | Transfer | `handoff ID --to SESSION` retains the creator. `release ID` leaves work open. `claim ID` takes released or confirmed-ended work; for an idle or unknown owner, verify independently and use `claim ID --from OWNER`. A live owner cannot be displaced. Claim also accepts unique words for legacy entries without IDs. |
 | Avoid stale updates | Add `--if-revision N` to claim, update, release or handoff. Use `--dry-run` to preview. A no-op update does not advance revision. After a conflict, read `show ID --json` and reconsider the change. |
 | Wait and close | `wait ID 'CI'`, `wait ID --clear`, `done ID`, `done ID --reopen`. These accept a unique heading substring and `--dry-run`. Owners make changes; a shell without a session can still close or annotate unowned and legacy entries. |
+| Correct or confirm | `steer ID TEXT` appends a correction. Check `pending ID --json`, record receipt with `delivered ID --if-revision N` and acknowledge through sequence K with `ack ID --through K --if-revision N` using the latest revision. A transfer resets both confirmations. |
+| Track an external operation | `receipt ID --operation KEY --outcome unknown --ref REFERENCE` records a dispatch. Change `unknown` to `verified` only after checking the result. See [corrections and receipts](../docs/reference.md#corrections-and-receipts). |
 | Find and resume | `brief` prioritizes owned items, then this Git project including linked worktrees, then unscoped notes. Use one of `--mine`, `--repo PATH`, `--orphaned`, `--all`; `--session ID` changes the reader only. `brief --all --json` exports every open item. Text folds detail to headlines, IDs and a recovery count within 6,000 UTF-8 bytes. |
+| Find work across projects | `inbox [TERM ...] [--history] [--repo PATH] [-n N] [--json]` ranks saved work without requiring a checkout or session. Check matched passages, not just the first ID. [Scope, ranking and cache](../docs/reference.md#cross-project-inbox). |
+| Check before closing | `done ID --preflight --if-revision N` reports unresolved work without writing. Exit 0 means the check ran. Plain `done` can close with a warning. |
 | Inspect history | `show MATCH [--json]` searches the body too. `log [QUERY] -n 30` searches newest first; `-n 0` removes the limit. Live entries take precedence over archived copies of the same ID. |
 | Resolve status | `sessions --children --json` reports owners, checkboxes, continued IDs, delegated children, activity and available resume commands. Omit `--json` for text. `--active-min N` changes the 15-minute display threshold. An ACTIVE session calls for coordination, not a second resume. |
 | Check and maintain | `check` flags duplicate IDs/sections, damaged metadata, invalid dates, literal session variables, oversized files or legacy headlines, credential shapes and exposed permissions. `trim` previews. Use `trim --apply` after inspection. `--dry-run` wins over `--apply`. |
@@ -65,6 +75,14 @@ Set `INFLIGHT_HOME` to the shared directory, and use a unique `INFLIGHT_SESSION_
 `handoff` and `release` can include `--state`, `--next` and repeatable `--evidence name=value` in the same ownership revision. A rejected transfer applies none of those changes. `done`, `done --reopen`, `wait` and `wait --clear` also accept `--if-revision N`.
 
 `brief --handoffs` puts assigned managed work first, then open items with an explicit wait, no owner or a confirmed ended owner in the current Git project. Without a project only assigned work qualifies. The JSON `handoff` field explains inclusion; a wait is not permission to claim another session's work.
+
+`inbox` is separate from automatic briefs. With `ambiguous: true` in JSON,
+compare the best matches even if you requested only one. Check `issue` on
+review rows. `inbox --history` distinguishes a direct replacement
+(`superseded_by`) from the live successor (`current_id`). Verify the
+current owner with `show ID --json`. `pending ID --json` includes the
+stored next step even when the inbox withholds it. Read all corrections
+oldest first and reconcile unknown operations before retrying.
 
 ### How the tracker stays recoverable
 
@@ -88,7 +106,7 @@ printf '%s\n' '{"session_id":"Beacon","reason":"finished"}' | "$bin" hook sessio
 
 Use `session-start` with `startup`, `new`, `clear`, `resume` or `compact`. Startup, new and clear request bounded Git catch-up. For `pre-tool`, `post-tool` and `cwd-changed`, include absolute `cwd`. Post-tool and directory changes record the repository; pre-tool can warn once per checkout about another recent writer. A start alone does not attribute repository work. Resume resets the warning list; compaction retains it. End sets the reason and time. Hooks return 0, never issue a permission decision and do not inspect tool arguments. `--harness claude-code` wraps context as `hookSpecificOutput.additionalContext`. Use the host's actual session ID, not a permanent shell-wide value.
 
-For a host that already tracks its sessions, use `INFLIGHT_MODE=handoff`. A `session-start` event then returns the focused view or silence without writing activity or scanning Git. Other events do nothing. [OMP setup](../docs/integrations.md#omp) defers this read until the next prompt.
+For a host that already tracks its sessions, use `INFLIGHT_MODE=handoff`. A `session-start` event then returns the focused view or silence without writing activity or scanning Git. Other lifecycle events do nothing. [Prompt-time refresh](../docs/hook-protocol.md#prompt-time-refresh) uses `hook brief` to distinguish a successful empty read from an error.
 
 Private JSON heartbeats live under `inflight-state/sessions`. The native reader checks Hermes `state.db` and profile databases read-only before heartbeat fallback. Compression continuations inherit ownership; delegated children do not. Unknown liveness is not proof of abandonment. The executable prints available resume commands; it never launches a session itself. Host-specific in-process behavior such as Hermes history injection remains in the existing host adapter.
 
@@ -105,7 +123,7 @@ python3 blood/compare.py
 python3 blood/compare.py --csv
 ```
 
-`--csv` records every timed pair. `make check-blood` builds, lints and runs the native unit tests, CLI fixtures, Git audit and staged adapter checks. Bun or Node 22.6+ runs the TypeScript callback test; without either runtime the direct protocol and shell checks still run. `make check-python` runs the original Python release checks independently of the native build.
+`--csv` records every timed pair against the old Python reference in the test fixtures. `make check-blood` builds, lints and runs the native unit tests, CLI fixtures, Git audit and staged adapter checks. `make simulate` replays failures and checks that deliberately corrupted results are rejected. Bun or Node 22.6+ runs the TypeScript callback test; without either runtime the direct protocol and shell checks still run. `make check-python` exercises the Python integrations against the native build.
 
 Python is needed only for these cross-process tests and the comparison against the original CLI. The tests create temporary homes and synthetic SQLite, Markdown and Git fixtures. They exercise handoff, no-op updates, stale revisions, concurrent claims and additions, malformed state, compression, hook collisions, scope, byte limits and archive recovery. The separate audit guide gives its Git checks.
 

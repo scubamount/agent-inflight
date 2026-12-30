@@ -2,7 +2,7 @@
 
 ## Native CLI
 
-From a checkout with Blood 0.0.23, Clang 16+, Make and SQLite development files:
+From a checkout with Blood 0.0.26, Clang 16+, Make and SQLite development files:
 
 ```sh
 make
@@ -14,11 +14,9 @@ inflight init
 inflight doctor
 ```
 
-`./install.sh` tries this build first. If it cannot build or run, it uses
-[the Python installer](#python-reference) in the same bin directory instead.
-Keep the checkout for Python. Use `inflight --version` to see which you got.
-The installer never retries an installation error with a different program.
-`make install` and `DESTDIR` require a native build. The native executable works
+`./install.sh` runs `make install`. A failed build stops installation; there
+is no Python fallback. Neither command activates host integrations or needs
+Python. `inflight --version` identifies the Blood build. The executable works
 without the checkout. `init` creates the tracker if missing. Set `INFLIGHT_HOME`
 before `init` and in your agents to select another data directory. Check
 `inflight path` first, especially if you have a Hermes profile.
@@ -34,31 +32,79 @@ PREFIX="$HOME/.local" ./uninstall.sh
 PREFIX="$HOME/.local" ./uninstall.sh --apply
 ```
 
-For a Python launcher symlink, `uninstall.sh` runs the Python removal preview
-or applies it with `--apply`. For a native install it removes only a regular
-file identical to the checkout's built binary. Preview and
-remove the old binary **before** rebuilding to upgrade. If the build is
+`uninstall.sh` removes only a regular file identical to the checkout's built
+binary. For Python launcher symlinks, use `./uninstall-python.sh` instead.
+Preview and remove the old binary **before** rebuilding to upgrade. If the build is
 gone, review the installed command manually. Keep the tracker, archive and
 state directory. The installer never replaces an existing command.
 
-If switching from a Python installation, stop writers and disconnect old
-hooks first. Its installed launcher references the checkout's old `bin/inflight`
-as Python source. Remove that installation with its original version before
-updating the checkout, or keep it in a separate checkout with its own bin
-directory. A manifest-based installation can also use the installed
-`inflight uninstall` helper as described [below](#preview-and-remove).
-Do not point two installations at the same command path.
+## Upgrading to 3.0.0
+
+The published 2.1.0 CLI used Python. A 2.1.1 source installation could
+have installed either Blood or Python. Version 3.0.0 runs all tracker
+commands in Blood, even through the optional Python host launcher.
+
+1. In each host, record `command -v inflight`, `inflight --version` and
+   `inflight path`. Stop agents, hooks and scheduled writers. Back up the
+   tracker, archive and state directory. Older writers do not maintain
+   correction and receipt data.
+2. Keep the old checkout intact. Its Python launcher treats `bin/inflight`
+   as Python source; replacing that file in place breaks the launcher.
+   [Preview removal](#preview-and-remove) with the original installation
+   before switching. For an old native binary, use its matching build and
+   removal script. Alternatively leave the old installation inactive and
+   use a separate checkout and prefix.
+3. From the 3.0.0 checkout, choose a fresh native prefix. For example:
+
+   ```sh
+   unset INFLIGHT_BIN_DIR INFLIGHT_NATIVE
+   make install PREFIX="$HOME/.local/agent-inflight-3"
+   export INFLIGHT_NATIVE="$HOME/.local/agent-inflight-3/bin/inflight"
+   export PATH="$HOME/.local/agent-inflight-3/bin:$PATH"
+   inflight --version
+   inflight --help
+   inflight path
+   inflight check
+   ```
+
+4. Confirm the tracker path matches the original before resuming. Keep
+   the Python host command in a [different bin directory](#python-reference)
+   if needed. Update cached plugins, skills and hook paths together. Restart
+   each host with the intended environment and repeat the checks there.
+   Do not leave older writers running against the shared tracker.
+
+**Stale builds:** look for `inbox`, `pending` and `--preflight` in help,
+not just the word `Blood` in the version. Rebuild with `make build` after
+updating a checkout. A copied installation does not update with it.
+`INFLIGHT_NATIVE` pins one executable, even if stale. Without an override
+the checkout launcher can use a capable installed build for recovery
+commands while older commands and hooks still use the checkout build.
+Align both or pin the same current binary in every host.
 
 ## Python reference
 
-The remaining instructions apply only to the Python distribution, including
-its backend plugins and in-process Hermes integration. For comparisons without
-installing anything, run `./bin/inflight-python` from the checkout.
+The Python launcher manages host integrations. It handles `adapter`, `plugin`,
+`doctor` and `uninstall` locally. Tracking, ownership, audit, recovery,
+briefs and hooks run the same Blood CLI as `./bin/inflight`. Python backend
+packages and allowlists are preserved, but native `sessions` does not load
+Python entry points. Use `./bin/inflight-python plugin sessions [--json] [--children]`
+or the installed host command `inflight plugin sessions` to see the Python
+backend report. That report does not determine native ownership or recovery.
+
+Build with `make` before running `./install-python.sh`, or set `INFLIGHT_NATIVE`
+to the absolute path of an installed Blood executable in the installer and
+each host. An invalid override is an error, never a request to try another
+command. Without an override the launcher checks the checkout build and
+searches `INFLIGHT_BIN_DIR`, `$PREFIX/bin` (default `~/.local/bin`) and
+`PATH` for native installations, preferring recovery-capable commands
+as described [above](#upgrading-to-300). If none is available, tracker
+commands fail and hooks let the host continue.
 
 Use a local checkout, a POSIX shell and Python 3.9+ with `venv`. No root,
 network, package download or shell profile edit is needed.
 
 ```sh
+make
 export INFLIGHT_BIN_DIR="$HOME/.local/agent-inflight-python/bin"
 ./install-python.sh
 export PATH="$INFLIGHT_BIN_DIR:$PATH"
@@ -67,7 +113,9 @@ inflight path
 inflight check
 ```
 
-The default install creates the command and initializes a missing tracker.
+This explicit host install creates a separate command and uses Blood to
+initialize a missing tracker. Keep the native and Python commands in different
+bin directories.
 It does not install skills, plugins, hooks or scheduled jobs, even if an agent
 is present. Keep the checkout: the launcher runs its `bin/inflight-python`. Update
 the checkout in place. Repeating the install does not remove earlier opt-ins.

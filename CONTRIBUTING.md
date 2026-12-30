@@ -1,15 +1,16 @@
 # Contributing
 
 Thanks for helping. agent-inflight is small on purpose; changes that keep it
-small, stdlib-only and offline are the easiest to accept.
+small and offline are the easiest to accept.
 
 Coding agents: read [AGENTS.md](AGENTS.md) as well. It has the same rules in
 a checklist form.
 
 ## Ground rules
 
-- **Stdlib only, Python 3.9+.** No runtime dependencies, no network calls,
-  no daemon. `install.sh` must stay offline.
+- **Native tracker, optional Python host.** Build with Blood 0.0.26, Clang
+  16+, Make and SQLite with JSON support. Keep Python 3.9+ host tools
+  stdlib-only. No daemon, network calls or automatic Python fallback.
 - **Hooks fail open.** `inflight hook` always exits 0 and never blocks a tool.
 - **Git calls go through `safe_git()`.** Never run plain `git` against a repo
   the tool did not create.
@@ -21,10 +22,17 @@ a checklist form.
 ## Develop
 
 ```bash
+make build                     # native CLI used by the checkout and host tools
+make check-blood               # native checks, adapter fixtures and simulations
 make check PY=python3          # tests + shell/py syntax checks
 python3 -m pip install --require-hashes --no-deps -r requirements-lint.txt
 make lint PY=python3           # ruff + mypy, same as CI
 ```
+
+For a focused recovery exercise run
+`python3 scripts/simulate-handoffs.py --scenario inbox-recovery --json`
+after building. Compare whether the first result identifies the intended
+work and whether its own text includes the deciding fact.
 
 `make eval` (included in `make check`) runs a synthetic handoff against the
 real CLI in two throwaway Git repositories with the same basename. The
@@ -58,8 +66,9 @@ A browser does not load modules from disk. Run `python3 -m http.server --directo
 - One change per PR, with a test that fails without it.
 - Update the README, `docs/reference.md`, the other `docs/` and the skill when
   behavior changes, in the same PR.
-- Bump `VERSION`, `src/agent_inflight/__init__.py`, the skill's `version:` and
-  the `version` in both `plugins/*/.*-plugin/plugin.json` together.
+- Keep `VERSION`, the Blood package and CLI, Python package, Hermes plugin,
+  portable skill, both marketplace plugin manifests and changelog in sync.
+  Check `python3 tests/test_install.py Version`.
 - Security issues: see [SECURITY.md](SECURITY.md), not a public PR.
 
 ## License

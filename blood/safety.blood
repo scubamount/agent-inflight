@@ -50,7 +50,7 @@ priv fn forged(title: str, body: str) -> bool {
     if !plain(title) || title.starts_with("## ") || title.contains("[session ") || title.contains("[#") || title.contains(r"[$") { return true }
     if body.contains("\r") || body.contains("\x00") { return true }
     for line in body.lines() {
-        if dated(line) || line.starts_with("## ") || line.starts_with("inflight:") { return true }
+        if dated(line) || line.starts_with("## ") || line.starts_with("inflight:") || line.starts_with("inflight-flow:") { return true }
     }
     false
 }

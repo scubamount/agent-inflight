@@ -2,6 +2,7 @@
 """PR 3 arms: safe_git, hostile-repo fixture, audit classification, catch-up
 upsert/dedupe/done, redaction, Hermes repo recording. Temp homes and temp
 repos only; the user's files are never read or written."""
+
 from __future__ import annotations
 
 import io
@@ -24,16 +25,43 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from agent_inflight import audit, core, hook, paths, progress, safegit, safety, state, work  # noqa: E402
 
-SCRUB = ("HERMES_HOME", "HERMES_ROOT", "INFLIGHT_FILE", "HERMES_SESSION_ID", "INFLIGHT_SESSION_ID",
-         "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "INFLIGHT_HOME", "PYTHONPATH")
-GIT_ID = ("-c", "user.email=t@example.invalid", "-c", "user.name=t", "-c", "commit.gpgsign=false",
-          "-c", "core.hooksPath=/dev/null", "-c", "init.defaultBranch=main")
+SCRUB = (
+    "HERMES_HOME",
+    "HERMES_ROOT",
+    "INFLIGHT_FILE",
+    "HERMES_SESSION_ID",
+    "INFLIGHT_SESSION_ID",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_PID",
+    "INFLIGHT_HOME",
+    "PYTHONPATH",
+)
+GIT_ID = (
+    "-c",
+    "user.email=t@example.invalid",
+    "-c",
+    "user.name=t",
+    "-c",
+    "commit.gpgsign=false",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "init.defaultBranch=main",
+)
 
 
 def git(repo: Path, *args: str) -> str:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    return subprocess.run(["git", *GIT_ID, *args], cwd=str(repo), env=env, capture_output=True, text=True,
-                          check=True, timeout=30, stdin=subprocess.DEVNULL).stdout
+    return subprocess.run(
+        ["git", *GIT_ID, *args],
+        cwd=str(repo),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+        stdin=subprocess.DEVNULL,
+    ).stdout
 
 
 def mkrepo(path: Path, remote: "Path | None" = None) -> Path:
@@ -67,6 +95,7 @@ class World(unittest.TestCase):
         os.environ["HERMES_ROOT"] = str(self.home)  # no state.db there: heartbeat backend only
         self.tracker = self.home / "inflight.md"
         self.tracker.write_text("## Right now\n\n")
+        self.tracker.chmod(0o600)
         self.code = self.t / "code"
         self.code.mkdir()
         self.remote = self.t / "remotes"
@@ -82,6 +111,21 @@ class World(unittest.TestCase):
             else:
                 os.environ[k] = v
         self._t.cleanup()
+
+    def cli(self, *args, timeout=60):
+        env = {key: str(self.home) for key in ("HOME", "INFLIGHT_HOME", "HERMES_HOME", "HERMES_ROOT")}
+        env.update(PATH=os.environ["PATH"], INFLIGHT_NATIVE=str(ROOT / "blood" / "inflight"))
+        p = subprocess.run(
+            [sys.executable, str(BIN), *args],
+            cwd=self.home,
+            env=env,
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=timeout,
+        )
+        self.assertEqual(p.returncode, 0, (args, p.stdout, p.stderr))
+        return p.stdout
 
     def root_cfg(self, roots):
         d = state.state_dir()
@@ -167,12 +211,24 @@ class SafeGit(World):
         for m in self.marks.iterdir():
             m.unlink()
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        subprocess.run(["git", "status", "--porcelain"], cwd=str(r), env=env, capture_output=True, timeout=30,
-                       stdin=subprocess.DEVNULL)
+        subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=str(r),
+            env=env,
+            capture_output=True,
+            timeout=30,
+            stdin=subprocess.DEVNULL,
+        )
         self.assertIn("fsmonitor", self.marks_now())
         # the fixture's fsmonitor answers "nothing changed", hiding the filters; switch only it off
-        subprocess.run(["git", "-c", "core.fsmonitor=false", "status", "--porcelain"], cwd=str(r), env=env,
-                       capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+        subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "status", "--porcelain"],
+            cwd=str(r),
+            env=env,
+            capture_output=True,
+            timeout=30,
+            stdin=subprocess.DEVNULL,
+        )
         for m in ("clean", "process", "include"):
             self.assertIn(m, self.marks_now())
 
@@ -204,9 +260,14 @@ class SafeGit(World):
         """Control: plain status (and 0.4.0's flags without --ignore-submodules) run it."""
         top, _ = self.hostile_submodule()
         env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-        subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "status",
-                        "--porcelain"], cwd=str(top), env=env, capture_output=True, timeout=30,
-                       stdin=subprocess.DEVNULL)
+        subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "status", "--porcelain"],
+            cwd=str(top),
+            env=env,
+            capture_output=True,
+            timeout=30,
+            stdin=subprocess.DEVNULL,
+        )
         self.assertIn("subclean", self.marks_now())
 
     def test_submodule_audited_as_its_own_repo_safely(self):
@@ -294,11 +355,10 @@ class Classify(World):
     def test_dry_run_writes_nothing(self):
         self.build_world()
         before = self.tracker.read_bytes()
-        p = subprocess.run([sys.executable, str(BIN), "audit"], capture_output=True, text=True,
-                           env={**os.environ}, timeout=120)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("dry run: nothing written", p.stdout)
-        self.assertIn("unowned", p.stdout)
+        text = self.cli("audit", timeout=120)
+        self.assertIn("dry run: nothing written", text)
+        self.assertIn("unowned", text)
+        self.assertEqual(self.marks_now(), [])
         self.assertEqual(self.tracker.read_bytes(), before)
 
     def test_compacted_session_uses_original_hours_but_continuation_liveness(self):
@@ -310,18 +370,25 @@ class Classify(World):
         (r / "later").write_text("not during the original session\n")
         db = sqlite3.connect(self.home / "state.db")
         try:
-            db.execute("create table sessions (id text, title text, started_at real, ended_at real, "
-                       "end_reason text, last_activity_at real, parent_session_id text)")
-            db.executemany("insert into sessions values (?,?,?,?,?,?,?)", [
-                ("old", "task", now - 1800, now - 600, "compression", now - 600, None),
-                ("tip", "continued", now - 600, None, None, now, "old")])
+            db.execute(
+                "create table sessions (id text, title text, started_at real, ended_at real, "
+                "end_reason text, last_activity_at real, parent_session_id text)"
+            )
+            db.executemany(
+                "insert into sessions values (?,?,?,?,?,?,?)",
+                [
+                    ("old", "task", now - 1800, now - 600, "compression", now - 600, None),
+                    ("tip", "continued", now - 600, None, None, now, "old"),
+                ],
+            )
             db.commit()
             self.assertEqual(audit.build().in_use, [(str(r), "old")])
             db.execute("update sessions set ended_at=? where id='tip'", (now,))
             db.commit()
             plan = audit.build()
-            self.assertEqual([(sid, rs.findings) for sid, rs, _ in plan.catch_up],
-                             [("old", ["uncommitted: 1 modified"])])
+            self.assertEqual(
+                [(sid, rs.findings) for sid, rs, _ in plan.catch_up], [("old", ["uncommitted: 1 modified"])]
+            )
             self.assertEqual([rs.findings for rs in plan.unattributed], [["uncommitted: 1 untracked"]])
         finally:
             db.close()
@@ -393,8 +460,9 @@ class Attribution(World):
         r = mkrepo(self.code / "f", self.remote)
         (r / "a.txt").write_text("today\n")
         c = paths.canonical(str(r))
-        h = self.sess("h-old", 40 * 86400, 39 * 86400, hermes=True,
-                      writes={os.path.join(c, "a.txt"): time.time() - 39 * 86400})
+        h = self.sess(
+            "h-old", 40 * 86400, 39 * 86400, hermes=True, writes={os.path.join(c, "a.txt"): time.time() - 39 * 86400}
+        )
         cc = self.sess("cc-now", 600, 0)
         owned, rest = audit.attribute(audit.inspect(c), [h, cc])
         self.assertEqual((list(owned), rest.owed), (["cc-now"], False))
@@ -402,8 +470,9 @@ class Attribution(World):
     def test_hermes_shell_edit_rivals_claude_code(self):
         r = mkrepo(self.code / "g", self.remote)
         (r / "a.txt").write_text("sed -i\n")
-        owned, rest = audit.attribute(audit.inspect(str(r)),
-                                      [self.sess("h-4", 600, 0, hermes=True), self.sess("cc-4", 600, 0)])
+        owned, rest = audit.attribute(
+            audit.inspect(str(r)), [self.sess("h-4", 600, 0, hermes=True), self.sess("cc-4", 600, 0)]
+        )
         self.assertEqual((owned, rest.findings), ({}, ["uncommitted: 1 modified"]))
 
     def test_untracked_dir_time_is_newest_file_inside(self):
@@ -422,8 +491,9 @@ class Attribution(World):
         r = mkrepo(self.code / "d", self.remote)
         (r / "a.txt").unlink()
         c = paths.canonical(str(r))
-        h = self.sess("h-del", 40 * 86400, 39 * 86400, hermes=True,
-                      writes={os.path.join(c, "a.txt"): time.time() - 39 * 86400})
+        h = self.sess(
+            "h-del", 40 * 86400, 39 * 86400, hermes=True, writes={os.path.join(c, "a.txt"): time.time() - 39 * 86400}
+        )
         owned, rest = audit.attribute(audit.inspect(c), [h])
         self.assertEqual((owned, rest.owed), ({}, True))
 
@@ -433,11 +503,11 @@ class Attribution(World):
         for name in ("one", "two", "other"):
             (r / "new" / name).write_text(name)
         git(r, "config", "status.showUntrackedFiles", "no")
-        writers = [self.sess(n, 600, 0, hermes=True, writes={str(r / "new" / n): time.time()})
-                   for n in ("one", "two")]
+        writers = [self.sess(n, 600, 0, hermes=True, writes={str(r / "new" / n): time.time()}) for n in ("one", "two")]
         owned, rest = audit.attribute(audit.inspect(str(r)), writers)
-        self.assertEqual({s: [p for p, _, _ in rs.dirty] for s, rs in owned.items()},
-                         {"one": ["new/one"], "two": ["new/two"]})
+        self.assertEqual(
+            {s: [p for p, _, _ in rs.dirty] for s, rs in owned.items()}, {"one": ["new/one"], "two": ["new/two"]}
+        )
         self.assertEqual([p for p, _, _ in rest.dirty], ["new/other"])
 
     def test_same_timestamp_does_not_break_a_tie_between_writers(self):
@@ -448,8 +518,10 @@ class Attribution(World):
         self.assertEqual((owned, rest.findings), ({}, ["uncommitted: 1 modified"]))
 
     def test_copy_status_skips_source_field(self):
-        self.assertEqual(audit._status_paths("C  b.txt\0a.txt\0?? n o\0 M x\0"),
-                         [("b.txt", "modified"), ("n o", "untracked"), ("x", "modified")])
+        self.assertEqual(
+            audit._status_paths("C  b.txt\0a.txt\0?? n o\0 M x\0"),
+            [("b.txt", "modified"), ("n o", "untracked"), ("x", "modified")],
+        )
 
     def test_writes_cap_keeps_newest(self):
         state.update("cap-1", writes=[f"/x/{i}" for i in range(state.WRITES_MAX)])
@@ -472,8 +544,10 @@ class LocalBranches(World):
         self.session("ended", [r], ended=True)
         first = audit.build()
         self.assertEqual(first.clean, 0)
-        self.assertEqual([(sid, rs.findings) for sid, rs, _ in first.catch_up], [
-            ("ended", ["1 local-only commit(s) on main (no upstream) (no remote-tracking refs)"])])
+        self.assertEqual(
+            [(sid, rs.findings) for sid, rs, _ in first.catch_up],
+            [("ended", ["1 local-only commit(s) on main (no upstream) (no remote-tracking refs)"])],
+        )
         audit.apply(first, self.tracker)
         remote = self.remote / "empty.git"
         git(self.remote, "init", "--bare", "-q", str(remote))
@@ -491,8 +565,12 @@ class LocalBranches(World):
         (r / "o.txt").write_text("o\n")
         git(r, "add", "-A")
         env_date = {"GIT_COMMITTER_DATE": "2020-01-01T00:00:00", "GIT_AUTHOR_DATE": "2020-01-01T00:00:00"}
-        subprocess.run(["git", *GIT_ID, "commit", "-qm", "old"], cwd=str(r), check=True,
-                       env={**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, **env_date})
+        subprocess.run(
+            ["git", *GIT_ID, "commit", "-qm", "old"],
+            cwd=str(r),
+            check=True,
+            env={**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, **env_date},
+        )
         git(r, "checkout", "-q", "main")
         git(r, "checkout", "-q", "-b", "fresh")
         (r / "f.txt").write_text("f\n")
@@ -537,14 +615,16 @@ class Unpushed(World):
         git(r, "add", "-A")
         git(r, "commit", "-qm", "x")
         self.assertTrue(any("backup/old" in f for f in audit.inspect(str(r)).findings))  # default: shown
+        before = json.loads(self.cli("audit", "--json"))
+        self.assertTrue(any("backup/old" in finding for finding in before["unowned"][0]["findings"]))
         self.root_cfg([{"path": str(self.code)}])
         cfg = json.loads((state.state_dir() / "config.json").read_text())
         cfg["audit"]["ignore_branches"] = ["backup/*"]
         (state.state_dir() / "config.json").write_text(json.dumps(cfg))
         self.assertEqual(audit.inspect(str(r)).findings, [])
-        p = subprocess.run([sys.executable, str(BIN), "check"], capture_output=True, text=True,
-                           env={**os.environ}, timeout=60)
-        self.assertIn("audit.ignore_branches hides branches matching: backup/*", p.stdout)
+        self.assertIn("note: audit.ignore_branches configured", self.cli("check"))
+        after = json.loads(self.cli("audit", "--json"))
+        self.assertEqual((after["unowned"], after["clean"], after["errors"]), ([], 1, []))
 
     def test_ignore_repos_skips_and_closes_open_entry(self):
         r = mkrepo(self.code / "patched", self.remote)
@@ -565,19 +645,16 @@ class Unpushed(World):
         audit.apply(plan, self.tracker)
         e = [x for x in core.right_now(core.parse(self.tracker.read_text())).entries if x.session == "dead-1"]
         self.assertEqual([progress.lifecycle(x.text).state for x in e], ["done"])
-        p = subprocess.run([sys.executable, str(BIN), "check"], capture_output=True, text=True,
-                           env={**os.environ}, timeout=60)
-        self.assertIn("audit.ignore_repos hides repos matching: ", p.stdout)
+        self.assertIn("note: audit.ignore_repos configured", self.cli("check"))
+        report = json.loads(self.cli("audit", "--json"))
+        self.assertEqual((report["ignored"], report["catch_up"], report["errors"]), ([str(r)], [], []))
 
     def test_dry_run_flag_is_accepted_and_wins(self):
         r = mkrepo(self.code / "p", self.remote)
         (r / "a.txt").write_text("d\n")
         self.session("dead-1", [r], ended=True)
         before = self.tracker.read_bytes()
-        p = subprocess.run([sys.executable, str(BIN), "audit", "--dry-run", "--apply"], capture_output=True,
-                           text=True, env={**os.environ}, timeout=60)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("dry run: nothing written", p.stdout)
+        self.assertIn("dry run: nothing written", self.cli("audit", "--dry-run", "--apply"))
         self.assertEqual(self.tracker.read_bytes(), before)
 
 
@@ -641,6 +718,7 @@ class AlreadyOnDefault(World):
     def test_failed_squash_check_keeps_it_unpushed(self):
         def boom(*a):
             raise safegit.GitError("timed out after 5s")
+
         self.assertFalse(audit._squash_merged(boom, "refs/remotes/origin/main", "x"))
         self.assertFalse(audit._squash_merged(lambda *a: "", None, "x"))
 
@@ -687,6 +765,7 @@ class AlreadyOnDefault(World):
     def test_failed_check_keeps_it_unpushed(self):
         def boom(*a):
             raise safegit.GitError("timed out after 5s")
+
         self.assertFalse(audit._already_on(boom, "refs/remotes/origin/main", "x"))
         self.assertFalse(audit._already_on(lambda *a: "0", None, "x"))  # no default branch known
 
@@ -694,14 +773,10 @@ class AlreadyOnDefault(World):
         self.branch("feat", ["x1"])
         git(self.r, "cherry-pick", git(self.r, "rev-parse", "feat").strip())
         git(self.r, "push", "-q")
-        p = subprocess.run([sys.executable, str(BIN), "audit"], capture_output=True, text=True,
-                           env={**os.environ}, timeout=60)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn("already on the default branch", p.stdout)
-        self.assertIn("feat (1 commit(s), already on origin/main)", p.stdout)
-        p = subprocess.run([sys.executable, str(BIN), "audit", "--json"], capture_output=True, text=True,
-                           env={**os.environ}, timeout=60)
-        d = json.loads(p.stdout)
+        text = self.cli("audit")
+        self.assertIn("already on the default branch", text)
+        self.assertIn("feat (1 commit(s), already on origin/main)", text)
+        d = json.loads(self.cli("audit", "--json"))
         self.assertEqual(d["already_on_default"][0]["branches"][0]["branch"], "feat")
 
 
@@ -746,12 +821,14 @@ class Apply(World):
         meta = 'inflight: {"owner":"other","revision":4,"updated":"2026-09-30","summary":"review"}'
         text = old.text.replace(old.head, old.head + "\n" + meta)
         text = text.replace("- [ ] uncommitted:", "- [ ] uncommitted: review notes\n- [ ] uncommitted:")
-        hand = ("waiting on: CI\n(took over dead-1)\nHand note\n- [ ] 1 stash entry\n"
-                "- [~] pending review\n- [x] verified\nstatus: paused (stale since 2026-10-01)")
+        hand = (
+            "waiting on: CI\n(took over dead-1)\nHand note\n- [ ] 1 stash entry\n"
+            "- [~] pending review\n- [x] verified\nstatus: paused (stale since 2026-10-01)"
+        )
         self.tracker.write_text("## Right now\n\n" + text + "\n" + hand + "\n")
         (self.r / "new").write_text("new\n")
         self.assertEqual(audit.apply(audit.build(), self.tracker)["updated"], 1)
-        entry, = self.entries()
+        (entry,) = self.entries()
         self.assertEqual((entry.head, entry.session, entry.id), (old.head, "dead-1", old.id))
         self.assertEqual(work.read(entry).owner, "other")
         self.assertEqual(entry.text.splitlines()[1], meta)
@@ -766,22 +843,27 @@ class Apply(World):
         git(self.r, "checkout", "-q", "--", "a.txt")
         clean = audit.build()
         ignored = audit.Plan(owing={str(self.r): []})
-        for note in ("- [ ] verify release", "* [~] review", "waiting on: CI", "(took over dead-1)",
-                     'inflight: {"owner":"claimed","revision":2,"updated":"2026-09-30"}',
-                     'inflight: {"owner":null,"revision":3,"updated":"2026-09-30"}'):
+        for note in (
+            "- [ ] verify release",
+            "* [~] review",
+            "waiting on: CI",
+            "(took over dead-1)",
+            'inflight: {"owner":"claimed","revision":2,"updated":"2026-09-30"}',
+            'inflight: {"owner":null,"revision":3,"updated":"2026-09-30"}',
+        ):
             with self.subTest(note=note):
                 text = old.text.replace(old.head, old.head + "\n" + note)
                 self.tracker.write_text("## Right now\n\n" + text + "\n")
                 for plan in (clean, ignored):
                     self.assertEqual(audit.apply(plan, self.tracker)["done"], 0)
-                    entry, = self.entries()
+                    (entry,) = self.entries()
                     self.assertEqual(progress.lifecycle(entry.text).state, "active")
                     self.assertIn(note, entry.text)
                     self.assertNotIn("- [ ] uncommitted:", entry.text)
                     self.assertEqual(entry.head, old.head)
         (self.r / "a.txt").write_text("back again\n")
         audit.apply(audit.build(), self.tracker)
-        entry, = self.entries()
+        (entry,) = self.entries()
         self.assertIsNone(work.read(entry).owner)
         self.assertEqual(entry.id, old.id)
         self.assertIn("- [ ] uncommitted: 1 modified", entry.text)
@@ -792,13 +874,14 @@ class Apply(World):
         self.session("dead-2", [self.r], ended=True)
         state.update("dead-1", writes=[str(self.r / "a.txt")])
         audit.apply(audit.build(), self.tracker)
-        entry, = self.entries()
+        (entry,) = self.entries()
         self.assertIn("- [ ] uncommitted: 1 modified\n- [ ] uncommitted: 1 untracked" + audit.UNPROVEN, entry.text)
         self.assertEqual(audit.apply(audit.build(), self.tracker)["unchanged"], 1)
         share = audit.RepoState(str(self.r), stashes=[1])
         rest = audit.RepoState(str(self.r), stashes=[2], unpushed=[("other", "1", 2, True)])
-        self.assertEqual(audit.still_owed(["1 stash entry"], share, rest),
-                         ["1 stash entry", "1 stash entry" + audit.UNPROVEN])
+        self.assertEqual(
+            audit.still_owed(["1 stash entry"], share, rest), ["1 stash entry", "1 stash entry" + audit.UNPROVEN]
+        )
 
     def test_resolved_marked_done_not_deleted(self):
         audit.apply(audit.build(), self.tracker)
@@ -838,7 +921,9 @@ class Apply(World):
     def test_recheck_keeps_unprovable_work_marked_and_hand_lines(self):
         audit.apply(audit.build(), self.tracker)
         e = self.entries()[0]
-        text = self.tracker.read_text().replace(e.text, e.text + "\nwaiting on: the maintainer decides\n(took over x-1)")
+        text = self.tracker.read_text().replace(
+            e.text, e.text + "\nwaiting on: the maintainer decides\n(took over x-1)"
+        )
         self.tracker.write_text(text)
         self.session("live-1", [self.r])  # now two sessions span the file's hour: not provable
         c = audit.apply(audit.build(tracked=audit.tracked_repos(self.tracker)), self.tracker)
@@ -917,8 +1002,9 @@ class Apply(World):
         plan = audit.build()
         mine = [(s, rs.findings) for s, rs, _ in plan.catch_up if rs.repo == paths.canonical(str(r))]
         self.assertEqual(mine, [("herm-2", ["uncommitted: 1 untracked"])])
-        self.assertIn(["uncommitted: 1 modified"],
-                      [rs.findings for rs in plan.unattributed if rs.repo == paths.canonical(str(r))])
+        self.assertIn(
+            ["uncommitted: 1 modified"], [rs.findings for rs in plan.unattributed if rs.repo == paths.canonical(str(r))]
+        )
 
     def test_reopen_when_work_returns(self):
         audit.apply(audit.build(), self.tracker)
@@ -932,8 +1018,9 @@ class Apply(World):
         self.assertEqual(progress.lifecycle(es[0].text).state, "active")
 
     def test_hand_written_entry_never_touched(self):
-        self.tracker.write_text("## Right now\n\n**2026-10-01 10:00 [session dead-1 #abcdef] — audit: mine.** keep\n"
-                                f"repo: {self.r}\n")
+        self.tracker.write_text(
+            f"## Right now\n\n**2026-10-01 10:00 [session dead-1 #abcdef] — audit: mine.** keep\nrepo: {self.r}\n"
+        )
         git(self.r, "checkout", "-q", "--", "a.txt")
         audit.apply(audit.build(), self.tracker)
         self.assertIn("— audit: mine.** keep", self.tracker.read_text())
@@ -999,9 +1086,7 @@ class CatchUp(World):
         finally:
             cfg.unlink()
             saved.rename(cfg)
-        p = subprocess.run([sys.executable, str(BIN), "audit", "--catch-up", "--json"], capture_output=True,
-                           text=True, check=True, timeout=10)
-        result = json.loads(p.stdout)
+        result = json.loads(self.cli("audit", "--catch-up", "--json", timeout=10))
         self.assertFalse(result["truncated"])
         self.assertEqual({r["repo"] for r in result["catch_up"]}, {str(slow), str(later)})
 
@@ -1035,8 +1120,10 @@ class CatchUp(World):
         r = mkrepo(self.code / "proj", self.remote)
         (r / "a.txt").write_text("dirty\n")
         self.session("dead-1", [r], ended=True)
-        rc = hook.run(["session-start"], stdin=io.StringIO(json.dumps(
-            {"session_id": "new-1", "cwd": str(self.t), "source": "startup"})))
+        rc = hook.run(
+            ["session-start"],
+            stdin=io.StringIO(json.dumps({"session_id": "new-1", "cwd": str(self.t), "source": "startup"})),
+        )
         self.assertEqual(rc, 0)
         self.assertIn("[session dead-1 #", self.tracker.read_text())
         before = self.tracker.read_bytes()
@@ -1051,8 +1138,10 @@ class CatchUp(World):
         r = mkrepo(self.code / "proj2", self.remote)
         (r / "a.txt").write_text("dirty\n")
         self.session("dead-2", [r], ended=True)
-        hook.run(["session-start"], stdin=io.StringIO(json.dumps(
-            {"session_id": "new-3", "cwd": str(r), "source": "startup"})))
+        hook.run(
+            ["session-start"],
+            stdin=io.StringIO(json.dumps({"session_id": "new-3", "cwd": str(r), "source": "startup"})),
+        )
         self.assertIn("[session dead-2 #", self.tracker.read_text())
 
     def test_new_session_opening_in_repo_does_not_take_it_over(self):
@@ -1060,8 +1149,10 @@ class CatchUp(World):
         r = mkrepo(self.code / "proj", self.remote)
         (r / "a.txt").write_text("dirty\n")
         self.session("dead-1", [r], ended=True)
-        rc = hook.run(["session-start"], stdin=io.StringIO(json.dumps(
-            {"session_id": "new-1", "cwd": str(r), "source": "startup"})))
+        rc = hook.run(
+            ["session-start"],
+            stdin=io.StringIO(json.dumps({"session_id": "new-1", "cwd": str(r), "source": "startup"})),
+        )
         self.assertEqual(rc, 0)
         text = self.tracker.read_text()
         self.assertIn("[session dead-1 #", text)
@@ -1104,54 +1195,99 @@ class HermesRecording(World):
     def setUp(self):
         super().setUp()
         import importlib.util
+
         spec = importlib.util.spec_from_file_location(
-            "inflight_plugin_rec", ROOT / "adapters" / "hermes" / "plugin" / "__init__.py")
+            "inflight_plugin_rec", ROOT / "adapters" / "hermes" / "plugin" / "__init__.py"
+        )
         self.p = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.p)
         self.r = mkrepo(self.code / "proj")
         (self.r / "src").mkdir()
 
     def test_path_and_workdir_recorded_rate_limited(self):
-        self.p.on_transform_tool_result(tool_name="write_file", args={"path": str(self.r / "src" / "x.py")},
-                                        result="{}", session_id="hsess-1", tool_call_id="c1")
+        self.p.on_transform_tool_result(
+            tool_name="write_file",
+            args={"path": str(self.r / "src" / "x.py")},
+            result="{}",
+            session_id="hsess-1",
+            tool_call_id="c1",
+        )
         repos = state.load("hsess-1").get("repos", {})
         self.assertEqual(list(repos), [str(self.r)])
         self.assertEqual(state.load("hsess-1").get("harness"), "hermes")
         hb = state.load("hsess-1")["heartbeat_at"]
-        self.p.on_transform_tool_result(tool_name="terminal", args={"command": "ls", "workdir": str(self.r)},
-                                        result="{}", session_id="hsess-1", tool_call_id="c2")
+        self.p.on_transform_tool_result(
+            tool_name="terminal",
+            args={"command": "ls", "workdir": str(self.r)},
+            result="{}",
+            session_id="hsess-1",
+            tool_call_id="c2",
+        )
         self.assertEqual(state.load("hsess-1")["heartbeat_at"], hb, "second write within a minute")
 
     def test_write_tools_record_written_files(self):
         c = paths.canonical(str(self.r))
-        self.p.on_transform_tool_result(tool_name="write_file", args={"path": str(self.r / "src" / "x.py")},
-                                        result="{}", session_id="hsess-3", tool_call_id="c1")
-        body = f"*** Begin Patch\n*** Update File: {self.r}/a.txt\n@@\n-a\n+b\n" \
-               f"*** Move File: {self.r}/m.txt -> {self.r}/n.txt\n*** End Patch\n"
-        self.p.on_transform_tool_result(tool_name="patch", args={"mode": "patch", "patch": body},
-                                        result="{}", session_id="hsess-3", tool_call_id="c2")
-        self.p.on_transform_tool_result(tool_name="terminal", args={"command": f"echo > {self.r}/t.txt"},
-                                        result="{}", session_id="hsess-3", tool_call_id="c3")
-        self.p.on_transform_tool_result(tool_name="write_file", args={"path": "/tmp/not-a-repo-file.txt"},
-                                        result="{}", session_id="hsess-3", tool_call_id="c4")
-        self.p.on_transform_tool_result(tool_name="write_file", args={"path": "rel.txt"},
-                                        result="{}", session_id="hsess-3", tool_call_id="c5")
+        self.p.on_transform_tool_result(
+            tool_name="write_file",
+            args={"path": str(self.r / "src" / "x.py")},
+            result="{}",
+            session_id="hsess-3",
+            tool_call_id="c1",
+        )
+        body = (
+            f"*** Begin Patch\n*** Update File: {self.r}/a.txt\n@@\n-a\n+b\n"
+            f"*** Move File: {self.r}/m.txt -> {self.r}/n.txt\n*** End Patch\n"
+        )
+        self.p.on_transform_tool_result(
+            tool_name="patch",
+            args={"mode": "patch", "patch": body},
+            result="{}",
+            session_id="hsess-3",
+            tool_call_id="c2",
+        )
+        self.p.on_transform_tool_result(
+            tool_name="terminal",
+            args={"command": f"echo > {self.r}/t.txt"},
+            result="{}",
+            session_id="hsess-3",
+            tool_call_id="c3",
+        )
+        self.p.on_transform_tool_result(
+            tool_name="write_file",
+            args={"path": "/tmp/not-a-repo-file.txt"},
+            result="{}",
+            session_id="hsess-3",
+            tool_call_id="c4",
+        )
+        self.p.on_transform_tool_result(
+            tool_name="write_file", args={"path": "rel.txt"}, result="{}", session_id="hsess-3", tool_call_id="c5"
+        )
         for i, res in enumerate(('{"error": "refused"}', '{"success": false, "error": "hunk mismatch"}')):
-            self.p.on_transform_tool_result(tool_name="patch", args={"path": str(self.r / f"fail{i}.txt")},
-                                            result=res, session_id="hsess-3", tool_call_id=f"f{i}")
+            self.p.on_transform_tool_result(
+                tool_name="patch",
+                args={"path": str(self.r / f"fail{i}.txt")},
+                result=res,
+                session_id="hsess-3",
+                tool_call_id=f"f{i}",
+            )
         link = self.t / "link"
         link.symlink_to(self.r)
-        self.p.on_transform_tool_result(tool_name="write_file", args={"path": str(link / "via-link.txt")},
-                                        result="{}", session_id="hsess-3", tool_call_id="c6")
+        self.p.on_transform_tool_result(
+            tool_name="write_file",
+            args={"path": str(link / "via-link.txt")},
+            result="{}",
+            session_id="hsess-3",
+            tool_call_id="c6",
+        )
         w = sorted(state.load("hsess-3").get("writes", {}))
-        self.assertEqual(w, sorted(os.path.join(c, f) for f in ("src/x.py", "a.txt", "m.txt", "n.txt",
-                                                                 "via-link.txt")))
+        self.assertEqual(w, sorted(os.path.join(c, f) for f in ("src/x.py", "a.txt", "m.txt", "n.txt", "via-link.txt")))
 
     def test_repeat_write_rate_limited(self):
         f = str(self.r / "rl.txt")
         for i in range(3):
-            self.p.on_transform_tool_result(tool_name="write_file", args={"path": f}, result="{}",
-                                            session_id="hsess-rl", tool_call_id=f"r{i}")
+            self.p.on_transform_tool_result(
+                tool_name="write_file", args={"path": f}, result="{}", session_id="hsess-rl", tool_call_id=f"r{i}"
+            )
             if i == 0:
                 first = state.load("hsess-rl")["writes"]
         self.assertEqual(state.load("hsess-rl")["writes"], first)
@@ -1160,22 +1296,38 @@ class HermesRecording(World):
     def test_case_variant_leaf_canonicalized(self):
         (self.r / "README.md").write_text("x\n")
         c = paths.canonical(str(self.r))
-        self.assertEqual(self.p.written_files("write_file", "", {"path": str(self.r / "README.MD")}),
-                         [os.path.join(c, "README.md")])
+        self.assertEqual(
+            self.p.written_files("write_file", "", {"path": str(self.r / "README.MD")}), [os.path.join(c, "README.md")]
+        )
 
     def test_relative_v4a_path_resolved_against_session_cwd(self):
         c = paths.canonical(str(self.r))
-        self.assertEqual(self.p.written_files("patch", str(self.r), {"mode": "patch",
-                         "patch": "*** Begin Patch\n*** Add File: src/new.py\n+x\n*** End Patch\n"}),
-                         [os.path.join(c, "src", "new.py")])
+        self.assertEqual(
+            self.p.written_files(
+                "patch",
+                str(self.r),
+                {"mode": "patch", "patch": "*** Begin Patch\n*** Add File: src/new.py\n+x\n*** End Patch\n"},
+            ),
+            [os.path.join(c, "src", "new.py")],
+        )
         self.assertEqual(self.p.written_files("patch", "", {"path": "src/new.py"}), [])  # no cwd: dropped
 
     def test_command_text_never_parsed_and_bad_sid_ignored(self):
-        self.p.on_transform_tool_result(tool_name="terminal", args={"command": f"cd {self.r} && git status"},
-                                        result="{}", session_id="hsess-2", tool_call_id="c1")
+        self.p.on_transform_tool_result(
+            tool_name="terminal",
+            args={"command": f"cd {self.r} && git status"},
+            result="{}",
+            session_id="hsess-2",
+            tool_call_id="c1",
+        )
         self.assertEqual(state.load("hsess-2").get("repos"), None)
-        self.p.on_transform_tool_result(tool_name="write_file", args={"path": str(self.r / "x")},
-                                        result="{}", session_id="../evil", tool_call_id="c3")
+        self.p.on_transform_tool_result(
+            tool_name="write_file",
+            args={"path": str(self.r / "x")},
+            result="{}",
+            session_id="../evil",
+            tool_call_id="c3",
+        )
         self.assertFalse(any(state.sessions_dir().glob("*evil*")))
 
 

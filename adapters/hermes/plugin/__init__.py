@@ -21,25 +21,20 @@ transform_tool_result if the file changed, rewrite literal `[session $VAR]`
                       warning to the result, once per (session, repo).
                       Informs only.
 
-pre_llm_call          on a session's first turn, after a context compaction,
-                      and on a resumed session, inject the brief (brief.py)
-                      into the user turn: this session's own open entries in
-                      full (scoped to its compression lineage), one line per
-                      other open entry, 6 KB cap. Lineage and owner status
-                      come from the built-in backends (read-only state.db,
-                      hook state files), in-process. Subagent and cron runs
-                      get nothing. INFLIGHT_REINJECT=0 turns this off.
+pre_llm_call          request a read-only Blood brief on each eligible turn;
+                      deliver on start, resume, compaction or a change.
+                      No history, tool arguments or results go to the CLI.
 
-The plugin makes no tool calls and no subprocesses, so it cannot re-enter the
-tool loop. It imports only agent-inflight's own stdlib modules: backend
-plugins (entry points) load in the `inflight` CLI process, never in Hermes.
-Any error falls back to "change nothing" (fail open).
+INFLIGHT_MODE=handoff skips both tool hooks. Failures leave the turn alone.
 """
+
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -48,11 +43,12 @@ from typing import Any, Dict, List, Optional, Tuple
 
 # The plugin directory is a symlink into the agent-inflight checkout
 # (adapters/hermes/plugin); the package lives at <checkout>/src.
-_SRC = Path(os.path.realpath(__file__)).parents[3] / "src"
+_CHECKOUT = Path(__file__).resolve().parents[3]
+_SRC = _CHECKOUT / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from agent_inflight import backends, brief, entries, hook, paths, reinject, retag, safety, state  # noqa: E402
+from agent_inflight import entries, hook, paths, reinject, retag, safety, state  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -114,7 +110,13 @@ def _prune(now: float) -> None:
         del _snapshots[k]
 
 
+def _handoff_mode() -> bool:
+    return os.environ.get("INFLIGHT_MODE", "").strip() == "handoff"
+
+
 def on_pre_tool_call(tool_name: str = "", args: Any = None, tool_call_id: str = "", **_: Any) -> None:
+    if _handoff_mode():
+        return None
     try:
         target = _target()
         prov = touch_provenance(tool_name, args, target)
@@ -142,6 +144,7 @@ def _session_cwd(task_id: str) -> str:
     """The session's recorded terminal cwd (Hermes keeps it per task), or ''."""
     try:
         from tools.terminal_tool import get_session_cwd  # Hermes internal; absent -> skip
+
         # Hermes writes the record under `get_current_session_key() or task_id`
         # (tools/terminal_tool.py, foreground path). Read with the same key
         # first, then the bare task_id; one-shot and gateway runs set a session
@@ -149,6 +152,7 @@ def _session_cwd(task_id: str) -> str:
         keys: List[str] = []
         try:
             from tools.approval import get_current_session_key
+
             k = get_current_session_key(default="")
             if k:
                 keys.append(k)
@@ -225,8 +229,11 @@ def written_files(tool_name: str, cwd: str, args: Any) -> List[str]:
         # canonical() fixes symlinks and on-disk case; a file that no longer
         # exists keeps its leaf as given under the canonical directory
         d, name = os.path.split(f)
-        c = paths.canonical(f) if os.path.exists(f) else (
-            os.path.join(paths.canonical(d), name) if os.path.isdir(d) else f)
+        c = (
+            paths.canonical(f)
+            if os.path.exists(f)
+            else (os.path.join(paths.canonical(d), name) if os.path.isdir(d) else f)
+        )
         if c not in out:
             out.append(c)
     return out
@@ -238,7 +245,6 @@ def _failed(result: Any) -> bool:
     if not isinstance(result, str) or not result.lstrip().startswith("{"):
         return False
     try:
-        import json
         d = json.loads(result)
     except ValueError:
         return False
@@ -249,8 +255,7 @@ WRITES_EVERY_S = 30  # at most one state write per (session, file) per 30 s
 _written: Dict[Tuple[str, str], float] = {}
 
 
-def record_repos(session_id: str, task_id: str, args: Any, tool_name: str = "",
-                 result: Any = "") -> List[str]:
+def record_repos(session_id: str, task_id: str, args: Any, tool_name: str = "", result: Any = "") -> List[str]:
     """Record the repos this call touched (and the files a write tool wrote)
     in the session's hook state, so `inflight audit` can attribute owed work
     to Hermes sessions too. Returns the collision warnings (same text and
@@ -301,9 +306,17 @@ def record_repos(session_id: str, task_id: str, args: Any, tool_name: str = "",
     return warnings
 
 
-def on_transform_tool_result(tool_name: str = "", args: Any = None, result: Any = None,
-                             session_id: str = "", tool_call_id: str = "", task_id: str = "",
-                             **_: Any) -> Optional[str]:
+def on_transform_tool_result(
+    tool_name: str = "",
+    args: Any = None,
+    result: Any = None,
+    session_id: str = "",
+    tool_call_id: str = "",
+    task_id: str = "",
+    **_: Any,
+) -> Optional[str]:
+    if _handoff_mode():
+        return None
     warnings: List[str] = []
     try:
         warnings = record_repos(session_id, task_id, args, tool_name, result)
@@ -335,14 +348,19 @@ def on_transform_tool_result(tool_name: str = "", args: Any = None, result: Any 
                     wrote = True
             if wrote:
                 text = res.text
-                notes.append(f"retagged {res.retagged} new entr{'y' if res.retagged == 1 else 'ies'} "
-                             f"with [session {session_id}]")
+                notes.append(
+                    f"retagged {res.retagged} new entr{'y' if res.retagged == 1 else 'ies'} with [session {session_id}]"
+                )
             else:
-                notes.append("retag skipped: the file changed again underneath (another session); "
-                             "fix the tag with `inflight add` or re-run the edit")
+                notes.append(
+                    "retag skipped: the file changed again underneath (another session); "
+                    "fix the tag with `inflight add` or re-run the edit"
+                )
         if res.unproven:
-            notes.append(f"{res.unproven} new entr{'y' if res.unproven == 1 else 'ies'} with a literal "
-                         "session variable that this call can't be shown to have written; left as is")
+            notes.append(
+                f"{res.unproven} new entr{'y' if res.unproven == 1 else 'ies'} with a literal "
+                "session variable that this call can't be shown to have written; left as is"
+            )
         notes += [f for f in entries.lint(text)[1] if f not in snap.findings]
         if not notes:
             return warned
@@ -352,46 +370,92 @@ def on_transform_tool_result(tool_name: str = "", args: Any = None, result: Any 
         return warned
 
 
-_seen_sig: Dict[str, str] = {}  # session_id -> last compaction signature seen this process
+_seen: Dict[str, Tuple[str, str]] = {}  # session -> (compaction signature, last successful brief)
+_pending: Dict[str, object] = {}  # most recent concurrent read per session
 _SEEN_MAX = 512
 
 
 _NO_BRIEF_PLATFORMS = {"subagent", "cron"}  # delegated children and scheduled jobs
 
 
-def on_pre_llm_call(session_id: str = "", conversation_history: Any = None,
-                    is_first_turn: bool = False, platform: str = "", task_id: str = "",
-                    cwd: str = "", **_: Any) -> Optional[Dict[str, str]]:
+def _native_brief(session_id: str, cwd: str, source: str) -> Optional[str]:
+    """An empty string clears the prior delivery. A failure must leave it intact."""
+    result = subprocess.run(
+        [_CHECKOUT / "bin" / "inflight", "hook", "brief", "--harness", "hermes"],
+        input=json.dumps({"session_id": session_id, "cwd": cwd, "source": source}),
+        encoding="utf-8",
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        timeout=2,
+        check=True,
+    )
+    reply = json.loads(result.stdout)
+    if not isinstance(reply, dict):
+        return None
+    context = reply.get("context")
+    if reply.get("status") == "empty" and context == "":
+        return ""
+    if reply.get("status") == "ok" and isinstance(context, str) and context.strip():
+        return context
+    return None
+
+
+def on_pre_llm_call(
+    session_id: str = "",
+    conversation_history: Any = None,
+    is_first_turn: bool = False,
+    platform: str = "",
+    task_id: str = "",
+    cwd: str = "",
+    **_: Any,
+) -> Optional[Dict[str, str]]:
+    request = None
     try:
-        if (not state.valid_sid(session_id) or os.environ.get("INFLIGHT_REINJECT", "1") == "0"
-                or platform in _NO_BRIEF_PLATFORMS):
+        if (
+            not state.valid_sid(session_id)
+            or os.environ.get("INFLIGHT_REINJECT", "1") == "0"
+            or platform in _NO_BRIEF_PLATFORMS
+        ):
             return None
-        sig = reinject.compaction_signature(conversation_history)
         with _lock:
-            prev = _seen_sig.get(session_id)
-            if prev is None and len(_seen_sig) >= _SEEN_MAX:
-                _seen_sig.pop(next(iter(_seen_sig)))
-            _seen_sig[session_id] = sig
-        reason = reinject.decide(prev, sig, bool(is_first_turn), conversation_history)
-        if reason is None:
-            return None
-        if reason == "resume" and state.load(session_id).get("warned"):
-            state.update(session_id, reset_warned=True)
-        try:
-            text = _target().read_text(encoding="utf-8")
-        except OSError:
-            return None
-        # Built-in backends only, in-process and read-only. Third-party
-        # backend plugins are never imported into the Hermes process.
-        be = backends.chain(plugins=False)
-        chain = be.lineage(session_id) if be is not None else [session_id]
+            request = _pending[session_id] = object()
+            prev = _seen.get(session_id)
+        sig = reinject.compaction_signature(conversation_history)
+        if prev is None:
+            source = "startup" if is_first_turn else "resume"
+        else:
+            source = "refresh" if prev[0] == sig else "compact"
         if not isinstance(cwd, str) or not os.path.isabs(cwd):
             cwd = _session_cwd(task_id)
-        out = brief.build(text, session_id, chain, reason, be, cwd=cwd or None)
-        return {"context": out} if out else None
+        # Hermes can start in its own source directory. Before the first tool,
+        # only the local CLI's configured terminal directory identifies its project.
+        if not cwd and platform == "cli" and os.environ.get("TERMINAL_ENV", "local") == "local":
+            cwd = os.path.expanduser(os.environ.get("TERMINAL_CWD", ""))
+        out = _native_brief(session_id, cwd, source)
+        if out is None:
+            return None
+        key = reinject.brief_key(out)
+        replay = reinject.last_brief(conversation_history) if prev is None else None
+        if source == "resume" and replay is None and not _handoff_mode() and state.load(session_id).get("warned"):
+            state.update(session_id, reset_warned=True)
+        with _lock:
+            if _pending.get(session_id) is not request:
+                return None
+            if session_id not in _seen and len(_seen) >= _SEEN_MAX:
+                _seen.pop(next(iter(_seen)))
+            _seen[session_id] = (sig, key)
+        previous = prev[1] if prev and prev[0] == sig else replay
+        if (previous or "") == key:
+            return None
+        return {"context": out or reinject.EMPTY_NOTICE}
     except Exception:
         logger.debug("agent-inflight pre_llm_call failed", exc_info=True)
         return None
+    finally:
+        if request is not None:
+            with _lock:
+                if _pending.get(session_id) is request:
+                    del _pending[session_id]
 
 
 def register(ctx) -> None:

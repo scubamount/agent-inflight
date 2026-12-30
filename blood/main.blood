@@ -1,24 +1,30 @@
 namespace inflight
 
+priv const VERSION: str = "inflight 3.0.0 (Blood)"
+
 priv fn usage() -> str {
     """
-    inflight 2.1.1 (Blood) | shared Markdown work tracker
+    $VERSION | shared Markdown work tracker
       init | path | me | doctor | --version
       add HEAD [BODY] [--session ID] [--repo PATH] [--next STEP] [--evidence KEY=VALUE] [--supersedes ID] [--json] [--force]
       claim ID [--from OWNER]
       handoff ID --to SESSION [--state TEXT] [--next STEP] [--evidence KEY=VALUE]...
       release ID [--state TEXT] [--next STEP] [--evidence KEY=VALUE]...
       update ID [--state TEXT] [--next STEP] [--repo PATH] [--evidence KEY=VALUE]
-      done MATCH [--reopen] | wait MATCH TEXT | wait MATCH --clear
+      done MATCH [--preflight|--reopen] [--if-revision N] | wait MATCH TEXT | wait MATCH --clear
+      steer ID TEXT | pending ID [--json]
+      delivered ID --if-revision N | ack ID --through SEQUENCE --if-revision N
+      receipt ID --operation KEY --outcome unknown|verified --ref REFERENCE
       show MATCH [--json] | log [QUERY] [-n N]
+      inbox [TERM ...] [--history] [--repo PATH] [-n N] [--json]
       brief [--session ID] [--mine|--handoffs|--orphaned|--repo PATH|--all] [--json]
       sessions [--active-min N] [--children] [--json]
-      hook EVENT [--harness NAME] < event.json
+      hook EVENT [--harness NAME] < event.json  (brief returns read-only delivery JSON)
       codex-hook < codex-event.json
       check [--max-bytes N] | trim [--apply] [--stale-days N] [--done-grace-days N]
       audit [--catch-up] [--json] [--apply] [--stale-min N]
     Set INFLIGHT_HOME for isolated state, INFLIGHT_SESSION_ID for the acting session.
-    Tracker commands take --file PATH. Claim, handoff, release, update, done and wait accept --dry-run and --if-revision N.
+    Tracker commands take --file PATH. Edits accept --dry-run and --if-revision N (required for delivered and ack).
     """
 }
 
@@ -27,10 +33,14 @@ priv fn run(args: Vec<str>) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.s
     let o = options(args)
     if !o.error.is_empty() { return refuse(2, "${o.error}; see inflight --help") }
     if o.cmd == "help" || o.cmd == "--help" || o.cmd == "-h" { output(usage())?; return 0 }
-    if o.cmd == "--version" || o.cmd == "-V" { output("inflight 2.1.1 (Blood)")?; return 0 }
+    if o.cmd == "--version" || o.cmd == "-V" { output(VERSION)?; return 0 }
     let path = if has(o, "file") { expand(val(o, "file")) } else { tracker_path() }
     let root = state_root()
-    if o.cmd == "hook" { hook(o, path, root)?; return 0 }
+    if o.cmd == "inbox" { return inbox(o, path, root)? }
+    if o.cmd == "hook" {
+        if word(o, 0) == "brief" { refresh(o, path, root)? } else { hook(o, path, root)? }
+        return 0
+    }
     if o.cmd == "trim" { return trim(o, path, root)? }
     if o.cmd == "path" { output(path)?; return 0 }
     if o.cmd == "me" {
@@ -52,7 +62,7 @@ priv fn run(args: Vec<str>) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.s
         return 0
     }
     if o.cmd == "add" { return add_entry(o, path, root)? }
-    if o.cmd == "claim" || o.cmd == "release" || o.cmd == "handoff" || o.cmd == "update" || o.cmd == "done" || o.cmd == "wait" { return edit_entry(o, path, root)? }
+    if o.cmd == "claim" || o.cmd == "release" || o.cmd == "handoff" || o.cmd == "update" || o.cmd == "done" || o.cmd == "wait" || continuity_command(o.cmd) { return edit_entry(o, path, root)? }
     let stamp = Native.stamp(path)
     if o.cmd == "doctor" {
         output("native executable; tracker: $path")?
@@ -65,6 +75,7 @@ priv fn run(args: Vec<str>) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.s
     let text = if stamp == 0 { "" } else { std.sys.Fs.read_text(path)? }
     let j = parse_tracker(text)
     if o.cmd == "show" || o.cmd == "log" { return show_history(o, path, j)? }
+    if o.cmd == "pending" { return pending(o, j)? }
     if o.cmd == "check" { return check_tracker(o, path, text, j)? }
     if o.cmd == "sessions" { sessions(o, j, root)?; return 0 }
     if o.cmd == "brief" {

@@ -1,110 +1,48 @@
-"""`inflight <command>` dispatcher. Stdlib only; Python >= 3.9."""
+"""Python host integration commands; Blood owns all tracker and hook operations."""
 
 from __future__ import annotations
 
+import os
 import sys
+from pathlib import Path
 from typing import List, Optional
 
-from . import __version__, paths
-
-USAGE = f"""inflight {__version__}: shared work tracker for agent sessions
-
-  inflight init                 create the file if missing
-  inflight add "<head>" [body]  prepend a dated, session-tagged entry
-  inflight claim <id> [--from OWNER]   take unowned or verified abandoned work
-  inflight update <id> --state TEXT [--next TEXT] [--evidence NAME=VALUE]
-  inflight handoff <id> --to SESSION   transfer ownership without replacing the id
-  inflight release <id>                leave the work open and unowned
-  inflight brief [--all|--mine|--repo PATH|--orphaned] [--json]
-  inflight sessions [--json] [--children]
-                                who owns each entry; ACTIVE / IDLE / ENDED; progress
-  inflight me                   print this session's tag
-  inflight done <match> [--reopen] [--dry-run]
-                                mark an entry done (trim archives it after a day)
-  inflight wait <match> "<who or what>" | --clear
-                                say what an entry is waiting on (shown in the brief)
-  inflight show <match> [--json] one entry in full, open or archived
-  inflight log [query] [-n N]   list entries, open and archived, newest first
-  inflight trim [--apply]       pause stale entries; archive done + over-budget ones
-  inflight check                lint (exit 1 on findings)
-  inflight doctor               inspect the local installation and tracker path
-  inflight uninstall [--apply]  preview removal of unchanged installed files
-  inflight path                 print the resolved file path
-  inflight audit [--apply] [--catch-up] [--json]
-                                owed git work per session (dry run by default)
-  inflight adapter install|uninstall|status claude-code [--apply]
-                                Claude Code user hooks (dry run by default)
-  inflight hook <event>         hook protocol v1: JSON on stdin, always exit 0
-  inflight codex-hook           accept a Codex event on stdin
-  inflight plugin list|enable|disable <name>
-                                allowlist for backend plugins (entry points)
-
-file: {{path}}
-"""
+from . import paths
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    argv = list(sys.argv[1:] if argv is None else argv)
-    cmd = argv.pop(0) if argv else "help"
+    args = sys.argv[1:] if argv is None else argv
+    cmd = args[0] if args else "help"
     if cmd in ("doctor", "uninstall"):
         from . import lifecycle
 
-        return lifecycle.main(paths.inflight_file().absolute(), cmd, argv)
-    if cmd == "hook":  # fast path: imports only what the hook needs
-        from . import hook
-
-        return hook.run(argv)
-    if cmd == "codex-hook" and not argv:
-        import runpy
-        from pathlib import Path
-
-        runpy.run_path(str(Path(__file__).resolve().parents[2] / "adapters/codex/inflight.py"), run_name="__main__")
-        return 0
+        return lifecycle.main(paths.inflight_file().absolute(), cmd, args[1:])
     if cmd == "plugin":
+        if args[1:2] == ["sessions"]:
+            from . import sessions
+
+            return sessions.main(args[2:])
         from . import plugins
 
-        return plugins.main(argv)
-    if cmd == "audit":
-        from . import audit
-
-        return audit.main(argv)
+        return plugins.main(args[1:])
     if cmd == "adapter":
         from . import adapter_claude
 
-        return adapter_claude.main(argv)
-    if cmd == "brief":
-        from . import brief
-
-        return brief.main(argv)
-    if cmd in ("show", "log"):
-        from . import history
-
-        return (history.show_main if cmd == "show" else history.log_main)(argv)
-    from . import entries, sessions, trim
-
-    if cmd in ("claim", "handoff", "release", "update"):
-        return entries.work_main(cmd, argv)
-    table = {
-        "init": entries.init_main,
-        "add": entries.add_main,
-        "done": entries.done_main,
-        "wait": entries.wait_main,
-        "check": entries.check_main,
-        "trim": trim.main,
-        "sessions": sessions.main,
-    }
-    if cmd in table:
-        return table[cmd](argv)
-    if cmd == "me":
-        return sessions.me_main()
-    if cmd == "path":
-        print(paths.inflight_file())
-        return 0
-    if cmd in ("--version", "version"):
-        print(__version__)
-        return 0
-    print(USAGE.replace("{path}", str(paths.inflight_file())))
-    return 0 if cmd in ("help", "-h", "--help") else 2
+        return adapter_claude.main(args[1:])
+    if cmd in ("help", "-h", "--help"):
+        print(
+            "Python host commands: doctor | uninstall [--apply] | adapter | plugin\n"
+            "  plugin sessions [--json] [--children]   Python backend status report only\n",
+            flush=True,
+        )
+    launcher = Path(__file__).resolve().parents[2] / "bin/inflight"
+    try:
+        os.execv(launcher, [str(launcher), *(["--version"] if args == ["version"] else args)])
+    except OSError as exc:
+        print(f"inflight: cannot start native launcher: {exc}", file=sys.stderr)
+        if args[:2] == ["hook", "brief"]:
+            print('{"status":"error","context":""}')
+        return 0 if cmd in ("hook", "codex-hook") else 1
 
 
 if __name__ == "__main__":

@@ -42,7 +42,7 @@ async function check(browser, width, height) {
   page.on('pageerror', err => errors.push(err.message));
   await open(page);
   assert.equal(await page.locator('#journey').count(), 1, 'missing scroll-driven handoff');
-  assert.match(await page.innerText('.intro'), /automatically/i);
+  assert.match(await page.innerText('.intro'), /owner/i);
   assert.equal(await page.locator('.hero .button').getAttribute('href'), '#install');
   assert.match(await page.innerText('#pickup'), /uncommitted: 1 untracked/);
   assert.match(await page.innerText('#pickup'), /no .*task entry/i);
@@ -81,7 +81,10 @@ async function check(browser, width, height) {
   assert.equal((await at(page, 1)).count, '3 / 3');
   await page.locator('.step').press('Enter');
   await page.waitForFunction(() => document.querySelector('#count').textContent === '1 / 3');
+  await checkRecovery(page);
   await page.locator('#install').scrollIntoViewIfNeeded();
+  await page.locator('#upgrade summary').press('Enter');
+  assert.match(await page.innerText('#upgrade'), /before rebuilding/);
   assert.equal(await page.locator('.host:visible').getAttribute('data-name'), 'Claude Code');
   assert.ok(await page.locator('#setup-prompt .copy').isVisible());
   assert.match(await page.innerText('#verify'), /before .*tools/i);
@@ -94,6 +97,19 @@ async function check(browser, width, height) {
   assert.deepEqual(errors, []);
   await page.close();
   console.log(`PASS ${width}x${height}: forward, reverse, fast jump, keyboard, setup, landing`);
+}
+
+async function checkRecovery(page) {
+  const recovery = page.locator('#recovery');
+  await recovery.scrollIntoViewIfNeeded();
+  assert.match(await recovery.innerText(), /inflight inbox invoice rounding --json/);
+  assert.match(await recovery.innerText(), /inflight pending 4e0028 --json/);
+  assert.match(await recovery.innerText(), /Do not publish/);
+  await recovery.locator('summary').press('Enter');
+  assert.match(await recovery.innerText(), /steer 4e0028 .*--if-revision 2/);
+  assert.ok(await recovery.locator('pre').evaluateAll(blocks =>
+    blocks.every(block => block.scrollWidth <= block.clientWidth && block.getBoundingClientRect().right <= innerWidth)
+  ));
 }
 
 async function checkResize(browser) {
@@ -783,8 +799,9 @@ async function main() {
         assert.equal(await page.textContent('#count'), '3 / 3');
         assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
       }
-      await page.click('summary');
-      assert.match(await page.innerText('#commands'), /REFUSED/);
+      await page.locator('#handoff-log summary').press('Enter');
+      assert.match(await page.innerText('#commands'), /revision changed \(now 2\)/);
+      await checkRecovery(page);
       await page.close();
     }
     console.log('PASS reduced motion and no JavaScript');

@@ -10,9 +10,9 @@ inflight hook <event>   < one JSON object on stdin
 
 ## Rules every event follows
 
-- **Exit status is always 0.** In Claude Code, exit 2 from a `PreToolUse` hook blocks the tool, so every error is caught, logged to `hooks.log` as `hook-error` (exception class name only) and swallowed. Bad JSON, a non-object, an unknown event or a missing session id all produce exit 0 with no output.
+- **Exit status is always 0.** In Claude Code, exit 2 from a `PreToolUse` hook blocks the tool. Invalid lifecycle events fail open without context. A read-only `brief` request instead returns a delivery status.
 - **Unknown fields are ignored.** Fields may be added in later versions without bumping the protocol version. Removing or changing a field bumps it.
-- **stdout is plain text for the model, or nothing.** Only `session-start` (the brief, when anything is open) and `pre-tool` (on a collision) print anything.
+- **Lifecycle stdout is context or nothing.** Only `session-start` (the brief, when anything is open) and `pre-tool` (on a collision) emit context. `brief` returns JSON for the adapter, not the model.
 - **`args` (tool arguments) is accepted and never read, stored or logged.**
 - **`session_id`** should be the actual harness session. If omitted, the CLI uses its [environment lookup](reference.md#configuration). It must match `^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`, with no `..`. Invalid IDs are refused and never used as file names.
 
@@ -28,11 +28,15 @@ inflight hook <event>   < one JSON object on stdin
 
 `inflight codex-hook` maps `SessionStart`, `PreToolUse`, `PostToolUse` and `SessionEnd` to protocol v1. It sends only the session ID, working directory and event metadata to `inflight hook EVENT --harness codex`. A fork starts a new session. The child gets 4.5 seconds on start and 1.2 seconds otherwise. Only a successful brief or warning returns `hookSpecificOutput.additionalContext`. An invalid event or failed child gives silence and exit 0.
 
-The same command selects the Python bridge on a Python installation. Keep that checkout and its `adapters/codex/inflight.py` in place.
+## Prompt-time refresh
+
+Send `{"session_id":"reader","cwd":"/work/project","source":"refresh"}` to `inflight hook brief --harness NAME` just before delivery. It reads the tracker without changing activity or running an audit. A successful response is `{"status":"ok","context":"..."}`. `empty` means a valid tracker has no matching context. `error` means the request or tracker was unavailable or unreadable. Both use an empty `context` string.
+
+Compare successful context per session, not across tabs. After a nonempty brief, notify the model once on `empty` that the previous brief no longer applies. Initial or repeated empty reads stay silent. Preserve the last successful state on `error`, malformed output or timeout and try again on the next prompt. Reset after compaction. A rendered response is not proof the host delivered it or the owner acknowledged it.
 
 ## Handoff mode (native CLI)
 
-With `INFLIGHT_MODE=handoff`, send a `session-start` event carrying the stable recipient ID and absolute checkout path. The CLI returns the [handoff view](reference.md#handoff-mode) in the usual host envelope, or emits nothing if no item qualifies. It does not write activity records, change ownership, run startup Git checks or process other events. The host remains responsible for determining who is active. The events table below describes normal tracking mode.
+With `INFLIGHT_MODE=handoff`, send a `session-start` event carrying the stable recipient ID and absolute checkout path. The CLI returns the [handoff view](reference.md#handoff-mode) in the usual host envelope, or emits nothing if no item qualifies. Use `brief` for a read-only refresh. Other lifecycle events do nothing. The host remains responsible for determining who is active. The events table below describes normal tracking mode.
 
 ```sh
 printf '%s\n' '{"session_id":"reader","cwd":"/work/project","source":"resume"}' \
@@ -68,4 +72,4 @@ A "repo" is the nearest ancestor of `cwd` containing `.git`. It is found by chec
 
 ## Status from heartbeats
 
-The `heartbeat` backend reads these files. `ended_at` set means ENDED. A heartbeat within `--active-min` (default 15) means ACTIVE. Anything else is IDLE. Harness backends (`hermes`, plugins) answer first. Heartbeat is the fallback.
+The `heartbeat` backend reads these files. `ended_at` set means ENDED. A heartbeat within `--active-min` (default 15) means ACTIVE. Anything else is IDLE. Native session lookup checks Hermes before heartbeat. Python backend plugins participate only in `inflight plugin sessions`.

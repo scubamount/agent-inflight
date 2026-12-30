@@ -7,7 +7,9 @@ before switching to avoid duplicate hooks.
 ## Native plugin (local marketplace)
 
 Keep this checkout in place. The plugin supplies hooks and a handoff skill,
-not the CLI. Make sure `inflight` is on the `PATH` Claude Code inherits.
+not the CLI. Check that `inflight --version` on the `PATH` Claude Code
+inherits reports the matching Blood build. [Migrate old launchers](../../docs/install.md#upgrading-to-300)
+before updating the plugin.
 From the repository root, validate and install at user scope:
 
 ```bash

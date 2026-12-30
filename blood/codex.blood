@@ -55,7 +55,7 @@ priv fn codex_hook() needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails
     }
     let env: Vec<str> = ["INFLIGHT_SESSION_ID=$sid"]
     for (key, value) in std.sys.Env.vars() {
-        if key != "INFLIGHT_SESSION_ID" { env.push("$key=$value") }
+        if key != "INFLIGHT_SESSION_ID" && key != "_INFLIGHT_RESOLVING" { env.push("$key=$value") }
     }
     let cmd = std.sys.argv_command(["inflight", "hook", move event, "--harness", "codex"])
     cmd.env = .Some(move env)
