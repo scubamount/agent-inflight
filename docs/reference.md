@@ -123,6 +123,12 @@ When the hooks deliver it (see also [modern integrations](integrations.md)):
 Hermes subagents (`platform=subagent`) and cron runs get no brief.
 `INFLIGHT_REINJECT=0` turns the Hermes delivery off.
 
+### Optional handoff learning
+
+`inflight replay [--json|--export|--outputs ARM|--score]` uses fixed synthetic inputs. It never reads the tracker. `reflect [--days N]` reports costs and outcomes. `dream` checks for recurring delivery problems and tests a proposal without applying it. These commands need no opt-in.
+
+`outcome ID RESULT --if-revision N [--source agent|check|owner] [--tokens N] [--review-seconds N]` grades a receipt from this session. `adopt ID [--trial] [--apply]` previews or applies a proposal. `adopt baseline --apply` rolls it back. These writes require `INFLIGHT_LEARNING=1`. They do not edit work or confer authority. The [operator guide](handoff-learning.md) defines the evidence, proposal and scoring contracts.
+
 ### `inflight done <match> [--reopen] [--dry-run]`
 
 Marks one entry done by adding a `status: done <date>` line. `trim` archives
@@ -376,7 +382,7 @@ Nothing is imported until a plugin is enabled. Every change is logged to
 The ownership commands return 1 for rejected transitions, missing IDs or
 stale revisions, 2 for usage errors or ambiguity, and 3 for write conflicts.
 Invalid work fields and suspected credentials return 4 and 5 respectively.
-`inflight hook` always exits 0.
+`inflight hook` always exits 0. Learning commands use 1 for rejected writes, storage errors or failed built-in replay, and 2 for usage errors. For external submissions, check the `passed` field, not just the exit code.
 
 ## Entry format
 
@@ -434,6 +440,7 @@ All settings are optional and read from the environment.
 | `INFLIGHT_DAYS` | `7` | Age at which dated non-`Right now` sections are archived |
 | `INFLIGHT_STALE_MIN` | `120` | `audit`: minutes idle before a session's owed work is caught up |
 | `INFLIGHT_REINJECT` | `1` | Hermes plugin: `0` turns off delivery of the brief |
+| `INFLIGHT_LEARNING` | off | `1` records delivery costs and enables the reviewed policy for this tracker. Other values leave delivery unchanged. |
 | `INFLIGHT_BIN_DIR` | `~/.local/bin` | `install.sh`: where to link the `inflight` command |
 
 Settings that live in `inflight-state/config.json`: `audit.roots`,
@@ -475,6 +482,7 @@ sessions.
 | `inflight-state/sessions/<id>.json` | 0600 | Per-session hook state: heartbeat, repos touched, files written (Hermes), end time and reason, harness |
 | `inflight-state/config.json` | 0600 | `audit.*` settings and the plugin allowlist |
 | `inflight-state/last-catch-up` | 0600 | Time of the last `session-start` catch-up (rate limit) |
+| `inflight-state/learning/<digest>.sqlite3` | 0600 | Opt-in local delivery measurements, optional grades and policy. The learning directory is 0700. |
 
 `~/.local/bin/inflight` is a link to the launcher.
 

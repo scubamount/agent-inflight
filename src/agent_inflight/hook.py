@@ -20,6 +20,8 @@ the tool, so any error is logged to hooks.log and swallowed (fail open).
       records ended_at + reason. Nothing else: harnesses give this hook ~1.5 s
       and crashes skip it, so the owed-work audit runs later as catch-up.
   heartbeat     {session_id}
+  handoff-outcome {session_id, id, revision, result, source?, tokens?, review_seconds?}
+      optional grade for this session's delivered revision, no stdout
 
 `args` (tool arguments) is accepted and never read, stored or logged.
 
@@ -39,7 +41,7 @@ from typing import Any, Dict, List, Optional
 from . import paths, state
 
 HOOK_PROTOCOL_VERSION = 1
-EVENTS = ("session-start", "pre-tool", "post-tool", "cwd-changed", "session-end", "heartbeat")
+EVENTS = ("session-start", "pre-tool", "post-tool", "cwd-changed", "session-end", "heartbeat", "handoff-outcome")
 ACTIVE_WINDOW_S = state.ACTIVE_MIN * 60
 
 
@@ -154,6 +156,11 @@ def handle(event: str, payload: Dict[str, Any]) -> str:
         if sid and not state.valid_sid(sid):
             state.log("hook-refused", event=event, error="invalid session id")
         return ""
+    if event == "handoff-outcome":
+        if os.environ.get("INFLIGHT_LEARNING") == "1":
+            from . import learning
+            learning.outcome(sid, payload, timeout=0)
+        return ""
     cwd = payload.get("cwd")
     if not isinstance(cwd, str) or not os.path.isabs(cwd):
         cwd = None
@@ -192,7 +199,7 @@ def handle(event: str, payload: Dict[str, Any]) -> str:
         reason = {"compact": "compaction", "resume": "resume"}.get(source, "session start")
         be = backends.chain(plugins=False)
         lineage = be.lineage(sid) if be is not None else [sid]
-        return brief.build(text, sid, lineage, reason, be, cwd=cwd)
+        return brief.build(text, sid, lineage, reason, be, cwd=cwd, delivery=True)
 
     state.update(sid, repo=repo)  # post-tool, cwd-changed, heartbeat
     return ""

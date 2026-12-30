@@ -34,6 +34,9 @@ inflight hook <event>   < one JSON object on stdin
 | `cwd-changed` | `session_id, cwd` | Heartbeat. Records the repo | none |
 | `session-end` | `session_id, cwd, reason` | Sets `ended_at` and `end_reason`. Nothing else: harnesses give this hook about 1.5 s and crashes skip it, so the owed-work audit runs later as catch-up | none |
 | `heartbeat` | `session_id` | Heartbeat | none |
+| `handoff-outcome` | `session_id, id, revision, result`, optional `source, tokens, review_seconds` | With `INFLIGHT_LEARNING=1`, grade one delivered revision for that session. No heartbeat or tracker update. | none |
+
+With [learning](handoff-learning.md) enabled, only nonempty `session-start` briefs and corresponding Hermes deliveries create receipts. Reads of `brief` do not. A harness can report an independently checked first action with `handoff-outcome`. Use the exact lowercase ID and positive integer revision observed at delivery. `result` is `continued`, `redo`, `missed`, `stale`, `replanned` or `unknown`. `source` defaults to `agent`; `check` and `owner` describe the grader, not authorization. Optional costs are nonnegative integers. Never forward tool inputs, output text or a transcript. This hook is best effort. Use the `outcome` CLI if the caller needs a success or refusal signal.
 
 The Hermes plugin gives Hermes sessions the same warning (same text, same once-per-(session, repo) rule). Hermes discards `pre_tool_call` return values, so the plugin appends the warning to the tool result in `transform_tool_result`: the call has already run, and the model reads the warning before it continues.
 
@@ -45,6 +48,7 @@ A "repo" is the nearest ancestor of `cwd` containing `.git`. It is found by chec
 |---|---|---|
 | `<tracker dir>/inflight-state/` | 0700 | |
 | `…/sessions/<id>.json` | 0600 | `session, started_at, heartbeat_at, ended_at, end_reason, repos{path: ts}, writes{file: ts}, warned[], harness` (`writes`: Hermes plugin only, newest 2000) |
+| `…/learning/<digest>.sqlite3` | 0600 | Optional tracker-local rules, counters and receipt metadata. No brief text. |
 | `<tracker dir>/inflight-archive/hooks.log` | 0600 | One JSON line per action. Only these keys are written: `ts, action, event, session, entry_id, kinds, plugin, error` |
 
 `hooks.log` also records every `inflight add --force` that overrides the credential check (`action: secret-force`, entry id and pattern kinds only), as an audit trail.

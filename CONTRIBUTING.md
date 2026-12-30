@@ -35,6 +35,8 @@ a missing or repeated collision warning, or a lost Git handoff. It prints
 the observations as JSON. No real trackers, model calls or remote Git
 operations are involved.
 
+`make eval` also runs [handoff-delivery-v1](docs/handoff-learning.md#compare-delivery). Keep the control arms, expected IDs and scoring rules independent from the candidate. Change the suite version if the cases or scoring contract change. Test both a passing and a rejected external submission. Keep the learning store out of replay.
+
 This measures what reaches an agent, not whether a model follows the advice.
 For real harness delivery use the [two-session exercise](tests/e2e/two_harness.md).
 Compare the first proposed action to the recorded next step before giving

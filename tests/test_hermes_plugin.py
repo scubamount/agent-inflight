@@ -176,6 +176,16 @@ LCM = "[Recent Summary (d0, node 12)]\nstuff\n[Expand for details: h]"
 
 
 class Reinject(TmpHome):
+    def test_learning_observes_delivery_not_every_turn(self):
+        from unittest.mock import patch
+
+        with patch.dict(os.environ, {"INFLIGHT_LEARNING": "1"}):
+            self.assertIn("older entry", self.turn("TIP", [], first=True)["context"])
+            self.assertIsNone(self.turn("TIP", []))
+            self.assertIsNone(self.turn("SUB", [], first=True, platform="subagent"))
+            from agent_inflight import learning
+            self.assertEqual(learning.reflect()["baseline"]["briefs"], 1)
+
     def setUp(self):
         super().setUp()
         now = time.time()

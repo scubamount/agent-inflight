@@ -387,7 +387,7 @@ def on_pre_llm_call(session_id: str = "", conversation_history: Any = None,
         chain = be.lineage(session_id) if be is not None else [session_id]
         if not isinstance(cwd, str) or not os.path.isabs(cwd):
             cwd = _session_cwd(task_id)
-        out = brief.build(text, session_id, chain, reason, be, cwd=cwd or None)
+        out = brief.build(text, session_id, chain, reason, be, cwd=cwd or None, delivery=True)
         return {"context": out} if out else None
     except Exception:
         logger.debug("agent-inflight pre_llm_call failed", exc_info=True)

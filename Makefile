@@ -2,7 +2,7 @@ PY ?= python3
 
 .PHONY: test check lint eval
 # A developer may be running this from an agent with its own session.
-unexport PI_SESSION_ID CODEX_SESSION_ID CODEX_THREAD_ID INFLIGHT_SESSION_ID HERMES_SESSION_ID CLAUDE_CODE_SESSION_ID
+unexport PI_SESSION_ID CODEX_SESSION_ID CODEX_THREAD_ID INFLIGHT_SESSION_ID HERMES_SESSION_ID CLAUDE_CODE_SESSION_ID INFLIGHT_LEARNING
 
 # Never pipe these targets: a pipe reports the last command's exit code.
 test:
@@ -15,6 +15,8 @@ test:
 	env -u PYTHONPATH $(PY) tests/test_derived.py
 	env -u PYTHONPATH $(PY) tests/test_work.py
 	env -u PYTHONPATH $(PY) tests/test_brief_v2.py
+	env -u PYTHONPATH $(PY) tests/test_learning.py
+	env -u PYTHONPATH $(PY) tests/test_replay.py
 	env -u PYTHONPATH $(PY) tests/test_hooks.py
 	env -u PYTHONPATH $(PY) tests/test_audit.py
 	env -u PYTHONPATH $(PY) tests/test_adapter.py
@@ -23,6 +25,7 @@ test:
 
 eval:
 	env -u PYTHONPATH $(PY) scripts/eval-handoffs.py
+	env -u PYTHONPATH $(PY) bin/inflight replay --json
 
 check: test eval
 	sh -n install.sh

@@ -43,3 +43,7 @@ Use the returned ID throughout. Update existing work rather than adding another 
 - `inflight trim` previews archival; `--apply` writes it. `log` and `show` also search the archive. Use `inflight check` to diagnose malformed metadata, permissions or budget warnings.
 
 Never put credentials, customer information or personnel details into a tracker. Link to the system of record. Avoid direct editor saves during concurrent activity; they do not take the CLI lock.
+
+## Optional handoff evaluation
+
+Only for an enabled study: `inflight outcome ID RESULT --if-revision N` grades the first action against the delivered revision, not its latest edit. Leave missing evidence unrated. Never infer success from `done`. Use `reflect` and `dream` on request, not on every turn. A proposal is not approval to run `adopt --apply`.

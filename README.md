@@ -80,6 +80,12 @@ The original creator stays `build-7`. `review-3` owns the same work, including i
 - `audit` checks local Git state, including dirty files, unpushed branches and stashes. `audit --apply` records attributable work left behind. It does not push, fetch, commit or restart anything. An ambiguous finding is not a claim of ownership.
 - `trim` previews stale and completed work. `trim --apply` archives completed items after a grace period. Open 2.0 work can pause but stays available until closed. `log` and `show` search the archive too.
 
+## Measure a handoff
+
+`inflight replay` compares four ways to deliver the same synthetic handoffs. It checks complete next steps, ownership, scope, constraints and bytes. It does not read your tracker or call a model.
+
+The [optional learning loop](docs/handoff-learning.md) can measure where real briefs clip a next step, propose a bounded change and compare results across sessions. It is off by default. No background job, automatic adoption or extra instructions in the brief.
+
 ## Connect an agent
 
 | Harness | Setup |

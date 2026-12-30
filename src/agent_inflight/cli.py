@@ -15,6 +15,10 @@ USAGE = f"""inflight {__version__}: shared work tracker for agent sessions
   inflight handoff <id> --to SESSION   transfer ownership without replacing the id
   inflight release <id>                leave the work open and unowned
   inflight brief [--all|--mine|--repo PATH|--orphaned] [--json]
+  inflight outcome ID RESULT --if-revision N   grade a delivered action (opt-in)
+  inflight reflect | dream       report costs or propose a tested brief change
+  inflight replay [--json|--export|--outputs ARM|--score]   compare synthetic handoffs offline
+  inflight adopt ID|baseline [--trial] [--apply]   preview or apply a reviewed policy
   inflight sessions [--json] [--children]
                                 who owns each entry; ACTIVE / IDLE / ENDED; progress
   inflight me                   print this session's tag
@@ -62,6 +66,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     if cmd == "brief":
         from . import brief
         return brief.main(argv)
+    if cmd == "replay":
+        from . import replay
+        return replay.main(argv)
+    if cmd in ("outcome", "reflect", "dream", "adopt"):
+        from . import learning
+        return learning.main(cmd, argv)
     if cmd in ("show", "log"):
         from . import history
         return (history.show_main if cmd == "show" else history.log_main)(argv)
