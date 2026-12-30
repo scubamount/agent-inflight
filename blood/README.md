@@ -18,7 +18,7 @@ inflight doctor
 
 `make` and `make build` produce `blood/inflight`. Both `./install.sh` and `make install` install only the native executable and refuse existing commands. Stage a package with `make install PREFIX=/usr/local DESTDIR="$stage"`. The installed file runs independently of the checkout. Native `doctor` checks tracker readiness, not adapter activation. See [installation and removal](../docs/install.md) before upgrading or setting up the separate Python backend plugins.
 
-For the 3.0.0 candidate, [migrate older writers](../docs/install.md#upgrading-to-300)
+For 3.0.0, [migrate older writers](../docs/install.md#upgrading-to-300)
 before sharing a tracker. `./blood/inflight --help` checks the local build;
 `inflight --help` checks the command selected by the shell. Look for
 `inbox`, `pending` and `--preflight` in both. A rebuild does not replace an

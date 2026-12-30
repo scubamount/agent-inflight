@@ -41,7 +41,7 @@ state directory. The installer never replaces an existing command.
 ## Upgrading to 3.0.0
 
 The published 2.1.0 CLI used Python. A 2.1.1 source installation could
-have installed either Blood or Python. The 3.0.0 candidate runs all tracker
+have installed either Blood or Python. Version 3.0.0 runs all tracker
 commands in Blood, even through the optional Python host launcher.
 
 1. In each host, record `command -v inflight`, `inflight --version` and
@@ -54,7 +54,7 @@ commands in Blood, even through the optional Python host launcher.
    before switching. For an old native binary, use its matching build and
    removal script. Alternatively leave the old installation inactive and
    use a separate checkout and prefix.
-3. From the candidate checkout, choose a fresh native prefix. For example:
+3. From the 3.0.0 checkout, choose a fresh native prefix. For example:
 
    ```sh
    unset INFLIGHT_BIN_DIR INFLIGHT_NATIVE

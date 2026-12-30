@@ -4,7 +4,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 3.0.0
 
-Release candidate. The last published Python release was 2.1.0.
+The previous published release, 2.1.0, used Python.
 
 - Blood now runs all tracker commands, including those from the Python host
   launcher. [Upgrade the CLI and its adapters together](docs/install.md).
