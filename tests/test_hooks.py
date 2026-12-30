@@ -2,6 +2,7 @@
 """PR 2 arms: hook protocol v1, per-session state, backend chain, plugin
 allowlist + entry-point loading, private-venv install. Stdlib only; every arm
 runs against a temp home, never the user's files."""
+
 from __future__ import annotations
 
 import io
@@ -24,8 +25,22 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from agent_inflight import backends, hook, plugins, state  # noqa: E402
 
-SCRUB = ("HERMES_HOME", "HERMES_ROOT", "INFLIGHT_FILE", "HERMES_SESSION_ID", "INFLIGHT_SESSION_ID",
-         "CODEX_SESSION_ID", "CODEX_THREAD_ID", "PI_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "INFLIGHT_HOME", "PYTHONPATH")
+SCRUB = (
+    "HERMES_HOME",
+    "HERMES_ROOT",
+    "INFLIGHT_FILE",
+    "INFLIGHT_MODE",
+    "INFLIGHT_NATIVE",
+    "HERMES_SESSION_ID",
+    "INFLIGHT_SESSION_ID",
+    "CODEX_SESSION_ID",
+    "CODEX_THREAD_ID",
+    "PI_SESSION_ID",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_PID",
+    "INFLIGHT_HOME",
+    "PYTHONPATH",
+)
 
 
 def env_for(home: Path, **extra: str) -> dict:
@@ -35,8 +50,15 @@ def env_for(home: Path, **extra: str) -> dict:
 
 
 def cli(home: Path, *args: str, stdin: str = "", py: str = sys.executable, **extra: str):
-    p = subprocess.run([py, str(BIN), *args], input=stdin, capture_output=True, text=True,
-                       env=env_for(home, **extra), check=False, timeout=60)
+    p = subprocess.run(
+        [py, str(BIN), *args],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        env=env_for(home, **extra),
+        check=False,
+        timeout=60,
+    )
     return p.returncode, p.stdout, p.stderr
 
 
@@ -79,6 +101,7 @@ class HookProtocol(Home):
 
         def boom(*a, **k):
             raise RuntimeError("secret-ish detail")
+
         hook.handle = boom
         try:
             rc, out = self.hook("pre-tool", {"session_id": "s1"})
@@ -94,6 +117,17 @@ class HookProtocol(Home):
         for event, stdin in (("pre-tool", "{not json"), ("pre-tool", "[1,2]"), ("nope", "{}"), ("", "")):
             rc, out, err = cli(self.home, "hook", *([event] if event else []), stdin=stdin)
             self.assertEqual((rc, out), (0, ""), f"{event!r} {stdin!r}: {err}")
+
+    def test_public_brief_distinguishes_invalid_input_from_empty_tracker(self):
+        for payload in ("", "[]", "{", '{"session_id":"s1"} trailing', '{"session_id":"../bad"}'):
+            rc, out, err = cli(self.home, "hook", "brief", "--harness", "hermes", stdin=payload)
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(json.loads(out), {"status": "error", "context": ""})
+        rc, out, err = cli(self.home, "hook", "brief", "--harness", "hermes", stdin='{"session_id":"s1"}')
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(json.loads(out), {"status": "empty", "context": ""})
+        self.assertFalse(state.state_dir().exists())
+        self.assertFalse(state.hooks_log().exists())
 
     def test_bad_session_id_never_becomes_a_path(self):
         for bad in ("../../etc/x", "a/b", "..", ".hidden", "x" * 200, "id\n", "", 5):
@@ -129,8 +163,10 @@ class HookProtocol(Home):
 
     def test_state_recorded_private(self):
         self.hook("session-start", {"session_id": "s1", "cwd": str(self.repo / "sub"), "source": "startup"})
-        self.hook("post-tool", {"session_id": "s1", "cwd": str(self.repo), "tool": "Bash",
-                                "args": {"command": "echo TOPSECRETARG"}})
+        self.hook(
+            "post-tool",
+            {"session_id": "s1", "cwd": str(self.repo), "tool": "Bash", "args": {"command": "echo TOPSECRETARG"}},
+        )
         p = state.session_path("s1")
         d = json.loads(p.read_text())
         self.assertIn(str(self.repo), d["repos"])
@@ -186,16 +222,55 @@ class HookProtocol(Home):
     def test_session_start_prints_brief(self):
         (self.home / "inflight.md").write_text(
             "## Right now\n\n**2026-10-01 10:00 [session s1 #aaaaaa] — mine: NOT pushed.** x\n\n"
-            "**2026-10-01 09:00 [session s2 #bbbbbb] — theirs.** y\n")
-        for source, reason in (("startup", "session start"), ("clear", "session start"),
-                               ("compact", "compaction"), ("resume", "resume")):
+            "**2026-10-01 09:00 [session s2 #bbbbbb] — theirs.** y\n"
+        )
+        for source, reason in (
+            ("startup", "session start"),
+            ("clear", "session start"),
+            ("compact", "compaction"),
+            ("resume", "resume"),
+        ):
             rc, out = self.hook("session-start", {"session_id": "s1", "source": source})
             self.assertEqual(rc, 0)
             self.assertIn(f"[inflight brief: {reason}]", out)
-            self.assertIn("mine: NOT pushed.** x", out)           # own entry, in full
+            self.assertIn("mine: NOT pushed.** x", out)  # own entry, in full
             self.assertIn("#bbbbbb UNKNOWN 10-01 s2: theirs.", out)  # other entry, one line, no body
             self.assertNotIn(" y\n", out + "\n")
             self.assertIn("Verify on disk", out)
+
+    def test_handoff_mode_reads_obligations_without_recording_a_session(self):
+        settings = {"INFLIGHT_MODE": "handoff", "PI_SESSION_ID": "reader"}
+        payload = json.dumps({"session_id": "reader", "cwd": str(self.repo), "source": "startup"})
+        tracker = self.home / "inflight.md"
+        rc, added, err = cli(
+            self.home,
+            "add",
+            "review",
+            "--repo",
+            str(self.repo),
+            "--next",
+            "check CI",
+            "--json",
+            INFLIGHT_SESSION_ID="writer",
+        )
+        self.assertEqual(rc, 0, err)
+        key = json.loads(added)["id"]
+        args = ("hook", "session-start", "--harness", "claude-code")
+        self.assertEqual(cli(self.home, *args, stdin=payload, **settings)[:2], (0, ""))
+        self.assertIn(key, cli(self.home, "brief", "--all", **settings)[1])
+        self.assertNotIn(key, cli(self.home, "brief", **settings)[1])
+        self.assertEqual(cli(self.home, "handoff", key, "--to", "reader", INFLIGHT_SESSION_ID="writer")[0], 0)
+        before = tracker.read_bytes()
+        code, text, err = cli(self.home, *args, stdin=payload, **settings)
+        self.assertEqual(code, 0, err)
+        context = json.loads(text)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("check CI", context)
+        self.assertIn(key, context)
+        for event in ("pre-tool", "post-tool", "heartbeat", "cwd-changed", "session-end"):
+            self.assertEqual(cli(self.home, "hook", event, stdin=payload, **settings)[:2], (0, ""))
+        self.assertEqual(tracker.read_bytes(), before)
+        self.assertFalse(state.state_dir().exists())
+        self.assertFalse(state.hooks_log().exists())
 
     def test_session_start_nothing_open_prints_nothing(self):
         rc, out = self.hook("session-start", {"session_id": "s1", "source": "startup"})
@@ -231,12 +306,22 @@ class Backends(Home):
     def test_status_override_and_unknown_falls_through(self):
         class A:
             name = "a"
-            def available(self): return True
-            def lookup(self, sid): return backends.SessionInfo(status="UNKNOWN")
+
+            def available(self):
+                return True
+
+            def lookup(self, sid):
+                return backends.SessionInfo(status="UNKNOWN")
+
         class B:
             name = "b"
-            def available(self): return True
-            def lookup(self, sid): return backends.SessionInfo(status="ENDED", end_reason="x")
+
+            def available(self):
+                return True
+
+            def lookup(self, sid):
+                return backends.SessionInfo(status="ENDED", end_reason="x")
+
         ch = backends.Chain([A(), B()])
         info = ch.lookup("q")
         self.assertEqual((info["backend"], info["status"]), ("b", "ENDED"))
@@ -245,8 +330,13 @@ class Backends(Home):
     def test_broken_backend_skipped(self):
         class Bad:
             name = "bad"
-            def available(self): return True
-            def lookup(self, sid): raise RuntimeError("x")
+
+            def available(self):
+                return True
+
+            def lookup(self, sid):
+                raise RuntimeError("x")
+
         self.assertIsNone(backends.Chain([Bad()]).lookup("q"))
         self.assertEqual(state.read_log()[-1]["action"], "backend-error")
 
@@ -257,7 +347,8 @@ def make_plugin_pkg(where: Path, name: str, marker: Path, api: int = 1) -> Path:
     pkg = where / f"src_{name}"
     mod = pkg / f"{name}_mod"
     mod.mkdir(parents=True)
-    (mod / "__init__.py").write_text(textwrap.dedent(f"""
+    (mod / "__init__.py").write_text(
+        textwrap.dedent(f"""
         from pathlib import Path
         Path({str(marker)!r}).write_text("imported")
         PLUGIN_API_VERSION = {api}
@@ -267,8 +358,10 @@ def make_plugin_pkg(where: Path, name: str, marker: Path, api: int = 1) -> Path:
                 return True
             def lookup(self, sid):
                 return {{"status": "ACTIVE", "last_activity_at": 1.0, "title": "from {name}"}} if sid.startswith("ext-") else None
-    """))
-    (pkg / "pyproject.toml").write_text(textwrap.dedent(f"""
+    """)
+    )
+    (pkg / "pyproject.toml").write_text(
+        textwrap.dedent(f"""
         [build-system]
         requires = ["setuptools>=61"]
         build-backend = "setuptools.build_meta"
@@ -277,7 +370,8 @@ def make_plugin_pkg(where: Path, name: str, marker: Path, api: int = 1) -> Path:
         version = "0.0.1"
         [project.entry-points."agent_inflight.backends"]
         {name} = "{name}_mod:Backend"
-    """))
+    """)
+    )
     return pkg
 
 
@@ -293,7 +387,7 @@ def install_dist_info(site: Path, name: str, src_root: Path) -> None:
 
 class PluginsEndToEnd(Home):
     """Done-criterion 2: a throwaway plugin in a temp venv, enabled by name,
-    discovered by `inflight sessions`, with zero edits to this repo."""
+    discovered by `inflight-python plugin sessions`, with zero edits to this repo."""
 
     def setUp(self):
         super().setUp()
@@ -302,29 +396,33 @@ class PluginsEndToEnd(Home):
         # its standard library relative to the real executable.
         venv.EnvBuilder(symlinks=True).create(self.venv)
         self.py = str(self.venv / "bin" / "python")
-        site = Path(subprocess.check_output(
-            [self.py, "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"], text=True).strip())
+        site = Path(
+            subprocess.check_output(
+                [self.py, "-c", "import sysconfig; print(sysconfig.get_paths()['purelib'])"], text=True
+            ).strip()
+        )
         self.marker_ok = self.home / "ok.marker"
         self.marker_off = self.home / "off.marker"
         for name, marker in (("goodbe", self.marker_ok), ("offbe", self.marker_off)):
             pkg = make_plugin_pkg(self.home, name, marker)
             install_dist_info(site, name, pkg)
         (self.home / "inflight.md").write_text(
-            "## Right now\n\n**2026-10-01 10:00 [session ext-1 #aaaaaa] — from a plugin session.**\n")
+            "## Right now\n\n**2026-10-01 10:00 [session ext-1 #aaaaaa] — from a plugin session.**\n"
+        )
 
     def test_listed_but_not_imported_until_enabled(self):
         rc, out, err = cli(self.home, "plugin", "list", py=self.py)
         self.assertEqual(rc, 0, err)
         self.assertIn("disabled  goodbe", out)
         self.assertIn("disabled  offbe", out)
-        rc, out, err = cli(self.home, "sessions", "--json", py=self.py)
+        rc, out, err = cli(self.home, "plugin", "sessions", "--json", py=self.py)
         self.assertIn(json.loads(out)["entries"][0]["status"], ("UNKNOWN", "NO-BACKEND"))
         self.assertFalse(self.marker_ok.exists() or self.marker_off.exists(), "imported without enable")
 
     def test_enable_then_sessions_uses_it(self):
         rc, out, err = cli(self.home, "plugin", "enable", "goodbe", py=self.py)
         self.assertEqual(rc, 0, err)
-        rc, out, err = cli(self.home, "sessions", "--json", py=self.py)
+        rc, out, err = cli(self.home, "plugin", "sessions", "--json", py=self.py)
         d = json.loads(out)
         e = d["entries"][0]
         self.assertEqual((e["status"], e["backend"], e["title"]), ("ACTIVE", "goodbe", "from goodbe"))
@@ -345,15 +443,20 @@ class PluginsEndToEnd(Home):
         cli(self.home, "plugin", "enable", "goodbe", py=self.py)
         if self.marker_ok.exists():
             self.marker_ok.unlink()
-        cli(self.home, "add", "x", py=self.py, INFLIGHT_SESSION_ID="s1")
-        cli(self.home, "check", py=self.py)
-        cli(self.home, "hook", "pre-tool", stdin='{"session_id":"s1"}', py=self.py)
+        rc, _, err = cli(self.home, "add", "x", py=self.py, INFLIGHT_SESSION_ID="s1")
+        self.assertEqual(rc, 0, err)
+        rc, _, err = cli(self.home, "check", py=self.py)
+        self.assertEqual(rc, 0, err)
+        rc, out, err = cli(self.home, "hook", "pre-tool", stdin='{"session_id":"s1"}', py=self.py)
+        self.assertEqual((rc, out), (0, ""), err)
+        self.assertEqual(state.load("s1")["session"], "s1")
         self.assertFalse(self.marker_ok.exists(), "fast-path command imported a plugin")
 
 
 class EntryPointShim(unittest.TestCase):
     def test_39_dict_shape(self):
         from importlib import metadata
+
         real = metadata.entry_points
 
         class EP:
@@ -361,6 +464,7 @@ class EntryPointShim(unittest.TestCase):
 
         def fake():  # Python 3.9: a dict of group -> tuple, no .select
             return {plugins.GROUP: (EP(),), "other": ()}
+
         metadata.entry_points = fake
         try:
             self.assertEqual([e.name for e in plugins._entry_points()], ["x"])
@@ -379,8 +483,7 @@ class NestedHarnessId(unittest.TestCase):
         self._t = tempfile.TemporaryDirectory()
         self.t = Path(self._t.name)
         self.env = {k: v for k, v in os.environ.items() if k not in SCRUB + ("CLAUDE_PID",)}
-        self.env.update(PYTHONPATH=str(ROOT / "src"), HERMES_SESSION_ID="H-outer",
-                        CLAUDE_CODE_SESSION_ID="cc-inner")
+        self.env.update(PYTHONPATH=str(ROOT / "src"), HERMES_SESSION_ID="H-outer", CLAUDE_CODE_SESSION_ID="cc-inner")
 
     def tearDown(self):
         self._t.cleanup()
@@ -390,8 +493,7 @@ class NestedHarnessId(unittest.TestCase):
         exec), the innermost runs python. `claude` is a shell script that
         exports CLAUDE_PID=$$, as Claude Code does; `hermes*` is a python
         process with hermes in its args, as the real Hermes runtime is."""
-        nxt = (f"{sys.executable} -c 'from agent_inflight import paths; "
-               f"print(paths.session_id())'")
+        nxt = f"{sys.executable} -c 'from agent_inflight import paths; print(paths.session_id())'"
         for name in reversed(names):
             exe = self.t / name
             if name.startswith("hermes"):
@@ -416,8 +518,15 @@ class NestedHarnessId(unittest.TestCase):
 
     def test_stale_claude_pid_falls_back_to_hermes(self):
         from agent_inflight import paths
-        env = {"HERMES_SESSION_ID": "H", "CLAUDE_CODE_SESSION_ID": "C", "CLAUDE_PID": "999999",
-               "INFLIGHT_SESSION_ID": "", "CODEX_THREAD_ID": "", "CODEX_SESSION_ID": ""}
+
+        env = {
+            "HERMES_SESSION_ID": "H",
+            "CLAUDE_CODE_SESSION_ID": "C",
+            "CLAUDE_PID": "999999",
+            "INFLIGHT_SESSION_ID": "",
+            "CODEX_THREAD_ID": "",
+            "CODEX_SESSION_ID": "",
+        }
         old = {k: os.environ.get(k) for k in env}
         os.environ.update(env)
         try:
@@ -428,7 +537,15 @@ class NestedHarnessId(unittest.TestCase):
 
     def test_override_and_single_id_unchanged(self):
         from agent_inflight import paths
-        keys = ("INFLIGHT_SESSION_ID", "CODEX_SESSION_ID", "CODEX_THREAD_ID", "HERMES_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID")
+
+        keys = (
+            "INFLIGHT_SESSION_ID",
+            "CODEX_SESSION_ID",
+            "CODEX_THREAD_ID",
+            "HERMES_SESSION_ID",
+            "CLAUDE_CODE_SESSION_ID",
+            "CLAUDE_PID",
+        )
         old = {k: os.environ.get(k) for k in keys}
         try:
             for k in keys:
@@ -469,8 +586,13 @@ class Install(unittest.TestCase):
             skills.mkdir(parents=True)
             (skills / "inflight-tracker").symlink_to(shared)
             env = env_for(home, INFLIGHT_BIN_DIR=str(home / "bin"), HERMES_HOME=str(hermes))
-            subprocess.run(["sh", str(ROOT / "install-python.sh"), "--no-plugin"], env=env,
-                           capture_output=True, check=True, timeout=30)
+            subprocess.run(
+                ["sh", str(ROOT / "install-python.sh"), "--no-plugin"],
+                env=env,
+                capture_output=True,
+                check=True,
+                timeout=30,
+            )
             self.assertEqual((skills / "inflight-tracker" / "SKILL.md").read_text(), "managed externally")
             self.assertFalse((skills / "agent" / "inflight-tracker").exists())
 
@@ -479,9 +601,16 @@ class Install(unittest.TestCase):
             home = Path(t).resolve()
             env = env_for(home, INFLIGHT_BIN_DIR=str(home / "bin"), HERMES_HOME=str(home / "nohermes"))
             env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
+
             def run():
-                return subprocess.run(["sh", str(ROOT / "install-python.sh"), "--no-skill", "--no-plugin"],
-                                      env=env, capture_output=True, text=True, timeout=180)
+                return subprocess.run(
+                    ["sh", str(ROOT / "install-python.sh"), "--no-skill", "--no-plugin"],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
+                )
+
             p1 = run()
             self.assertEqual(p1.returncode, 0, p1.stdout + p1.stderr)
             st = home / "inflight-state"
@@ -489,10 +618,11 @@ class Install(unittest.TestCase):
             self.assertEqual(os.readlink(home / "bin" / "inflight"), str(st / "inflight"))
             self.assertEqual(st.stat().st_mode & 0o777, 0o700)
             p = subprocess.run([str(home / "bin" / "inflight"), "check"], env=env, capture_output=True, text=True)
+            self.assertEqual(p.returncode, 0, p.stderr)
             self.assertNotIn("not the pinned venv", p.stdout)
             p = subprocess.run([sys.executable, str(BIN), "check"], env=env, capture_output=True, text=True)
-            if Path(sys.prefix).resolve() != (st / "venv").resolve():
-                self.assertIn("not the pinned venv", p.stdout)
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertNotIn("not the pinned venv", p.stdout)
             p2 = run()
             self.assertEqual(p2.returncode, 0, p2.stderr)
             self.assertIn("ok venv", p2.stdout)

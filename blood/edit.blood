@@ -107,8 +107,10 @@ priv fn add_entry(o: Options, path: str, root: str) -> u8 needs { Native, std.sy
         let tag_text = if sid.is_empty() { "[#$id]" } else { "[session $sid #$id]" }
         let line = "**${stamp[0..16]} $tag_text \u{2014} $title**"
         if !body.trim().is_empty() { line.push(" ${body.trim()}") }
+        let flow = Continuity {}
         if !o.supersedes.is_empty() {
             let mine = lineage(root, sid, false)
+            let waiting = parse(line).waiting
             let seen: Set<str> = Set.new()
             for old in o.supersedes {
                 if !seen.insert(old.clone()) { continue }
@@ -117,11 +119,21 @@ priv fn add_entry(o: Options, path: str, root: str) -> u8 needs { Native, std.sy
                 let i = hits[0]
                 let prior = work(j.entries[i])
                 if prior.invalid || !mine.contains(prior.owner ?? "") || parse(j.entries[i]).state == "done" { return refuse(1, "no open entry of this session; nothing written") }
+                let .Some(previous) = continuity(j.entries[i]) else { return refuse(1, "damaged inflight-flow: line; nothing written") }
+                inherit_continuity(mut flow, previous, old)
+                let wait = parse(j.entries[i]).waiting
+                if !wait.is_empty() && wait != waiting {
+                    if !waiting.is_empty() { waiting.push("; ") }
+                    waiting.push(wait)
+                }
                 let changed = write_work(j.entries[i], prior, day)
-                j.entries[i] = set_status("$changed\nsuperseded by #$id", "done", day)
+                j.entries[i] = replace_block(changed, "status:", "superseded by #$id\nstatus: done $day")
             }
+            if !waiting.is_empty() { line = replace_line(line, "waiting on:", waiting) }
         }
-        j.entries.insert(0, write_work(line, w, day)) ?? ()
+        line = write_work(line, w, day)
+        if !flow.corrections.is_empty() || flow.receipts.len() > 0 { line = write_continuity(line, flow) }
+        j.entries.insert(0, line) ?? ()
         let saved = Native.save(path, render(j), before)
         if saved == 3 { continue }
         if saved != 0 { return refuse(2, "could not save tracker") }
@@ -129,7 +141,10 @@ priv fn add_entry(o: Options, path: str, root: str) -> u8 needs { Native, std.sy
         if has(o, "json") {
             let who = std.json.encode(w.owner)
             output("{\"id\":\"$id\",\"creator\":$who,\"owner\":$who,\"revision\":1}")?
-        } else { output("added #$id to $path")? }
+        } else {
+            output("added #$id to $path")?
+            if sid.is_empty() { output("note: untagged creator; work is unowned until claimed")? }
+        }
         return 0
     }
     refuse(3, "tracker changed while writing; retry")
@@ -160,9 +175,15 @@ priv fn edit_entry(o: Options, path: str, root: str) -> u8 needs { Native, std.s
         if secret(reason) { return refuse(5, "credential-like waiting text") }
     }
     if Native.stamp(path) == 0 { return refuse(1, "tracker missing; run inflight init") }
+    // Native.lock creates or chmods a sidecar, even for a read-only tracker.
+    if has(o, "preflight") { return edit_snapshot(o, path, root, patch, reason)? }
     let fd = Native.lock(path, 250)
     if fd < 0 { return lock_error(fd) }
     defer Native.unlock(fd)
+    edit_snapshot(o, path, root, patch, reason)?
+}
+
+priv fn edit_snapshot(o: Options, path: str, root: str, patch: Work, reason: str) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let before = Native.stamp(path)
     if before == 0 || before == std.u64.MAX { return refuse(1, "tracker missing or not a regular file") }
     let text = std.sys.Fs.read_text(path)?
@@ -187,17 +208,38 @@ priv fn edit_entry(o: Options, path: str, root: str) -> u8 needs { Native, std.s
     let entry = j.entries[i].clone()
     let w = work(entry)
     if w.invalid { return refuse(1, "damaged inflight: line; repair the tracker first") }
+    let .Some(flow) = continuity(entry) else { return refuse(1, "damaged inflight-flow: line; repair the tracker first") }
     let guarded = has(o, "if-revision")
     if guarded && amount(o, "if-revision", 0) != w.revision { return refuse(1, "revision changed (now ${w.revision}); inspect the entry again") }
     let sid = session_id()
     if !sid.is_empty() && (!valid_sid(sid) || secret(sid)) { return refuse(1, "invalid session id") }
     let owner = w.owner ?? ""
     let mine = !sid.is_empty() && !owner.is_empty() && (owner == sid || lineage(root, sid, false).contains(owner))
+    if o.cmd == "done" || o.cmd == "wait" {
+        if !mine && (!sid.is_empty() || (w.revision > 0 && !owner.is_empty())) { return refuse(1, "not your work; claim it first") }
+        if has(o, "preflight") {
+            let note = continuity_note(flow, false)
+            if note.is_empty() { note = "clean" }
+            let id = entry_id(entry)
+            let label = if id.is_empty() { "legacy" } else { "#$id" }
+            if Native.stamp(path) != before { return refuse(3, "tracker changed during preflight; retry") }
+            output("done preflight: $label r${w.revision}: $note")?
+            return 0
+        }
+    }
     let day = day_for(o)
     let old_state = parse(entry).state
     let changed = entry.clone()
-    if o.cmd == "done" || o.cmd == "wait" {
-        if !mine && (!sid.is_empty() || (w.revision > 0 && !owner.is_empty())) { return refuse(1, "not your work; claim it first") }
+    if continuity_command(o.cmd) {
+        if w.revision == 0 { return refuse(1, "claim this legacy entry first") }
+        if old_state == "done" { return refuse(1, "work is done; reopen it first") }
+        if !mine && !(o.cmd == "steer" && !sid.is_empty() && lineage(root, sid, false).contains(creator(entry))) {
+            return refuse(1, "not your work; claim it first")
+        }
+        let rc = change_continuity(o, w.revision, mut flow)
+        if rc != 0 { return rc }
+        changed = write_continuity(write_work(entry, w, day), flow)
+    } else if o.cmd == "done" || o.cmd == "wait" {
         if o.cmd == "done" {
             let target = if has(o, "reopen") { "active" } else { "done" }
             if target != old_state { changed = set_status(entry, target, day) }
@@ -237,11 +279,21 @@ priv fn edit_entry(o: Options, path: str, root: str) -> u8 needs { Native, std.s
         }
         if w.revision == 0 || owner_changed || amended || old_state != "active" || changed != entry {
             changed = set_status(write_work(changed, w, day), "active", day)
+            if owner_changed {
+                flow.epoch += 1
+                flow.through = 0
+                flow.delivered = 0
+                flow.acknowledged = 0
+                changed = write_continuity(changed, flow)
+            }
         }
     }
     let id = entry_id(changed)
     if changed == entry { output("unchanged #$id")?; return 0 }
     if has(o, "dry-run") { output("would ${o.cmd} #$id")?; return 0 }
+    if o.cmd == "done" && !has(o, "reopen") && unresolved(flow) {
+        std.sys.Stdio.eprintln("inflight: #$id still has unacknowledged corrections or unknown outcomes; inspect pending before relying on completion")
+    }
     j.entries[i] = changed
     let saved = Native.save(path, render(j), before)
     if saved != 0 { return refuse(saved.to_u8(), "save failed or tracker changed; retry") }

@@ -32,6 +32,21 @@ test "half-written fences cannot swallow a close or erase prose" {
     assert parse(replace_line(e, "waiting on:", "CI")).waiting == "CI"
 }
 
+test "inbox rejects a changed source before publishing or printing" {
+    provide { std.sys.Host, Native } {
+        let dir = std.r#test.TempDir.new()?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = dir.join("inflight.md")?
+        assert Native.save(path, "## Right now\n**2026-12-01 First**\n", 0) == 0
+        let stamp = Native.stamp(path)
+        let snapshot = InboxSnapshot {}
+        snapshot.stamps.insert(path.clone(), stamp)
+        assert inbox_validate(path, false, snapshot)? == 0
+        assert Native.save(path, "## Right now\n**2026-12-01 Other**\n", stamp) == 0
+        assert inbox_validate(path, false, snapshot)? == 3
+    }
+}
+
 test "editing status preserves fenced examples" {
     let text = "**2026-01-01**\n~~~\nstatus: done 2026-01-05\n~~~\nstatus: paused 2026-01-02"
     let changed = set_status(text, "active", "")

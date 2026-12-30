@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Isolated host callbacks -> child process -> real inflight CLI. No running agents."""
+
 from __future__ import annotations
 
 import json
@@ -19,10 +20,10 @@ CODEX = ADAPTERS / "codex"
 class TypeScriptHost(unittest.TestCase):
     runtime = None
 
-    def javascript(self, host):
+    def javascript(self, host, **env):
         if self.runtime is None:
             type(self).runtime = self.find_runtime()
-        self.run_cmd([*self.runtime, str(ROOT / "tests" / "modern_adapters.mjs"), host])
+        self.run_cmd([*self.runtime, str(ROOT / "tests" / "modern_adapters.mjs"), host], **env)
 
     def find_runtime(self):
         for name in ("bun", "node"):
@@ -63,26 +64,45 @@ class ModernAdapters(TypeScriptHost):
         (self.home / "second" / ".git").mkdir(parents=True)
         (self.home / "inflight.md").write_text(
             "## Right now\n\n**2026-01-01 [session ses_alpha #aaaaaa] — First.** Alpha detail\n\n"
-            "**2026-01-01 [session ses_beta #bbbbbb] — Second.** Beta detail\n", encoding="utf-8")
+            "**2026-01-01 [session ses_beta #bbbbbb] — Second.** Beta detail\n",
+            encoding="utf-8",
+        )
         self.bin = self.home / "bin"
         self.bin.mkdir()
-        self.env = dict(HOME=str(self.home), TMPDIR=str(self.home), INFLIGHT_HOME=str(self.home),
-                        INFLIGHT_BIN_DIR=str(self.bin), INFLIGHT_SESSION_ID="outer", PYTHONDONTWRITEBYTECODE="1",
-                        PATH=os.pathsep.join((str(self.bin), str(Path(sys.executable).parent), os.defpath)))
+        self.env = dict(
+            HOME=str(self.home),
+            TMPDIR=str(self.home),
+            INFLIGHT_HOME=str(self.home),
+            INFLIGHT_BIN_DIR=str(self.bin),
+            INFLIGHT_SESSION_ID="outer",
+            PYTHONDONTWRITEBYTECODE="1",
+            PATH=os.pathsep.join((str(self.bin), str(Path(sys.executable).parent), os.defpath)),
+        )
         # Enforce privacy at the process boundary, before the core could ignore extra fields.
         self.launcher = self.bin / "inflight"
         self.launcher.write_text(
-            "#!/usr/bin/env python3\nimport io, json, os, runpy, sys\n"
-            "if sys.argv[1] == 'hook':\n"
-            "    p = json.load(sys.stdin)\n"
-            "    assert p['session_id'] == os.environ['INFLIGHT_SESSION_ID']\n"
-            "    assert set(p) <= {'session_id', 'cwd', 'tool', 'call_id', 'reason', 'source'}\n"
-            "    sys.stdin = io.StringIO(json.dumps(p))\n"
-            f"runpy.run_path({str(ROOT / 'bin' / 'inflight-python')!r}, run_name='__main__')\n"
+            """#!/usr/bin/env python3
+import json, os, subprocess, sys
+
+cli = """
+            + repr(str(ROOT / "blood" / "inflight"))
+            + """
+if sys.argv[1] != "hook":
+    os.execv(cli, [cli, *sys.argv[1:]])
+p = json.load(sys.stdin)
+assert p["session_id"] == os.environ["INFLIGHT_SESSION_ID"]
+assert set(p) <= {"session_id", "cwd", "tool", "call_id", "reason", "source"}
+with open(os.path.join(os.environ["HOME"], "calls.jsonl"), "a") as f:
+    print(json.dumps([sys.argv[2], os.getenv("INFLIGHT_MODE"), p]), file=f)
+if sys.argv[2] == "brief" and "TEST_REPLY" in os.environ:
+    print(os.environ["TEST_REPLY"])
+    sys.exit(int(os.getenv("TEST_EXIT", "0")))
+sys.exit(subprocess.run([cli, *sys.argv[1:]], input=json.dumps(p), text=True, timeout=4).returncode)
+"""
         )
         self.launcher.chmod(0o700)
         self.run_cmd(
-            [sys.executable, str(ROOT / "bin" / "inflight-python"), "hook", "post-tool"],
+            [ROOT / "blood" / "inflight", "hook", "post-tool"],
             json.dumps({"session_id": "peer", "cwd": str(self.repo)}),
         )
         hooks = self.home / ".codex" / "hooks"
@@ -91,8 +111,16 @@ class ModernAdapters(TypeScriptHost):
         self.config = json.loads((CODEX / "hooks.json").read_text())["hooks"]
 
     def run_cmd(self, command, stdin="", **env):
-        result = subprocess.run(command, cwd=self.repo, env={**self.env, **env}, text=True,
-                                input=stdin, capture_output=True, timeout=12, check=False)
+        result = subprocess.run(
+            command,
+            cwd=self.repo,
+            env={**self.env, **env},
+            text=True,
+            input=stdin,
+            capture_output=True,
+            timeout=12,
+            check=False,
+        )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result.stdout.strip()
 
@@ -131,10 +159,12 @@ class ModernAdapters(TypeScriptHost):
         self.assertEqual(self.codex("PreToolUse", tool_name="Bash", tool_use_id="call-2"), "")
 
     def test_native_shell_ids_override_outer_only_for_cli(self):
-        for adapter, env, expected in (("omp", {"PI_SESSION_ID": "one"}, "one"),
-                                       ("omp", {"PI_SESSION_ID": "two"}, "two"),
-                                       ("codex", {"CODEX_THREAD_ID": "thread"}, "thread"),
-                                       ("codex", {"CODEX_SESSION_ID": "parent", "CODEX_THREAD_ID": "sub"}, "parent")):
+        for adapter, env, expected in (
+            ("omp", {"PI_SESSION_ID": "one"}, "one"),
+            ("omp", {"PI_SESSION_ID": "two"}, "two"),
+            ("codex", {"CODEX_THREAD_ID": "thread"}, "thread"),
+            ("codex", {"CODEX_SESSION_ID": "parent", "CODEX_THREAD_ID": "sub"}, "parent"),
+        ):
             path = str(ADAPTERS / adapter) + os.pathsep + self.env["PATH"]
             command = ["sh", "-c", 'inflight me && echo "$INFLIGHT_SESSION_ID"']
             self.assertEqual(self.run_cmd(command, PATH=path, **env), f"[session {expected}]\nouter")
@@ -159,6 +189,43 @@ class ModernAdapters(TypeScriptHost):
     def test_opencode_v1(self):
         self.javascript("v1")
         self.assertTrue(self.state("ses_alpha")["ended_at"])
+
+    def handoff_host(self, host, **env):
+        for name, item in (("alpha", "aaaaaa"), ("beta", "bbbbbb")):
+            self.run_cmd(
+                [ROOT / "blood" / "inflight", "update", item, "--next", f"publish {name}"],
+                INFLIGHT_SESSION_ID=f"ses_{name}",
+            )
+        self.javascript(host, **env)
+        calls = [json.loads(line) for line in (self.home / "calls.jsonl").read_text().splitlines()]
+        expected = {"ses_alpha": self.repo}
+        if host != "v1":
+            expected["ses_beta"] = self.home / "second"
+        self.assertEqual({p["session_id"] for _, _, p in calls}, set(expected))
+        for event, mode, p in calls:
+            self.assertEqual((event, mode), ("brief", "handoff"))
+            sid = p["session_id"]
+            self.assertEqual(p, {"session_id": sid, "cwd": str(expected[sid]), "source": "refresh"})
+            self.assertFalse((self.home / "inflight-state" / "sessions" / f"{sid}.json").exists())
+
+    def test_omp_handoff_mode(self):
+        self.handoff_host("omp", INFLIGHT_MODE="handoff")
+
+    def test_omp_private_launcher(self):
+        private = self.launcher.rename(self.home / "private launcher")
+        self.launcher.write_text("#!/bin/sh\nexit 1\n")
+        self.launcher.chmod(0o700)
+        self.handoff_host("omp", PRIVATE_CLI=str(private))
+
+    def test_missing_private_launcher(self):
+        self.javascript("missing", PRIVATE_CLI=str(self.home / "missing"))
+        self.assertFalse((self.home / "calls.jsonl").exists())
+
+    def test_opencode_handoff_mode(self):
+        self.handoff_host("opencode", INFLIGHT_MODE="handoff")
+
+    def test_opencode_v1_handoff_mode(self):
+        self.handoff_host("v1", INFLIGHT_MODE="handoff")
 
     def test_missing_cli(self):
         self.launcher.unlink()

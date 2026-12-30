@@ -168,6 +168,34 @@ class Transfer(unittest.TestCase):
         self.cli("done", KEY, "--if-revision", "0")
         self.check_item(revision=1, state="done", owner="A", waiting="review")
 
+    def test_only_the_owner_can_confirm_and_partial_ack_survives_updates(self):
+        self.cli("handoff", KEY, "--to", "B")
+        self.cli("steer", KEY, "Check draft")
+        self.cli("steer", KEY, "Hold publication", sid="B")
+        self.unchanged("steer", KEY, "Not involved", sid="stranger", rc=1)
+        self.unchanged("steer", KEY, "Not signed in", sid="", rc=1)
+        self.unchanged("delivered", KEY, "--if-revision", "3", rc=1)
+        self.unchanged("ack", KEY, "--if-revision", "3", "--through", "2", rc=1)
+        self.unchanged("ack", KEY, "--through", "1", sid="B", rc=2)
+        self.unchanged("ack", KEY, "--if-revision", "3", "--through", "3", sid="B", rc=1)
+        self.cli("ack", KEY, "--if-revision", "3", "--through", "1", sid="B")
+        self.unchanged("ack", KEY, "--if-revision", "4", "--through", "0", sid="B", rc=1)
+        self.cli("update", KEY, "--state", "Checked", sid="B")
+        row = json.loads(self.cli("pending", KEY, "--json", sid="B"))
+        self.assertEqual(row["pending"], ["Hold publication"])
+        self.assertEqual(row["continuity"]["acknowledged"], 3)
+        self.assertEqual(row["continuity"]["delivered"], 0)
+        self.assertIn("unacknowledged corrections", self.cli("done", KEY, sid="B"))
+
+    def test_corrupt_continuity_does_not_disappear_on_update(self):
+        self.cli("update", KEY, "--next", "Check the report")
+        self.cli("steer", KEY, "Check draft")
+        damaged = self.path.read_text().replace('"through":0', '"through":9')
+        self.path.write_text(damaged)
+        self.assertIn("inflight-flow:", self.unchanged("update", KEY, "--state", "working", rc=1))
+        self.assertIn("inflight-flow:", self.unchanged("pending", KEY, "--json", rc=1))
+        self.assertIn("inflight-flow:", self.unchanged("check", rc=1))
+
     def test_unusable_lock_does_not_tell_the_owner_to_just_retry(self):
         self.path.with_suffix(".md.lock").mkdir()
         message = self.unchanged("handoff", KEY, "--to", "B", rc=3)

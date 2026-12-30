@@ -41,6 +41,7 @@ priv fn check_tracker(o: Options, path: str, text: str, j: Journal) -> u8 needs 
         let p = parse(e)
         if !id.is_empty() && !seen.insert(id.clone()) { issues.push("duplicate work id #$id") }
         if w.invalid { issues.push("#$id: invalid inflight: metadata") }
+        if continuity(e).is_none() { issues.push("#$id: invalid inflight-flow: metadata") }
         if p.invalid { issues.push("#$id: invalid status date") }
         if first_date(head(e)).is_empty() { issues.push("#$id: invalid entry date") }
         if head(e).contains(r"[session $") || head(e).contains(r"[$") { issues.push("#$id: unexpanded session variable") }
@@ -143,7 +144,8 @@ priv fn trim(o: Options, path: str, root: str) -> u8 needs { Native, std.sys.Fs,
                 }
             }
         }
-        if !w.invalid && !p.invalid {
+        let damaged = w.invalid || p.invalid || continuity(e).is_none()
+        if !damaged {
             let close_date = if p.since.is_empty() { first_date(head(e)) } else { p.since.clone() }
             let expired = p.state == "done" && age(today, close_date) > grace
             let abandoned = p.state == "paused" && w.revision == 0 && paused > 0 && !p.since.is_empty() && age(today, p.since) > paused && age(today, touched) > paused
@@ -163,7 +165,7 @@ priv fn trim(o: Options, path: str, root: str) -> u8 needs { Native, std.sys.Fs,
         lines += candidate.lines
         headlines += h
         if rank != 0 { live.push(Candidate { index: i, rank: 0, date: first_date(head(e)), bytes: 0, lines: 0, headlines: 0 }) }
-        if !w.invalid && !p.invalid && (w.revision == 0 || rank == 0) { candidates.push(candidate) }
+        if !damaged && (w.revision == 0 || rank == 0) { candidates.push(candidate) }
     }
     live.sort_by { a, b => older(b, a) }
     for i in 0..std.num.min(retained, live.len()) { let _ = protected.insert(live[i].index) }

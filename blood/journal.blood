@@ -189,6 +189,10 @@ priv fn write_work(entry: str, w: Work, day: str) -> str {
 }
 
 priv fn replace_line(entry: str, key: str, value: str) -> str {
+    replace_block(entry, key, if value.is_empty() { "" } else { "$key $value" })
+}
+
+priv fn replace_block(entry: str, key: str, block: str) -> str {
     let out = ""
     let fenced = false
     let fence_start: u64 = 0
@@ -211,10 +215,11 @@ priv fn replace_line(entry: str, key: str, value: str) -> str {
         }
         out.push(line)
     }
-    if !value.is_empty() {
+    if !block.is_empty() {
         // A half-written code fence must not swallow the lifecycle change.
-        if fenced { return "${out[0..fence_start]}\n$key $value${out[fence_start..out.len()]}" }
-        out.push("\n$key $value")
+        if fenced { return "${out[0..fence_start]}\n$block${out[fence_start..out.len()]}" }
+        out.push("\n")
+        out.push(block)
     }
     out
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Derived state: progress, lifecycle, children, entry ids, done, trim order.
 Pure-function tests plus CLI arms against a temp home."""
+
 from __future__ import annotations
 
 import json
@@ -20,17 +21,35 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from agent_inflight import progress as pg  # noqa: E402
 
-E = ("**2026-09-30 19:10 [session S] — x.** prose\n- [x] a\n- [ ] b\n- [~] c\n"
-     "```\n- [ ] not counted\nstatus: done 2026-01-01\n```\n  * [X] d")
+E = (
+    "**2026-09-30 19:10 [session S] — x.** prose\n- [x] a\n- [ ] b\n- [~] c\n"
+    "```\n- [ ] not counted\nstatus: done 2026-01-01\n```\n  * [X] d"
+)
 
 
 def run(home: Path, *args: str, sid: str = "", env_extra=None) -> "tuple[int, str]":
-    env = {k: v for k, v in os.environ.items()
-           if k not in ("HERMES_HOME", "HERMES_ROOT", "INFLIGHT_FILE", "HERMES_SESSION_ID",
-                        "INFLIGHT_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "PI_SESSION_ID",
-                        "CODEX_SESSION_ID", "CODEX_THREAD_ID")}
-    env.update({"INFLIGHT_HOME": str(home), "HERMES_ROOT": str(home), "INFLIGHT_SESSION_ID": sid,
-                "HOME": str(home)}, **(env_extra or {}))
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in (
+            "HERMES_HOME",
+            "HERMES_ROOT",
+            "INFLIGHT_FILE",
+            "HERMES_SESSION_ID",
+            "INFLIGHT_SESSION_ID",
+            "CLAUDE_CODE_SESSION_ID",
+            "CLAUDE_PID",
+            "PI_SESSION_ID",
+            "CODEX_SESSION_ID",
+            "CODEX_THREAD_ID",
+            "INFLIGHT_MODE",
+        )
+    }
+    env.update(
+        {"INFLIGHT_HOME": str(home), "HERMES_ROOT": str(home), "INFLIGHT_SESSION_ID": sid, "HOME": str(home)},
+        **(env_extra or {}),
+    )
     p = subprocess.run([sys.executable, str(BIN), *args], capture_output=True, text=True, env=env, check=False)
     return p.returncode, p.stdout + p.stderr
 
@@ -38,8 +57,10 @@ def run(home: Path, *args: str, sid: str = "", env_extra=None) -> "tuple[int, st
 def state_db(path: Path, rows) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path)
-    con.execute("create table sessions (id text, title text, started_at real, ended_at real, "
-                "end_reason text, last_activity_at real, parent_session_id text, source text)")
+    con.execute(
+        "create table sessions (id text, title text, started_at real, ended_at real, "
+        "end_reason text, last_activity_at real, parent_session_id text, source text)"
+    )
     con.executemany("insert into sessions values (?,?,?,?,?,?,?,?)", rows)
     con.commit()
     con.close()
@@ -86,8 +107,9 @@ class SessionsProgress(unittest.TestCase):
             home = Path(tmp)
             now = time.time()
             state_db(home / "state.db", [("A", "t", now - 60, None, None, now - 30, None, "tui")])
-            (home / "inflight.md").write_text("## Right now\n\n**2026-09-30 [session A] — work.** p\n"
-                                              "- [x] one\n- [ ] two\n- [~] three\n")
+            (home / "inflight.md").write_text(
+                "## Right now\n\n**2026-09-30 [session A] — work.** p\n- [x] one\n- [ ] two\n- [~] three\n"
+            )
             rc, out = run(home, "sessions", "--json", sid="A")
             row = json.loads(out)["entries"][0]
             self.assertEqual(row["progress"], {"done": 1, "open": 1, "blocked": 1, "total": 3})
@@ -101,13 +123,16 @@ class Children(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             now = time.time()
-            state_db(home / "state.db", [
-                ("P", "parent", now - 900, now - 500, "compression", now - 500, None, "tui"),
-                ("SUB1", "Subagent: a", now - 800, now - 700, "agent_close", now - 700, "P", "subagent"),
-                ("C", "parent #2", now - 500, None, None, now - 10, "P", "tui"),
-                ("SUB2", "Subagent: b", now - 400, None, None, now - 20, "C", "desktop"),
-                ("X", "other", now - 300, None, None, now - 5, None, "tui"),
-            ])
+            state_db(
+                home / "state.db",
+                [
+                    ("P", "parent", now - 900, now - 500, "compression", now - 500, None, "tui"),
+                    ("SUB1", "Subagent: a", now - 800, now - 700, "agent_close", now - 700, "P", "subagent"),
+                    ("C", "parent #2", now - 500, None, None, now - 10, "P", "tui"),
+                    ("SUB2", "Subagent: b", now - 400, None, None, now - 20, "C", "desktop"),
+                    ("X", "other", now - 300, None, None, now - 5, None, "tui"),
+                ],
+            )
             (home / "inflight.md").write_text("## Right now\n\n**2026-09-30 [session P] — work.** p\n")
             rc, out = run(home, "sessions", "--json", "--children")
             row = json.loads(out)["entries"][0]
@@ -116,18 +141,27 @@ class Children(unittest.TestCase):
             rc, out = run(home, "sessions", "--json")
             self.assertNotIn("children", json.loads(out)["entries"][0])
             rc, out = run(home, "sessions", "--children")
-            self.assertIn("kids  : 2 delegated", out)
-            self.assertIn("ENDED   SUB1", out)
+            self.assertEqual(rc, 0, out)
+            children = [
+                json.loads(line.removeprefix("  child: ")) for line in out.splitlines() if line.startswith("  child: ")
+            ]
+            self.assertEqual([child["id"] for child in children], ["SUB2", "SUB1"])
+            self.assertIsNone(children[0]["ended_at"])
+            self.assertIsNotNone(children[1]["ended_at"])
+            self.assertEqual(children[1]["end_reason"], "agent_close")
 
     def test_continuation_picks_post_end_child_not_latest_subagent(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             now = time.time()
-            state_db(home / "state.db", [
-                ("P", "p", now - 900, now - 500, "compression", now - 500, None, "tui"),
-                ("C", "p #2", now - 500, None, None, now - 10, "P", "tui"),
-                ("LATE", "Subagent: late", now - 499.5 - 2, None, None, now - 1, "P", "subagent"),
-            ])
+            state_db(
+                home / "state.db",
+                [
+                    ("P", "p", now - 900, now - 500, "compression", now - 500, None, "tui"),
+                    ("C", "p #2", now - 500, None, None, now - 10, "P", "tui"),
+                    ("LATE", "Subagent: late", now - 499.5 - 2, None, None, now - 1, "P", "subagent"),
+                ],
+            )
             (home / "inflight.md").write_text("## Right now\n\n**2026-09-30 [session P] — w.**\n")
             rc, out = run(home, "sessions", "--json", "--children")
             row = json.loads(out)["entries"][0]
@@ -138,15 +172,19 @@ class Children(unittest.TestCase):
 class EntryIds(unittest.TestCase):
     def test_parse_id_forms(self):
         from agent_inflight import core
-        for head, sid, eid in (("**2026-09-30 [session S #a1b2c3] — x.**", "S", "a1b2c3"),
-                               ("**2026-09-30 [session S] — old style.**", "S", None),
-                               ("**2026-09-30 [#a1b2c3] — untagged.**", None, "a1b2c3"),
-                               ("**2026-09-30 [session $HERMES_SESSION_ID #a1b2c3] — lit.**", None, "a1b2c3")):
+
+        for head, sid, eid in (
+            ("**2026-09-30 [session S #a1b2c3] — x.**", "S", "a1b2c3"),
+            ("**2026-09-30 [session S] — old style.**", "S", None),
+            ("**2026-09-30 [#a1b2c3] — untagged.**", None, "a1b2c3"),
+            ("**2026-09-30 [session $HERMES_SESSION_ID #a1b2c3] — lit.**", None, "a1b2c3"),
+        ):
             e = core.Entry(head)
             self.assertEqual((e.session, e.id), (sid, eid), head)
 
     def test_add_ids_unique(self):
         from agent_inflight import core
+
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             for _ in range(3):
@@ -159,6 +197,7 @@ class EntryIds(unittest.TestCase):
 
     def test_strict_parser_bold_body(self):
         from agent_inflight import core
+
         t = "## Right now\n\n**2026-09-30 [session S] — a.** x\n\n**Note:** detail\n\n**2026-09-29 — b.**\n"
         rn = core.right_now(core.parse(t))
         self.assertEqual(len(rn.entries), 2)
@@ -171,7 +210,7 @@ class EntryIds(unittest.TestCase):
             (home / "inflight.md").write_text("## Right now\n\n**not dated** x\n\n**2026-09-30 — ok.**\n")
             rc, out = run(home, "check")
             self.assertEqual(rc, 1)
-            self.assertIn("bold line(s) before the first dated entry", out)
+            self.assertIn("bold line before first dated entry", out)
 
 
 class DoneAndTrim(unittest.TestCase):
@@ -179,10 +218,12 @@ class DoneAndTrim(unittest.TestCase):
         self._t = tempfile.TemporaryDirectory()
         self.home = Path(self._t.name)
         self.f = self.home / "inflight.md"
-        self.f.write_text("## Right now\n\n"
-                          "**2026-09-30 10:00 [session S #aaaaaa] — push foo.** x\n- [x] a\n\n"
-                          "**2026-09-29 10:00 [session S #bbbbbb] — push bar.** y\n\n"
-                          "**2026-09-20 10:00 [session T #cccccc] — old work.** z\n")
+        self.f.write_text(
+            "## Right now\n\n"
+            "**2026-09-30 10:00 [session S #aaaaaa] — push foo.** x\n- [x] a\n\n"
+            "**2026-09-29 10:00 [session S #bbbbbb] — push bar.** y\n\n"
+            "**2026-09-20 10:00 [session T #cccccc] — old work.** z\n"
+        )
 
     def tearDown(self):
         self._t.cleanup()
@@ -193,7 +234,7 @@ class DoneAndTrim(unittest.TestCase):
         self.assertIn("status: done 2026-09-30", self.f.read_text())
         rc, out = run(self.home, "done", "foo", "--dry-run")
         self.assertEqual(rc, 0)
-        self.assertIn("would mark done", out)
+        self.assertIn("would done #aaaaaa", out)
         self.assertEqual(self.f.read_text().count("status: done"), 1)
 
     def test_add_supersedes_closes_own_entry_in_one_write(self):
@@ -201,7 +242,7 @@ class DoneAndTrim(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         t = self.f.read_text()
         new_id = t.split("[session S #", 1)[1][:6]
-        old = t[t.index("#aaaaaa]"):t.index("#bbbbbb]")]
+        old = t[t.index("#aaaaaa]") : t.index("#bbbbbb]")]
         self.assertIn(f"superseded by #{new_id}\nstatus: done ", old)
         self.assertEqual(pg.lifecycle(old).state, "done")
         self.assertIn("- [x] a", old)  # body kept, never deleted
@@ -218,10 +259,13 @@ class DoneAndTrim(unittest.TestCase):
 
     def test_trim_archives_long_paused_only(self):
         from agent_inflight import trim
-        text = ("## Right now\n\n"
-                "**2026-09-01 10:00 [session S #aaaaaa] — long paused.** x\nstatus: paused (stale since 2026-09-05)\n\n"
-                "**2026-09-20 10:00 [session S #bbbbbb] — recently paused.** y\nstatus: paused (stale since 2026-09-27)\n\n"
-                "**2026-09-01 10:00 [session T #cccccc] — paused, owner back.** z\nstatus: paused (stale since 2026-09-05)\n")
+
+        text = (
+            "## Right now\n\n"
+            "**2026-09-01 10:00 [session S #aaaaaa] — long paused.** x\nstatus: paused (stale since 2026-09-05)\n\n"
+            "**2026-09-20 10:00 [session S #bbbbbb] — recently paused.** y\nstatus: paused (stale since 2026-09-27)\n\n"
+            "**2026-09-01 10:00 [session T #cccccc] — paused, owner back.** z\nstatus: paused (stale since 2026-09-05)\n"
+        )
         p = trim.plan(text, date(2026, 9, 30), 7, 10**9, 10**9, 0, activity={"T": time.time()})
         self.assertEqual([a.split(" — ")[1][:11] for a in p.archived], ["long paused"])
         self.assertIn("recently paused", p.text)
@@ -247,12 +291,13 @@ class DoneAndTrim(unittest.TestCase):
 
     def test_trim_order_and_never_age_archive_active(self):
         from agent_inflight import trim
+
         run(self.home, "done", "bbbbbb", "--today", "2026-09-28")
         text = self.f.read_text()
         p = trim.plan(text, date(2026, 9, 30), 7, 10**9, 10**9, 0)
-        self.assertTrue(any("push bar" in a for a in p.archived))       # done past grace -> archived
-        self.assertIn("old work", p.text)                               # 10 days old, active -> kept
-        self.assertTrue(any("old work" in h for h in p.paused))         # ...but paused
+        self.assertTrue(any("push bar" in a for a in p.archived))  # done past grace -> archived
+        self.assertIn("old work", p.text)  # 10 days old, active -> kept
+        self.assertTrue(any("old work" in h for h in p.paused))  # ...but paused
         self.assertIn("status: paused (stale since 2026-09-30)", p.text)
         # under budget pressure paused goes before active
         p2 = trim.plan(p.text, date(2026, 9, 30), 7, len(p.text.encode()) - 1, 10**9, 0)
@@ -261,12 +306,14 @@ class DoneAndTrim(unittest.TestCase):
 
     def test_done_within_grace_kept(self):
         from agent_inflight import trim
+
         run(self.home, "done", "aaaaaa", "--today", "2026-09-30")
         p = trim.plan(self.f.read_text(), date(2026, 9, 30), 7, 10**9, 10**9, 0)
         self.assertIn("push foo", p.text)
 
     def test_session_activity_keeps_entry_active(self):
         from agent_inflight import trim
+
         p = trim.plan(self.f.read_text(), date(2026, 9, 30), 7, 10**9, 10**9, 0, activity={"T": time.time()})
         self.assertFalse(any("old work" in h for h in p.paused))
 
@@ -274,17 +321,22 @@ class DoneAndTrim(unittest.TestCase):
         """A busy long-lived session keeps its newest entry fresh; its older
         milestone entries still age out on their head date."""
         from agent_inflight import trim
-        text = ("## Right now\n\n"
-                "**2026-09-29 10:00 [session L #aaaaa1] — latest milestone.** x\n\n"
-                "**2026-09-20 10:00 [session L #aaaaa2] — old milestone.** y\n\n"
-                "**2026-09-19 10:00 [session L #aaaaa3] — older milestone.** z\n")
+
+        text = (
+            "## Right now\n\n"
+            "**2026-09-29 10:00 [session L #aaaaa1] — latest milestone.** x\n\n"
+            "**2026-09-20 10:00 [session L #aaaaa2] — old milestone.** y\n\n"
+            "**2026-09-19 10:00 [session L #aaaaa3] — older milestone.** z\n"
+        )
         p = trim.plan(text, date(2026, 9, 30), 7, 10**9, 10**9, 0, activity={"L": time.time()})
         paused = " ".join(p.paused)
         self.assertNotIn("latest milestone", paused)
         self.assertIn("old milestone", paused)
         self.assertIn("older milestone", paused)
         # the newest is chosen by date, not file position
-        swapped = text.replace("2026-09-29", "2026-09-10").replace("2026-09-20 10:00 [session L #aaaaa2]", "2026-09-29 10:00 [session L #aaaaa2]")
+        swapped = text.replace("2026-09-29", "2026-09-10").replace(
+            "2026-09-20 10:00 [session L #aaaaa2]", "2026-09-29 10:00 [session L #aaaaa2]"
+        )
         p2 = trim.plan(swapped, date(2026, 9, 30), 7, 10**9, 10**9, 0, activity={"L": time.time()})
         self.assertNotIn("old milestone", " ".join(p2.paused))
         self.assertIn("latest milestone", " ".join(p2.paused))
@@ -293,11 +345,13 @@ class DoneAndTrim(unittest.TestCase):
         """Through the real CLI: T's entry is 10 days old; with T active now it stays active,
         without a backend it is paused."""
         rc, out = run(self.home, "trim", "--today", "2026-09-30")
-        self.assertIn("pause (stale 3d+): 2026-09-20 10:00 [session T", out)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("pause: #cccccc **2026-09-20 10:00 [session T", out)
         now = time.time()
         state_db(self.home / "state.db", [("T", "t", now - 99, None, None, now - 5, None, "tui")])
         rc, out = run(self.home, "trim", "--today", date.today().isoformat())
-        self.assertNotIn("pause (stale 3d+): 2026-09-20 10:00 [session T", out)
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("pause: #cccccc", out)
 
     def test_done_refuses_on_concurrent_change(self):
         # exercise the stat check through the module (CLI can't be raced deterministically)
@@ -305,12 +359,14 @@ class DoneAndTrim(unittest.TestCase):
         # write: simulated by bumping the mtime from inside parse(), which runs
         # after the `before` stat and before the `now` stat.
         from agent_inflight import entries as en
+
         real_parse = en.core.parse
 
         def parse(text):
             st = self.f.stat()
             os.utime(self.f, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000))
             return real_parse(text)
+
         en.core.parse = parse
         try:
             rc = en.done_main(["aaaaaa", "--file", str(self.f)])
@@ -332,31 +388,40 @@ class Brief(unittest.TestCase):
         self._t.cleanup()
 
     def entries(self, n: int, sid: str = "OTHER", body: str = "detail") -> str:
-        return "\n\n".join(f"**2026-09-{1 + i % 28:02d} 10:00 [session {sid}{i} #{i:06x}] — thing {i}: "
-                           + "w" * 80 + f".** {body}" for i in range(n))
+        return "\n\n".join(
+            f"**2026-09-{1 + i % 28:02d} 10:00 [session {sid}{i} #{i:06x}] — thing {i}: " + "w" * 80 + f".** {body}"
+            for i in range(n)
+        )
 
     def test_cli_own_full_others_one_line(self):
-        self.f.write_text("## Right now\n\n**2026-10-01 10:00 [session ME #aaaaaa] — mine.** my body\n\n"
-                          + self.entries(3) + "\n")
+        self.f.write_text(
+            "## Right now\n\n**2026-10-01 10:00 [session ME #aaaaaa] — mine.** my body\n\n"
+            + self.entries(3, body="other session prose")
+            + "\n"
+        )
         rc, out = run(self.home, "brief", sid="ME")
         self.assertEqual(rc, 0, out)
-        self.assertIn("[inflight brief: session start]", out)
-        self.assertIn("mine.** my body", out)
+        self.assertIn("[inflight] session brief: 4 open.", out)
+        self.assertIn("[session ME #aaaaaa]", out)
+        self.assertIn("mine.\nmy body", out)
         self.assertIn("#000002 ", out)
-        self.assertNotIn(" detail", out)
+        self.assertNotIn("other session prose", out)
 
     def test_cli_nothing_open(self):
         self.f.write_text("## Right now\n\n")
-        self.assertEqual(run(self.home, "brief", sid="ME"), (0, "nothing open\n"))
+        self.assertEqual(run(self.home, "brief", sid="ME"), (0, ""))
+        rc, out = run(self.home, "brief", "--json", sid="ME")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(json.loads(out), {"entries": [], "omitted": 0})
 
     def test_trim_holds_headlines_to_brief_budget(self):
         from agent_inflight import brief, core, trim
+
         text = "## Right now\n\n" + self.entries(80, body="x" * 50) + "\n"
         rn = core.right_now(core.parse(text))
         self.assertGreater(brief.headlines_bytes(rn.entries), brief.HEADLINES_MAX_BYTES)
         self.assertLess(len(text.encode()), trim.DEFAULT_MAX_BYTES)  # the file cap alone would keep all 80
-        p = trim.plan(text, date(2026, 10, 1), 7, trim.DEFAULT_MAX_BYTES, trim.DEFAULT_MAX_LINES, 3,
-                      stale_days=365)
+        p = trim.plan(text, date(2026, 10, 1), 7, trim.DEFAULT_MAX_BYTES, trim.DEFAULT_MAX_LINES, 3, stale_days=365)
         kept = core.right_now(core.parse(p.text)).entries
         self.assertLessEqual(brief.headlines_bytes(kept), brief.HEADLINES_MAX_BYTES)
         self.assertTrue(p.archived)
@@ -367,7 +432,7 @@ class Brief(unittest.TestCase):
         self.f.chmod(0o600)
         rc, out = run(self.home, "check")
         self.assertEqual(rc, 1, out)
-        self.assertIn("over the brief's budget", out)
+        self.assertIn("legacy headlines exceed 5000 bytes", out)
 
 
 class History(unittest.TestCase):
@@ -384,10 +449,12 @@ class History(unittest.TestCase):
         a.mkdir()
         (a / "inflight-20260901_000000.md").write_text(
             "# Archived\n\n**2026-09-01 10:00 [session OLD #aaaaaa] — old thing v1.** first copy\n"
-            "status: done 2026-09-01\n\n**2026-09-01 11:00 [session $HERMES_SESSION_ID] — untagged thing.** x\n")
+            "status: done 2026-09-01\n\n**2026-09-01 11:00 [session $HERMES_SESSION_ID] — untagged thing.** x\n"
+        )
         (a / "inflight-20260902_000000.md").write_text(
             "# Archived\n\n**2026-09-01 10:00 [session OLD #aaaaaa] — old thing v2.** newer copy\n"
-            "status: done 2026-09-02\n\n**2026-09-01 11:00 [session OLD] — untagged thing.** x retagged\n")
+            "status: done 2026-09-02\n\n**2026-09-01 11:00 [session OLD] — untagged thing.** x retagged\n"
+        )
 
     def tearDown(self):
         self._t.cleanup()
@@ -409,10 +476,17 @@ class History(unittest.TestCase):
     def test_log_dedupes_retagged_copies_count(self):
         rc, out = run(self.home, "log", "-n", "0")
         self.assertEqual(rc, 0, out)
-        self.assertIn("3 of 3 entries", out)  # aaaaaa once, untagged thing once (retag), cccccc
-        self.assertIn("x retagged", run(self.home, "show", "untagged thing")[1])
+        rows = out.splitlines()
+        self.assertEqual(len(rows), 3, rows)
+        self.assertEqual(sum(row.startswith("#aaaaaa ") for row in rows), 1)
+        self.assertEqual(sum(row.startswith("#cccccc ") for row in rows), 1)
+        self.assertEqual(sum("untagged thing" in row for row in rows), 1)
+        rc, out = run(self.home, "show", "untagged thing")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("x retagged", out)
         rc, out = run(self.home, "log", "newer copy")
-        self.assertIn("1 of 3 entries", out)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(out.splitlines(), [row for row in rows if row.startswith("#aaaaaa ")])
         self.assertEqual(run(self.home, "log", "nonesuch")[0], 1)
 
     def test_done_names_archive(self):
@@ -422,6 +496,7 @@ class History(unittest.TestCase):
 
     def test_add_never_reuses_archived_id(self):
         from agent_inflight import history
+
         self.assertEqual(history.ids(self.f), {"aaaaaa"})  # `add` unions these into `taken`
 
 
@@ -430,8 +505,10 @@ class Waiting(unittest.TestCase):
         self._t = tempfile.TemporaryDirectory()
         self.home = Path(self._t.name)
         self.f = self.home / "inflight.md"
-        self.f.write_text("## Right now\n\n**2026-10-02 09:00 [session OTHER #bbbbbb] — vendor thing.** body\n"
-                          "```\nwaiting on: fenced, ignored\n```\n")
+        self.f.write_text(
+            "## Right now\n\n**2026-10-02 09:00 [session OTHER #bbbbbb] — vendor thing.** body\n"
+            "```\nwaiting on: fenced, ignored\n```\n"
+        )
         self.f.chmod(0o600)
 
     def tearDown(self):
@@ -452,7 +529,8 @@ class Waiting(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("waiting on: vendor support", self.f.read_text())
         rc, out = run(self.home, "brief", sid="ME")
-        self.assertIn("vendor thing. (waiting on vendor support)", out)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("vendor thing. | waiting on vendor support", out)
         rc, out = run(self.home, "wait", "bbbbbb", "--clear")
         self.assertEqual(rc, 0, out)
         self.assertNotIn("waiting on: vendor", self.f.read_text())
@@ -470,22 +548,27 @@ class Consistency(unittest.TestCase):
     def test_active_window_single_source(self):
         import inspect
         from agent_inflight import audit, brief, hook, state
+
         self.assertEqual(hook.ACTIVE_WINDOW_S, state.ACTIVE_MIN * 60)
         for fn in (brief.statuses, audit.classify):
             self.assertEqual(inspect.signature(fn).parameters["active_min"].default, state.ACTIVE_MIN)
         from agent_inflight import sessions
+
         self.assertIn('"--active-min", type=int, default=state.ACTIVE_MIN', inspect.getsource(sessions.main))
 
     def test_id_normalisation_shared(self):
         from agent_inflight import core, entries, history
+
         e = core.Entry("**2026-10-01 10:00 [session S #abc123] — x.** y")
         self.assertEqual(entries.match([e], " #ABC123 "), [0])
         self.assertEqual(len(history.find([history.Found(e, "tracker", True)], " #ABC123 ")), 1)
 
     def test_label(self):
         from agent_inflight import core
-        self.assertEqual(core.Entry("**2026-10-01 [session S] — a  b.**  c\nbody").label,
-                         "2026-10-01 [session S] — a b. c")
+
+        self.assertEqual(
+            core.Entry("**2026-10-01 [session S] — a  b.**  c\nbody").label, "2026-10-01 [session S] — a b. c"
+        )
 
     def test_trim_accepts_dry_run(self):
         with tempfile.TemporaryDirectory() as t:

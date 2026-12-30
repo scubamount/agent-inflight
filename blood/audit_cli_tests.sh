@@ -165,8 +165,7 @@ cp "$root/original" "$tracker"
 start() { printf '{"session_id":"fresh","source":"startup"}\n' | "$bin" hook session-start > "$root/brief"; }
 start
 cmp "$tracker" "$root/original"
-expect ' 1' "$state/last-catch-up"
-printf '0 1\n' > "$state/last-catch-up"
+# No clock reset: the first scan ran out of time before inspecting a repo.
 start
 expect 'repo: ' "$tracker"
 expect '/z-later' "$tracker"

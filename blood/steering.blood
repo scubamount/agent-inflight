@@ -1,0 +1,165 @@
+namespace inflight
+
+@derive(std.Json)
+priv struct Receipt {
+    outcome: str
+    ref: str
+}
+
+// Keep the closed set of fields in the v2 inflight: line readable by older clients.
+// This third line and the revision above it always commit in one tracker write.
+@derive(std.Json)
+priv struct Continuity {
+    epoch: u64 = 1
+    delivered: u64 = 0
+    acknowledged: u64 = 0
+    through: u64 = 0
+    corrections: Vec<str> = []
+    receipts: Map<str, Receipt> = Map.new()
+}
+
+priv const FLOW: str = "inflight-flow: "
+
+priv fn meta_end(entry: str) -> u64 {
+    let first = entry.find("\n") ?? entry.len()
+    if first == entry.len() { return first }
+    entry.find_from("\n", first + 1) ?? entry.len()
+}
+
+priv fn valid_receipt(op: str, outcome: str, reference: str) -> bool {
+    key_ok(op) && (outcome == "unknown" || outcome == "verified") && plain(reference) && !reference.trim().is_empty()
+}
+
+priv fn continuity(entry: str) -> Option<Continuity> {
+    if !entry.contains("\ninflight-flow:") { return .Some(Continuity {}) }
+    let end = meta_end(entry)
+    if end == entry.len() { return .None }
+    let line = head(entry[end + 1..entry.len()])
+    if !line.starts_with(FLOW) || (entry.find_from("\ninflight-flow:", end + 1) ?? entry.len()) < entry.len() { return .None }
+    let json = line[FLOW.len()..line.len()]
+    let fields = std.json.Cursor.new(json)
+    let names: Set<str> = Set.new()
+    let keys: Vec<str> = ["epoch", "delivered", "acknowledged", "through", "corrections", "receipts"]
+    while true {
+        let .Some(f) = fields.next_field() ?? .None else { break }
+        let name = std.text.from_utf8_slice(f.key_raw) ?? ""
+        if !keys.contains(name) || !names.insert(name.clone()) { return .None }
+    }
+    if names.len() != keys.len() { return .None }
+    let parsed: Option<Continuity> = try std.json.decode(json)
+    let .Some(flow) = parsed else { return .None }
+    let revision = work(entry).revision
+    if flow.epoch == 0 || flow.epoch == std.u64.MAX || flow.through > flow.corrections.len() { return .None }
+    if flow.acknowledged >= revision || flow.delivered >= revision || (flow.through > 0 && flow.acknowledged == 0) { return .None }
+    for text in flow.corrections { if !plain(text) || text.trim().is_empty() { return .None } }
+    for op in flow.receipts.keys_view() {
+        let .Some(r) = flow.receipts.get_view(op) else { return .None }
+        if !valid_receipt(op, r.outcome, r.ref) { return .None }
+    }
+    .Some(flow)
+}
+
+priv fn write_continuity(entry: str, flow: Continuity) -> str {
+    let start = meta_end(entry)
+    let tail = start
+    if start < entry.len() && entry[start + 1..entry.len()].starts_with(FLOW) {
+        tail = entry.find_from("\n", start + 1) ?? entry.len()
+    }
+    "${entry[0..start]}\n$FLOW${std.json.encode(flow)}${entry[tail..entry.len()]}"
+}
+
+priv fn unresolved(flow: Continuity) -> bool {
+    if flow.through < flow.corrections.len() { return true }
+    for op in flow.receipts.keys_view() {
+        if flow.receipts.get_view(op) is .Some(r) {
+            if r.outcome == "unknown" { return true }
+        }
+    }
+    false
+}
+
+priv fn continuity_note(flow: Continuity, compact: bool) -> str {
+    let notes: Vec<str> = []
+    let i = flow.corrections.len()
+    while i > flow.through {
+        notes.push("pending #$i: ${flow.corrections[i - 1]}")
+        i -= 1
+        if compact {
+            if i > flow.through { notes.push("${i - flow.through} earlier pending") }
+            break
+        }
+    }
+    let operations: Vec<str> = []
+    for op in flow.receipts.keys_view() {
+        if flow.receipts.get_view(op) is .Some(r) {
+            if r.outcome == "unknown" { operations.push(op.clone()) }
+        }
+    }
+    operations.sort()
+    for op in operations { notes.push("outcome unknown: $op") }
+    std.text.join(notes, "; ")
+}
+
+priv fn inherit_continuity(mut next: Continuity, old: Continuity, id: str) {
+    for i in old.through..old.corrections.len() { next.corrections.push(old.corrections[i].clone()) }
+    for op in old.receipts.keys_view() {
+        let .Some(r) = old.receipts.get_view(op) else { continue }
+        if r.outcome != "unknown" { continue }
+        let name = op.clone()
+        if next.receipts.contains(name) {
+            let prefix = op[0..std.num.min(12, op.len())]
+            name = "${prefix}_$id"
+            let n: u64 = 0
+            while next.receipts.contains(name) { n += 1; name = "from_${id}_$n" }
+        }
+        next.receipts.insert(name, r.to_owned())
+    }
+}
+
+priv fn pending(o: Options, j: Journal) -> u8 needs { Native, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let hits = find_matches(j.entries, word(o, 0), "pending")
+    if hits.len() != 1 { return refuse(1, "expected one live work id") }
+    let entry = j.entries[hits[0]]
+    let w = work(entry)
+    if w.invalid { return refuse(1, "damaged inflight: line; repair the tracker first") }
+    let .Some(flow) = continuity(entry) else { return refuse(1, "damaged inflight-flow: line; repair the tracker first") }
+    if has(o, "json") {
+        let obj = describe(entry, w, parse(entry))
+        let values = flow.corrections.slice(flow.through, flow.corrections.len())
+        obj.push("pending", std.json.Value.parse(std.json.encode(values)) ?? .Null)
+        output(obj.finish().encode())?
+    } else {
+        let note = continuity_note(flow, false)
+        if note.is_empty() { note = "nothing pending" }
+        output("#${entry_id(entry)} r${w.revision} epoch ${flow.epoch}: $note")?
+    }
+    0
+}
+
+priv fn continuity_command(cmd: str) -> bool {
+    cmd == "steer" || cmd == "ack" || cmd == "delivered" || cmd == "receipt"
+}
+
+priv fn change_continuity(o: Options, revision: u64, mut flow: Continuity) -> u8 needs { Native, std.sys.Env, std.sys.Stdio } {
+    if o.cmd == "steer" {
+        let raw = word(o, 1)
+        if !plain(raw) || raw.trim().is_empty() { return refuse(4, "expected a nonempty, single-line correction") }
+        if secret(raw) { return refuse(5, "credential-like correction") }
+        flow.corrections.push(raw.trim())
+    } else if o.cmd == "receipt" {
+        let op = val(o, "operation")
+        let outcome = val(o, "outcome")
+        let reference = val(o, "ref")
+        if !valid_receipt(op, outcome, reference) { return refuse(2, "expected an operation key, unknown or verified outcome, and a single-line reference") }
+        if secret(reference) || secret("$op=$reference") { return refuse(5, "credential-like receipt") }
+        flow.receipts.insert(op, Receipt { outcome, ref: reference.trim() })
+    } else if o.cmd == "delivered" {
+        flow.delivered = revision
+    } else {
+        let through = amount(o, "through", 0)
+        if through < flow.through || through > flow.corrections.len() { return refuse(1, "correction sequence out of range; inspect pending first") }
+        flow.through = through
+        flow.acknowledged = revision
+    }
+    0
+}

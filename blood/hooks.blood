@@ -44,6 +44,39 @@ priv fn start_context(o: Options, path: str, root: str, reader: Reader) -> str n
     brief(o, parse_tracker(std.sys.Fs.read_text(path)?), root, reader)
 }
 
+// A refresh never starts a session, records a heartbeat or acknowledges receipt.
+priv fn refresh_context(o: Options, path: str, root: str, raw: str) -> Option<str> needs { Native, std.sys.Fs, std.sys.Env } {
+    let doc = std.json.Cursor.new(raw)
+    if (try doc.skip_value()).is_err() || !doc.at_end() { return .None }
+    let payload = std.json.Cursor.new(raw)
+    let sid = payload.str_or("session_id", "") ?? ""
+    if !valid_sid(sid) || secret(sid) { return .None }
+    let cwd = payload.str_or("cwd", "") ?? ""
+    if !cwd.starts_with("/") || !plain(cwd) || secret(cwd) { cwd = "" }
+    let source = payload.str_or("source", "refresh") ?? "refresh"
+    let reason = match source {
+        "compact" => "compaction",
+        "resume" => "resume",
+        "startup" | "new" | "clear" => "session start",
+        _ => "session brief",
+    }
+    let stamp = Native.stamp(path)
+    if stamp == 0 || stamp == std.u64.MAX { return .None }
+    let data: Option<str> = try std.sys.Fs.read_text(path)
+    let .Some(text) = data else { return .None }
+    let j = parse_tracker(text)
+    if !j.found { return .None }
+    .Some(brief(o, j, root, Reader { sid, cwd, reason }))
+}
+
+priv fn refresh(o: Options, path: str, root: str) needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let raw = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str() ?? ""
+    let result = refresh_context(o, path, root, raw)
+    let text = result ?? ""
+    let state = if result.is_none() { "error" } else if text.is_empty() { "empty" } else { "ok" }
+    output("{\"status\":\"$state\",\"context\":${std.json.encode(text)}}")?
+}
+
 priv fn hook(o: Options, path: str, root: str) needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
     let event = word(o, 0)
     let events: Vec<str> = ["session-start", "session-end", "pre-tool", "post-tool", "cwd-changed", "heartbeat"]

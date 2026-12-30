@@ -1,4 +1,5 @@
 """Offline per-user installation, invoked by install-python.sh."""
+
 from __future__ import annotations
 
 import argparse
@@ -11,20 +12,20 @@ import sys
 from pathlib import Path
 from typing import Dict, List
 
-from . import entries, lifecycle, paths, safety
+from . import lifecycle, paths, safety
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def launcher(files: dict, tracker: Path) -> bytes:
-    return f'''#!/bin/sh
+    return f"""#!/bin/sh
 case "${{1:-}}" in
-    doctor|uninstall) exec python3 -IB {shlex.quote(str(files['helper']))} {shlex.quote(str(tracker))} "$@" ;;
+    doctor|uninstall) exec python3 -IB {shlex.quote(str(files["helper"]))} {shlex.quote(str(tracker))} "$@" ;;
 esac
-PY={shlex.quote(str(files['venv'] / 'bin/python'))}
+PY={shlex.quote(str(files["venv"] / "bin/python"))}
 [ -x "$PY" ] || {{ echo "inflight: private venv missing; using python3 without backend plugins" >&2; PY=python3; }}
-exec "$PY" -B {shlex.quote(str(ROOT / 'bin/inflight-python'))} "$@"
-'''.encode()
+exec "$PY" -B {shlex.quote(str(ROOT / "bin/inflight-python"))} "$@"
+""".encode()
 
 
 def check_tracker(tracker: Path, *, allow_missing: bool = False) -> None:
@@ -34,8 +35,7 @@ def check_tracker(tracker: Path, *, allow_missing: bool = False) -> None:
         if allow_missing:
             return
         raise
-    if (not stat.S_ISREG(mode) or not mode & 0o444 or not mode & 0o222
-            or not os.access(tracker, os.R_OK | os.W_OK)):
+    if not stat.S_ISREG(mode) or not mode & 0o444 or not mode & 0o222 or not os.access(tracker, os.R_OK | os.W_OK):
         raise ValueError(f"tracker must be a readable, writable regular file: {tracker}")
     try:
         tracker.read_text(encoding="utf-8")
@@ -49,8 +49,7 @@ def selected_targets(state: Path, args: argparse.Namespace) -> Dict[str, Path]:
     legacy = not args.hermes and (args.no_skill or args.no_plugin or args.hermes_cron)
     if not (args.hermes or legacy) or args.no_plugin or not hermes.is_dir():
         del files["plugin"]
-    if (not legacy or args.no_skill or not hermes.is_dir()
-            or (hermes / "skills/inflight-tracker/SKILL.md").is_file()):
+    if not legacy or args.no_skill or not hermes.is_dir() or (hermes / "skills/inflight-tracker/SKILL.md").is_file():
         del files["skill"]
     if not args.hermes_cron:
         del files["cron"]
@@ -91,7 +90,7 @@ def install(tracker: Path, state: Path, files: Dict[str, Path]) -> None:
             raise ValueError(f"refusing to replace changed {path}")
         existing.add(key)
 
-    entries.init_main(["--file", str(tracker)])
+    subprocess.run([ROOT / "bin/inflight", "init", "--file", tracker], check=True)
     check_tracker(tracker)
     for key, path in files.items():
         if key in existing:
@@ -107,8 +106,11 @@ def install(tracker: Path, state: Path, files: Dict[str, Path]) -> None:
         elif key in ("cli", "plugin"):
             path.symlink_to(files["launcher"] if key == "cli" else ROOT / "adapters/hermes/plugin")
         else:
-            sources = {"helper": Path(lifecycle.__file__), "cron": ROOT / "adapters/hermes/inflight-trim.sh",
-                       "skill": ROOT / "skills/agent/inflight-tracker/SKILL.md"}
+            sources = {
+                "helper": Path(lifecycle.__file__),
+                "cron": ROOT / "adapters/hermes/inflight-trim.sh",
+                "skill": ROOT / "skills/agent/inflight-tracker/SKILL.md",
+            }
             content = launcher(files, tracker) if key == "launcher" else sources[key].read_bytes()
             with path.open("xb") as stream:
                 stream.write(content)

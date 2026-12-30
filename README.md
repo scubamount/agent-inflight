@@ -13,17 +13,32 @@ Both sessions need the same local Markdown tracker. There’s no server or backg
 
 ## Install
 
-On Linux or macOS, install Git and either [Blood 0.0.23](https://github.com/anomalyco/blood), Clang 16+, Make and SQLite development headers with JSON support, or Python 3.9+ with `venv`. The installer tries the native build first. If it cannot build or run here, it installs the Python CLI instead. Keep the checkout for the plugins and the Python launcher.
+These instructions cover **Agent Inflight 3.0**. Coming from Python 2.1.0 or a 2.1.1 source checkout? [Stop old writers and migrate first](docs/install.md#upgrading-to-300). There is no automatic Python fallback.
+
+On Linux or macOS, install Git, [Blood 0.0.26](https://github.com/anomalyco/blood), Clang 16+, Make and SQLite development headers with JSON support. The installer builds the native CLI. Keep the checkout if you use its host integrations. Python 3.9+ with `venv` is needed only for the optional Python host tools.
+
+For a fresh install, get the source and check the version:
 
 ```sh
-git clone https://github.com/scubamount/agent-inflight.git
-cd agent-inflight
-./install.sh
-export PATH="$HOME/.local/bin:$PATH"
-inflight --version
+git clone https://github.com/scubamount/agent-inflight.git &&
+cd agent-inflight &&
+cat VERSION
+```
+
+If the checkout reports 2.x, follow its own installation guide. From a 3.0 checkout:
+
+```sh
+./install.sh &&
+export PATH="$HOME/.local/bin:$PATH" &&
+inflight --version &&
 inflight path
-inflight init
-inflight doctor
+```
+
+Confirm that the command points to your intended tracker before initializing it:
+
+```sh
+inflight init &&
+inflight doctor &&
 inflight check
 ```
 
@@ -37,7 +52,7 @@ For a disposable example, try the [native handoff walkthrough](blood/README.md#r
 |---|---|
 | Claude Code | [Install the plugin](adapters/claude-code/README.md) and start a fresh session. Don’t also install the `settings.json` hooks. |
 | Codex CLI | Check that `inflight --help` lists `codex-hook`. [Install the plugin](adapters/codex/README.md), review and trust its commands in `/hooks`, then start another session. The native hooks need no Python. |
-| Hermes | The [in-process plugin](adapters/hermes/README.md) uses the separate Python distribution. The native CLI can read Hermes session databases without it. |
+| Hermes | The [in-process Python plugin](adapters/hermes/README.md) requests briefs from the native CLI. The CLI can read Hermes session databases without it. |
 | OMP, OpenCode | [Opt-in integrations](docs/integrations.md) |
 | Other harnesses | [Instruction snippet](adapters/generic/AGENTS-snippet.md) or [hook protocol](docs/hook-protocol.md) |
 
@@ -45,9 +60,9 @@ For a disposable example, try the [native handoff walkthrough](blood/README.md#r
 
 If the task is missing, check `inflight path` and `inflight me` in each agent: expect one tracker and different session IDs. If `inflight brief` shows the task, check the plugin, hook trust and PATH. A manual read doesn’t prove the plugin ran.
 
-**If your host tracks live sessions and you use the native CLI,** launch it with `INFLIGHT_MODE=handoff` to request only handoffs instead of recording activity. [OMP](docs/integrations.md#omp) reads the tracker on the first real prompt, so a transfer made while the tab was idle can still reach the recipient.
+**If your host tracks live sessions,** launch it with `INFLIGHT_MODE=handoff` to request handoffs without recording activity. [OMP, OpenCode](docs/integrations.md) and [Hermes](adapters/hermes/README.md) refresh at prompt time, including when work changes after the first prompt.
 
-**Upgrading from 1.x:** stop all writers first. Back up the tracker and archive. Review the [1.x installation](docs/install.md#preview-and-remove) before changing any paths. Do not run 1.x and 2.x writers together: 1.x does not understand ownership transfers. Existing IDs and notes remain valid. A 1.x tag starts as both creator and owner. `claim` or `update` adds the new metadata when needed.
+**Upgrading from 1.x:** stop all writers first. Back up the tracker and archive. Review the [old installation](docs/install.md#preview-and-remove) before changing any paths. Do not mix writers: 1.x does not understand ownership transfers. Existing IDs and notes remain valid. A 1.x tag starts as both creator and owner. `claim` or `update` adds the new metadata when needed.
 
 ## Hand off the review
 
@@ -66,13 +81,36 @@ inflight handoff 4e0028 --to review-3 --if-revision 1
 export INFLIGHT_SESSION_ID=review-3
 inflight brief --mine
 inflight show 4e0028 --json
-# Check the branch and review the diff. Only then close the task.
-inflight done 4e0028
+inflight pending 4e0028 --json
+# Check the branch, review the diff and inspect outstanding obligations.
+inflight done 4e0028 --preflight --if-revision 2
+# Only after resolving the findings, use the revision you verified.
+inflight done 4e0028 --if-revision 2
 ```
 
 The original creator stays `build-7`. `review-3` owns the same work, including its notes and evidence. An old session cannot finish it after handing it off. For automation, `add --json` returns the ID and revision; pass `--if-revision N` to `update`, `handoff`, `release` or `claim` to reject stale decisions.
 
 **If no session can take it yet,** `inflight release ID` leaves the work open. A later session runs `inflight claim ID`. A confirmed ended owner's work can also be claimed after checking disk. Idle does not mean abandoned: check `inflight sessions` and verify first. An active owner must hand off or release the work.
+
+### Correct a handoff
+
+The creator can send a correction after transfer: `inflight steer ID 'Verify only. Do not publish.'`. The owner reads `inflight pending ID --json` and acknowledges the sequence they actually read with `inflight ack ID --through SEQUENCE --if-revision N`. A transfer starts a new acknowledgement period. A brief does not count as an acknowledgement.
+
+If a tool timed out, check the external operation before retrying. [Record a reference](docs/reference.md#corrections-and-receipts) with `--outcome unknown` until evidence confirms its result.
+
+Before closing, run `inflight done ID --preflight --if-revision N` with the current revision. Read the findings: success means the check ran, not that the work is finished. Preflight writes nothing. A normal `done` can close with a warning.
+
+## Find work from another project
+
+Start with `inflight brief` for the current session. If you remember the topic but not the checkout, try:
+
+```sh
+inflight inbox
+inflight inbox invoice manifest
+inflight inbox --history invoice manifest --json
+```
+
+The [inbox](docs/reference.md#cross-project-inbox) searches saved work, not chats or source files. It needs no session ID and transfers nothing. Compare matching passages when the best results tie. Check `inflight show ID --json` and the live owner. For open managed work, read `inflight pending ID --json` before following a recorded next step.
 
 ## What a session sees
 
@@ -93,7 +131,7 @@ Disconnect the plugin through its host first. If you installed a separate skill,
 
 ## Python reference
 
-From the checkout, run `./bin/inflight-python --help` with Python 3.9+ or use `make check-python` for the original release checks. [Install the reference separately](docs/install.md#python-reference) for Python backend plugins, the Hermes integration or the Claude settings merger. The installer chooses once. A running command never switches implementations or repeats a write.
+The [optional Python launcher](docs/install.md#python-reference) adds host management commands for Hermes, Claude settings and backend plugins. It uses the same Blood executable for work, recovery and briefs. Run `make simulate` for deterministic handoff failures in temporary trackers, without a host or model.
 
 ## Limits
 

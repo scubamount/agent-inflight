@@ -1,6 +1,8 @@
 # Codex local plugin
 
-Install the [CLI](../../README.md#install) first. Both the Blood build and its Python fallback accept `codex-hook`. In the shell that launches Codex, check that `inflight --help` lists it. The plugin supplies a handoff skill and hooks, not the CLI. Use one hook source: if you already installed the standalone adapter, disable its entries in `/hooks` before trusting the plugin. Matching hooks from different sources can run twice.
+When [upgrading to 3.0.0](../../docs/install.md#upgrading-to-300), update the cached plugin as well as the CLI. Review and trust the current hooks after reinstalling.
+
+Install the [CLI](../../README.md#install) first. In the shell that launches Codex, check that `inflight --version` reports Blood and `inflight --help` lists `codex-hook`. The plugin supplies a handoff skill and hooks, not the CLI. Use one hook source: if you already installed the standalone adapter, disable its entries in `/hooks` before trusting the plugin. Matching hooks from different sources can run twice.
 
 ## Install and verify
 

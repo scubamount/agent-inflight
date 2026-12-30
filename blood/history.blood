@@ -6,11 +6,15 @@ priv struct Found {
 }
 
 priv fn archives(path: str) -> Vec<str> needs { Native, std.sys.Fs } fails { std.sys.IoError } {
+    archive_names(path, false)?
+}
+
+priv fn archive_names(path: str, include_nonregular: bool) -> Vec<str> needs { Native, std.sys.Fs } fails { std.sys.IoError } {
     let dir = "${std.path.parent(path) ?? "."}/inflight-archive"
     let files: Vec<str> = []
     if !std.sys.Fs.exists(dir)? { return files }
     for item in std.sys.Fs.list(dir)? {
-        if item.name.starts_with("inflight-") && item.name.ends_with(".md") && Native.stamp("$dir/${item.name}") != std.u64.MAX { files.push(item.name.clone()) }
+        if item.name.starts_with("inflight-") && item.name.ends_with(".md") && (include_nonregular || Native.stamp("$dir/${item.name}") != std.u64.MAX) { files.push(item.name.clone()) }
     }
     files.sort()
     files.reverse()
@@ -50,36 +54,91 @@ priv fn find_matches(entries: Vec<str>, needle: str, action: str) -> Vec<u64> {
     if exact.is_empty() { matches } else { exact }
 }
 
+// A legacy copy can have its session tag corrected and prose appended after the title.
+priv fn legacy_key(entry: str) -> str {
+    let h = head(entry)
+    let title = h[2..(h.find_from("**", 2) ?? h.len())]
+    let key = ""
+    let pos: u64 = 0
+    while pos < title.len() {
+        let start = title.find_from("[", pos) ?? title.len()
+        key.push(title[pos..start])
+        if start == title.len() { break }
+        let stop = title.find_from("]", start) ?? title.len()
+        if stop == title.len() { key.push(title[start..stop]); break }
+        let token = title[start + 1..stop]
+        if !(token.starts_with("session ") && valid_sid(token[8..token.len()])) && !token.starts_with(r"session $") && !token.starts_with(r"$") {
+            key.push(title[start..stop + 1])
+        }
+        pos = stop + 1
+    }
+    wait_reason(key)
+}
+
+priv fn archived_entries(text: str) -> Vec<str> {
+    let entries: Vec<str> = []
+    let entry = ""
+    for line in text.lines() {
+        if dated(line) || line.starts_with("## ") {
+            if !entry.is_empty() { entries.push(clean_lines(entry)) }
+            entry = ""
+        }
+        if dated(line) || !entry.is_empty() { entry.push("$line\n") }
+    }
+    if !entry.is_empty() { entries.push(clean_lines(entry)) }
+    entries
+}
+
 priv fn history(path: str, j: Journal, query: str) -> Vec<Found> needs { Native, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let id = normalized(query)
+    if valid_id(id) {
+        let hits = find_matches(j.entries, id, "show")
+        if !hits.is_empty() {
+            let live: Vec<Found> = []
+            for i in hits { live.push(Found { entry: j.entries[i].clone(), location: "tracker" }) }
+            return live
+        }
+    }
     let all: Vec<Found> = []
     let files = archives(path)?
     let dir = "${std.path.parent(path) ?? "."}/inflight-archive"
     for e in j.entries { all.push(Found { entry: e.clone(), location: "tracker" }) }
     for file in files {
         let text = std.sys.Fs.read_text("$dir/$file")?
-        let entry = ""
-        for line in text.lines() {
-            if dated(line) || line.starts_with("## ") {
-                if !entry.is_empty() { all.push(Found { entry: clean_lines(entry), location: file.clone() }) }
-                entry = ""
-            }
-            if dated(line) || !entry.is_empty() { entry.push("$line\n") }
-        }
-        if !entry.is_empty() { all.push(Found { entry: clean_lines(entry), location: file.clone() }) }
+        let entries = archived_entries(text)
+        for entry in move entries { all.push(Found { entry, location: file.clone() }) }
     }
     let seen: Set<str> = Set.new()
     let found: Vec<Found> = []
-    let id = normalized(query)
     let needle = std.text.lower(query.trim())
     for item in all {
         let eid = entry_id(item.entry)
-        let key = if eid.is_empty() { head(item.entry) } else { eid.clone() }
-        if !seen.insert(key) { continue }
+        let key = if eid.is_empty() { legacy_key(item.entry) } else { eid.clone() }
+        if !seen.insert(key) && (item.location != "tracker" || eid.is_empty()) { continue }
         if !id.is_empty() && id == eid { return [item.clone()] }
         if needle.is_empty() || std.text.lower(item.entry).contains(needle) { found.push(item.clone()) }
     }
     found.sort_by { a, b => std.text.cmp(b.entry, a.entry) }
     found
+}
+
+// Only a close paired with a replacement marker establishes a link. A reopen
+// leaves the old marker in the prose; a fenced example isn't a close either.
+priv fn replacement_id(entry: str, p: Record) -> Option<str> {
+    let marker = "superseded by #"
+    if p.state != "done" || p.invalid || !entry.contains(marker) { return .None }
+    let lines = std.text.split_views(entry, "\n")
+    let fenced = false
+    for i in 1..lines.len() {
+        let line = lines[i]
+        if line.trim().starts_with("```") || line.trim().starts_with("~~~") { fenced = !fenced; continue }
+        if fenced || !line.starts_with("status: done ") { continue }
+        let prior = lines[i - 1]
+        if !prior.starts_with(marker) { continue }
+        let id = prior[marker.len()..prior.len()]
+        if valid_id(id) { return .Some(id.clone()) }
+    }
+    .None
 }
 
 priv fn describe(entry: str, w: Work, p: Record) -> std.json.ObjectBuilder needs { Native, std.sys.Fs } {
@@ -94,7 +153,11 @@ priv fn describe(entry: str, w: Work, p: Record) -> std.json.ObjectBuilder needs
     obj.push("summary", .Str(w.summary.clone()))
     obj.push("next_step", .Str(w.next_step.clone()))
     obj.push("evidence", std.json.Value.parse(std.json.encode(w.evidence)) ?? .Null)
-    obj.push("invalid", .Bool(w.invalid))
+    let flow = continuity(entry)
+    if flow is .Some(info) {
+        obj.push("continuity", std.json.Value.parse(std.json.encode(info)) ?? .Null)
+    } else { obj.push("continuity", .Null) }
+    obj.push("invalid", .Bool(w.invalid || flow.is_none()))
     obj.push("managed", .Bool(w.invalid || w.revision > 0))
     obj.push("head", .Str(head(entry)))
     obj.push("state", .Str(p.state.clone()))
@@ -107,10 +170,19 @@ priv fn nullable(s: str) -> std.json.Value { if s.is_empty() { .Null } else { .S
 priv fn show_history(o: Options, path: str, j: Journal) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let records = history(path, j, word(o, 0))?
     if records.is_empty() { return refuse(1, "no matching entry") }
+    if o.cmd == "show" && records[0].location == "tracker" {
+        let id = entry_id(records[0].entry)
+        let exact = !id.is_empty() && normalized(word(o, 0)) == id
+        if (exact && records.len() > 1) || (!exact && !id.is_empty() && records.len() == 1 && find_matches(j.entries, id, "show").len() > 1) {
+            return refuse(2, "duplicate live ID #$id; inspect the tracker")
+        }
+    }
     if o.cmd == "show" && records.len() == 1 {
         let e = records[0].entry
         if has(o, "json") {
-            let obj = describe(e, work(e), parse(e))
+            let p = parse(e)
+            let obj = describe(e, work(e), p)
+            obj.push("superseded_by", nullable(replacement_id(e, p) ?? ""))
             obj.push("entry", .Str(e.clone()))
             obj.push("where", .Str(records[0].location.clone()))
             output(obj.finish().encode())?

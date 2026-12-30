@@ -33,7 +33,7 @@ class CodexPlugin(unittest.TestCase):
     def test_cached_python_reference(self):
         self.run_cached("hooks/hooks.json", "hooks.json", ROOT / "bin/inflight-python")
 
-    def test_cached_hooks_with_fallback_cli(self):
+    def test_cached_hooks_with_python_host(self):
         self.run_cached(None, "native.json", ROOT / "bin/inflight-python")
 
     def test_cached_hooks_match_adapter_and_run(self):

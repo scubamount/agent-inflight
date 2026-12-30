@@ -1,0 +1,194 @@
+namespace inflight
+
+@derive(std.Json)
+priv struct InboxEntry {
+    id: Option<str> = .None
+    revision: Option<u64> = .None
+    r#where: Option<str> = .None
+    state: str = ""
+    repo: Option<str> = .None
+    project: Option<str> = .None
+    owner: Option<str> = .None
+    status: Option<str> = .None
+    mine: bool = false
+    title: str = ""
+    updated: Option<str> = .None
+    reason: str = ""
+    issue: str = ""
+    superseded_by: Option<str> = .None
+    current_id: Option<str> = .None
+    waiting: str = ""
+    blocked: u64 = 0
+    pending: Vec<str> = []
+    unknown_operations: Vec<str> = []
+    next_step: str = ""
+    matched: u64 = 0
+    terms: u64 = 0
+    match_field: Option<str> = .None
+    excerpt: Option<str> = .None
+}
+
+priv struct InboxRow {
+    data: InboxEntry
+    date: str = ""
+    historical: bool = false
+    order: u64 = 0
+    rank: u64 = 0
+    strong: u64 = 0
+}
+
+priv struct InboxQuery {
+    scope: str = ""
+    history: bool = false
+    exact: str = ""
+    id_only: bool = false
+    terms: Vec<str> = []
+}
+
+priv fn inbox_row(entry: str, location: str, duplicate: bool, terms: Vec<str>, mut m: InboxMatch) -> InboxRow needs { Native } {
+    let p = parse(entry)
+    let past = location != "tracker" || p.state == "done"
+    let d = InboxEntry { id: optional(entry_id(entry)) }
+    if secret(entry) {
+        d.title = "[credential-like text omitted]"
+        d.issue = "withheld"
+        return InboxRow { data: d, historical: past }
+    }
+    let w = work(entry)
+    let date = first_date(head(entry))
+    let issues: Vec<str> = []
+    if duplicate { issues.push("duplicate live ID") }
+    if w.invalid { issues.push("invalid inflight: metadata") }
+    if p.invalid || date.is_empty() { issues.push("invalid lifecycle date") }
+    if continuity(entry) is .Some(flow) {
+        d.pending = flow.corrections.slice(flow.through, flow.corrections.len())
+        for key in flow.receipts.keys_view() {
+            if flow.receipts.get_view(key) is .Some(r) {
+                if r.outcome == "unknown" { d.unknown_operations.push(key.clone()) }
+            }
+        }
+        d.unknown_operations.sort()
+    } else { issues.push("invalid inflight-flow: metadata") }
+    d.r#where = .Some(location.clone())
+    d.title = brief_title(entry)
+    d.updated = optional(w.updated ?? date.clone())
+    d.revision = .Some(w.revision)
+    d.repo = w.repo.clone()
+    d.owner = w.owner.clone()
+    d.issue = std.text.join(issues, "; ")
+    if d.issue.is_empty() {
+        if past { d.superseded_by = replacement_id(entry, p) }
+        else if d.pending.is_empty() && d.unknown_operations.is_empty() { d.next_step = w.next_step.clone() }
+    }
+    d.state = if location == "tracker" { p.state } else { "archived" }
+    d.waiting = p.waiting
+    d.blocked = p.blocked
+    let row = InboxRow { data: d, date, historical: past }
+    if m.indexing || !terms.is_empty() { inbox_search(mut row, entry, w, terms, mut m) }
+    row
+}
+
+priv fn inbox_rank(row: InboxRow) -> u64 {
+    let d = row.data
+    if !d.issue.is_empty() { return 0 }
+    if row.historical { return 9 }
+    if !d.pending.is_empty() { return 1 }
+    if !d.unknown_operations.is_empty() { return 2 }
+    if !d.waiting.is_empty() { return 3 }
+    if d.blocked > 0 { return 4 }
+    if d.mine { return 5 }
+    if d.status == .Some("UNOWNED") { return 6 }
+    if d.status == .Some("ENDED") { return 7 }
+    8
+}
+
+priv fn inbox_order(a: InboxRow, b: InboxRow) -> Ordering {
+    let x = a.data
+    let y = b.data
+    if x.matched != y.matched { return if x.matched > y.matched { .Less } else { .Greater } }
+    if a.historical != b.historical { return if a.historical { .Greater } else { .Less } }
+    if a.strong != b.strong { return if a.strong > b.strong { .Less } else { .Greater } }
+    if !a.historical {
+        if a.rank != b.rank { return if a.rank < b.rank { .Less } else { .Greater } }
+        if (x.state == "paused") != (y.state == "paused") { return if x.state == "paused" { .Greater } else { .Less } }
+        if x.mine != y.mine { return if x.mine { .Less } else { .Greater } }
+    }
+    if x.updated != y.updated { return std.text.cmp(y.updated ?? "", x.updated ?? "") }
+    if a.order == b.order { .Equal } else if a.order < b.order { .Less } else { .Greater }
+}
+
+priv fn rank_inbox(mut rows: Vec<InboxRow>, root: str) needs { Native, std.sys.Fs, std.sys.Env } {
+    let owners = lineage(root, session_id(), false)
+    let available = !databases().is_empty() || (std.sys.Fs.exists("$root/inflight-state/sessions") ?? false)
+    let statuses: Map<str, str> = Map.new()
+    let reasons = ["review", "correction", "unknown-outcome", "waiting", "blocked", "owned", "unowned", "ended", "other", "history"]
+    for row in mut rows {
+        if !row.historical && row.data.r#where.is_some() {
+            let owner = row.data.owner ?? ""
+            row.data.mine = owners.contains(owner)
+            if owner.is_empty() {
+                row.data.status = .Some(if (row.data.revision ?? 0) > 0 { "UNOWNED" } else { "UNKNOWN" })
+            } else {
+                if !statuses.contains(owner) { statuses.insert(owner.clone(), status(lookup(root, owner), 15, available)) }
+                row.data.status = statuses.lookup(owner)
+            }
+        }
+        row.rank = inbox_rank(row)
+        row.data.reason = reasons[row.rank].clone()
+    }
+    rows.sort_by { a, b => inbox_order(a, b) }
+}
+
+priv fn inbox_identity(entry: str) -> str {
+    let id = entry_id(entry)
+    if id.is_empty() { "legacy:${inbox_hash(legacy_key(entry))}" } else { "id:$id" }
+}
+
+priv fn inbox_duplicates(ids: Vec<str>) -> Set<str> {
+    let seen: Set<str> = Set.new()
+    let duplicates: Set<str> = Set.new()
+    for id in ids {
+        if id.starts_with("id:") && !seen.insert(id.clone()) { let _ = duplicates.insert(id.clone()) }
+    }
+    duplicates
+}
+
+priv fn inbox(o: Options, path: str, root: str) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let q = InboxQuery { history: has(o, "history") }
+    if has(o, "repo") {
+        q.scope = project(repo_root(expand(val(o, "repo"))))
+        if q.scope.is_empty() { return refuse(2, "--repo must name a Git checkout") }
+    }
+    if !o.words.is_empty() {
+        let query = std.text.join(o.words, " ").trim()
+        let id = normalized(query)
+        if valid_id(id) {
+            q.exact = id
+            q.id_only = query.starts_with("#")
+        }
+        if !q.id_only {
+            q.terms = inbox_terms(query)
+            if q.terms.is_empty() { return refuse(2, "expected search terms") }
+        }
+    }
+    let rows: Vec<InboxRow> = []
+    let scan = inbox_sources(path, root, q, mut rows)?
+    if scan != 0 { return scan }
+    // Urgency, ownership and recency order a tie but cannot disambiguate it.
+    let ambiguous = !o.words.is_empty() && rows.len() > 1 &&
+        rows[0].data.matched == rows[1].data.matched && rows[0].historical == rows[1].historical &&
+        rows[0].strong == rows[1].strong
+    let json = has(o, "json")
+    let n = amount(o, "n", if json { 0 } else { 8 })
+    let limit = if n == 0 { rows.len() } else { std.num.min(n, rows.len()) }
+    if json {
+        let encoded: Vec<str> = []
+        for i in 0..limit { encoded.push(std.json.encode(rows[i].data)) }
+        output("{\"entries\":[${std.text.join(encoded, ",")}],\"omitted\":${rows.len() - limit},\"ambiguous\":$ambiguous}")?
+    } else if rows.is_empty() {
+        if !o.words.is_empty() { return refuse(1, "no matching work") }
+        output(if q.history { "no saved work" } else { "no open work" })?
+    } else { output(inbox_text(rows, limit, ambiguous))? }
+    if rows.is_empty() && !o.words.is_empty() { return refuse(1, "no matching work") }
+    0
+}

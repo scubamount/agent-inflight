@@ -8,7 +8,7 @@ There are three ways in. Pick the first one that fits:
 | You want to | Use | Code in this repo? |
 |---|---|---|
 | Make a new harness (agent CLI, IDE, gateway) tag entries, heartbeat, get collision warnings and the brief | **Hook protocol** (§1) | None. Your harness runs a command. |
-| Make `inflight sessions` know whether *your harness's* session ids are ACTIVE, IDLE or ENDED | **Backend plugin** (§2) | None. A separate Python package with an entry point. |
+| Report whether your harness's session IDs are ACTIVE, IDLE or ENDED in `inflight plugin sessions` | **Backend plugin** (§2) | None. A separate Python package with an entry point. |
 | Ship a one-command installer that wires §1 into a harness's config | **Adapter** (§3) | v1 has no adapter plugin API. Write your own installer, or send a PR. |
 
 Most harnesses need only §1: once it runs the hooks, the built-in
@@ -65,15 +65,16 @@ mode: check `inflight sessions` shows the session, then
 `post-tool`.
 
 If your harness uses its own field names (as Claude Code does with
-`tool_name`), either translate in your hook command or add a case to
-`normalize()` in `src/agent_inflight/hook.py` by PR, keyed on `--harness`.
+`tool_name`), translate in your hook command or propose a native hook
+mapping keyed on `--harness`.
 
 ## 2. Backend plugin (secondary)
 
 A backend answers one question: given a session id from a tracker tag, what
-is that session's state? `inflight sessions` asks every backend in order and
+is that session's state? `inflight plugin sessions` asks every backend in order and
 the first non-`None` answer wins: **enabled plugins** (allowlist order), then
 the built-in `hermes`, then `heartbeat`.
+The native `sessions` command and ownership checks use only the two built-in backends.
 
 ### Contract (`PLUGIN_API_VERSION = 1`)
 
@@ -127,6 +128,9 @@ the entry point:
 example = "inflight_backend_example:Backend"
 ```
 
+First run `make build` in the agent-inflight checkout or set
+`INFLIGHT_NATIVE` to the matching installed native executable.
+
 The walkthrough below installs agent-inflight and the example into a scratch
 directory and enables it. It never touches your real tracker, venv or Hermes
 home: `INFLIGHT_HOME` points at the scratch dir and `--no-skill --no-plugin`
@@ -158,9 +162,9 @@ bin/inflight add --session demo-1 "demo: example backend wired" "next: enable th
 # 4. installed but not enabled: listed, not imported
 bin/inflight plugin list
 
-# 5. enable it; `sessions` now asks it first
+# 5. enable it for the Python host report
 bin/inflight plugin enable example
-bin/inflight sessions
+bin/inflight plugin sessions
 ```
 <!-- walkthrough:end -->
 
@@ -179,7 +183,7 @@ ACTIVE     demo-1 @example-harness  last ?
 <!-- walkthrough-expected:end -->
 
 `secret_note` does not appear anywhere: the example copies only its
-`FIELDS` list. `bin/inflight sessions --json` shows `"backend": "example"`.
+`FIELDS` list. `bin/inflight plugin sessions --json` shows `"backend": "example"`.
 
 To use it for real, install into your actual venv:
 `<tracker dir>/inflight-state/venv/bin/python -m pip install <your package>`,

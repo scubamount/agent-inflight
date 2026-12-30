@@ -1,0 +1,122 @@
+namespace inflight
+
+// Split before folding: the lowercased spelling can have a different byte length.
+priv fn inbox_token(text: str, mut pos: u64) -> Option<(u64, str)> {
+    let start = pos
+    while pos < text.len() {
+        let ch = std.text.decode_char(text, pos)
+        if !std.text.is_alphanumeric(ch.c) {
+            if pos > start { break }
+            start += ch.len
+        }
+        pos += ch.len
+    }
+    if start == pos { return .None }
+    .Some((start, std.text.lower(text[start..pos])))
+}
+
+priv fn inbox_terms(text: str) -> Vec<str> {
+    let terms: Vec<str> = []
+    let pos: u64 = 0
+    while pos < text.len() {
+        let .Some(token) = inbox_token(text, mut pos) else { break }
+        if !terms.contains(token.1) { terms.push(token.1) }
+    }
+    terms
+}
+
+priv fn inbox_excerpt(text: str, offset: u64) -> str {
+    let start: u64 = 0
+    if offset > 80 {
+        start = offset - 80
+        while !text.is_char_boundary(start) { start += 1 }
+    }
+    let prefix = if start == 0 { "" } else { "..." }
+    let end = text.floor_char_boundary(std.num.min(text.len(), offset + 324))
+    let clean = inbox_clean(text[start..end])
+    "$prefix${clipped(clean, 320 - prefix.len())}"
+}
+
+priv struct InboxMatch {
+    indexing: bool = false
+    tokens: Set<str> = Set.new()
+    hits: Set<str> = Set.new()
+    strong: Set<str> = Set.new()
+    best: u64 = 0
+    hidden: bool = false
+    field: str = ""
+    excerpt: str = ""
+}
+
+priv fn inbox_passage(mut m: InboxMatch, terms: Vec<str>, field: str, text: str, visible: bool) {
+    if text.is_empty() { return }
+    let strong = field != "body" && field != "summary" && field != "evidence"
+    let hits: Set<str> = Set.new()
+    let first: u64 = 0
+    let pos: u64 = 0
+    while pos < text.len() {
+        let .Some(token) = inbox_token(text, mut pos) else { break }
+        if m.indexing { let _ = m.tokens.insert(inbox_hash(token.1)) }
+        if !terms.contains(token.1) { continue }
+        if !hits.insert(token.1.clone()) { continue }
+        // A shared word at the start of a long line must not hide the
+        // distinguishing match and its surrounding evidence near the end.
+        if hits.len() == 1 || token.0 - first > 160 { first = token.0 }
+        let _ = m.hits.insert(token.1.clone())
+        if strong { let _ = m.strong.insert(token.1) }
+    }
+    if hits.len() == 0 || hits.len() < m.best || (hits.len() == m.best && (visible || m.hidden)) { return }
+    m.best = hits.len()
+    m.hidden = !visible
+    m.field = field.clone()
+    m.excerpt = inbox_excerpt(text, first)
+}
+
+// Passage order is also the last tie breaker. Machine lines are represented
+// only by their parsed, current fields, never by their serialized text.
+priv fn inbox_search(mut row: InboxRow, entry: str, w: Work, terms: Vec<str>, mut m: InboxMatch) {
+    let d = row.data
+    inbox_passage(mut m, terms, "waiting", d.waiting, d.waiting.len() + 12 <= 240)
+    for i in 0..d.pending.len() {
+        inbox_passage(mut m, terms, "pending", d.pending[i], i + 1 == d.pending.len() && d.pending[i].len() + 12 + "${d.pending.len()}".len() <= 240)
+    }
+    let width: u64 = 20
+    for op in d.unknown_operations {
+        width += op.len()
+        inbox_passage(mut m, terms, "unknown_operations", op, width <= 240)
+        width += 2
+    }
+    if d.issue.is_empty() {
+        inbox_passage(mut m, terms, "next_step", w.next_step, !d.next_step.is_empty() && d.next_step.len() + 6 <= 240)
+    }
+    inbox_passage(mut m, terms, "summary", w.summary, false)
+    let heading = head(entry)
+    let end = heading.find_from("**", 2) ?? heading.len()
+    if end < heading.len() {
+        inbox_passage(mut m, terms, "body", heading[end + 2..heading.len()].trim(), false)
+    }
+    let lines = std.text.split_views(entry, "\n")
+    let fenced = false
+    for i in 1..lines.len() {
+        let line = lines[i].trim()
+        if line.starts_with("inflight:") || line.starts_with("inflight-flow:") || line.starts_with("repo: /") { continue }
+        if line.starts_with("```") || line.starts_with("~~~") { fenced = !fenced; continue }
+        if !fenced && (prefix(line, "waiting on:").is_some() || prefix(line, "status:").is_some()) { continue }
+        inbox_passage(mut m, terms, "body", line, false)
+    }
+    let keys = w.evidence.keys_view().to_vec()
+    keys.sort()
+    for key in keys { inbox_passage(mut m, terms, "evidence", "$key=${w.evidence.get(key) ?? ""}", false) }
+    inbox_passage(mut m, terms, "title", d.title, d.title.len() <= 120)
+    if d.repo is .Some(repo) {
+        inbox_passage(mut m, terms, "repo", leaf(repo), leaf(repo).len() <= 120)
+        inbox_passage(mut m, terms, "repo", leaf(std.path.parent(repo) ?? ""), false)
+    }
+    row.strong = m.strong.len()
+    row.data.matched = m.hits.len()
+    row.data.terms = terms.len()
+    if m.best > 0 {
+        row.data.match_field = .Some(std.mem.take(mut m.field))
+        row.data.excerpt = .Some(std.mem.take(mut m.excerpt))
+    }
+}

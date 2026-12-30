@@ -1,14 +1,13 @@
 # Reference
 
 Start with the [native CLI guide](../blood/README.md) for the installed command.
-This reference also documents the Python 2.1 distribution. Its `plugin`,
-`adapter` and `uninstall` commands, private environment and installation
-manifest are specific to Python. Native handoff features are identified below.
+The optional Python host launcher adds `plugin`, `adapter`, `uninstall`
+and installation diagnostics. It sends tracker commands to Blood.
 
 ## Installation and removal
 
-`./install.sh` prefers the native binary and installs the Python CLI if
-the build cannot run. Neither changes host settings.
+`./install.sh` builds the native binary without changing host settings.
+A failed build does not install another runtime.
 `inflight init` creates a missing tracker, `doctor` checks its privacy and
 `check` inspects its contents. [Host plugins](integrations.md) connect agent
 events to the tracker. Disconnect them before removal. Preview the matching
@@ -23,7 +22,7 @@ can preview removal even after the checkout has moved.
 | Term | Meaning |
 |---|---|
 | **Tracker** | The Markdown file, `inflight.md` by default. `inflight path` prints where it is. |
-| **`## Right now`** | The tracker section that holds open work. The commands below read and write only this section. |
+| **`## Right now`** | The first such section holds current work. History lookups can also read the archive. |
 | **Entry** | One paragraph in `## Right now`, starting with `**YYYY-MM-DD`. See [Entry format](#entry-format). |
 | **Session tag** | `[session <creator> #<work-id>]` in the heading. Ownership can change without changing either identifier. |
 | **Session status** | ACTIVE, IDLE, ENDED, UNKNOWN or NO-BACKEND, resolved live by a [backend](#session-status-backends). It is never stored in the file. |
@@ -104,6 +103,44 @@ Hermes compression continues ownership, but delegation does not. A session
 must own work to change it, including `done` and `wait`. A shell without a
 session ID can still mark legacy or unowned entries done or waiting.
 
+### Corrections and receipts
+
+Read `inflight pending ID --json` before acting on open managed work. Check
+`owner`, `revision`, the full recorded `next_step` and `continuity.receipts`.
+`pending` lists corrections after `continuity.through`, oldest first.
+Sequence numbers start at 1. `continuity.corrections` keeps the full list.
+Reconcile the corrections with the recorded step before acting: the latest
+correction may contradict it.
+
+| Command | What it records |
+|---|---|
+| `steer ID 'Verify only'` | The creator or current owner appends a correction without replacing the next step. |
+| `delivered ID --if-revision N` | The owner confirms receipt of revision N. This does not clear corrections. |
+| `ack ID --through K --if-revision N` | The owner explicitly acknowledges corrections 1 through K at revision N. Use 0 for an assignment without corrections. |
+| `receipt ID --operation publish --outcome unknown --ref dispatch-17` | The owner references a dispatch whose outcome is uncertain. Check it before retrying. |
+| `receipt ID --operation publish --outcome verified --ref result-17` | The owner records the independent evidence they checked for that operation. Inflight does not execute or verify it. |
+
+Every change advances the revision. Read it again after each write. A stale
+acknowledgement cannot clear a newer correction. `delivered` and `acknowledged`
+record the revision seen, or 0 if absent. Neither is inferred from rendering.
+Every owner change increments `epoch` and resets delivery, acknowledgement
+and `through`, even if ownership returns to the same session. A compression
+continuation still owns the same work. `--supersedes` carries waits, pending
+corrections and unknown outcomes to the replacement. Conflicting operation
+names get distinct keys. Use a separate operation key per dispatch.
+
+To follow a replacement, read `show ID --json` for the direct successor
+(`superseded_by`). Use `inbox --history '#a1b2c3' --json` with the old ID
+to find `current_id` across multiple replacements. It is null if no unique
+live replacement resolves. Inspect the current item and its owner afresh.
+
+Run `inflight done ID --preflight --if-revision N` to check the current
+revision without writing. Read the report: valid requests return 0 even
+when corrections or operations remain unresolved. This is advisory, not
+a reservation or a completion test. After verification use
+`inflight done ID --if-revision N`. Closing with unresolved work can still
+proceed with a warning. Closing does not verify a receipt.
+
 ### `inflight brief [--session ID]`
 
 In a Git checkout, the default view is your open work (including other
@@ -122,8 +159,10 @@ with the same name do not. Activity warnings remain checkout-specific.
 
 For your own work, the detailed brief keeps the original creator and
 the full next step even after someone hands the task to you.
-Text fits 6,000 UTF-8 bytes. Detail folds to headlines, then IDs, then a
-count if even IDs will not fit. `show ID` retrieves one entry. `--json`
+Text fits 6,000 UTF-8 bytes. It reserves space for IDs, waits and pending
+corrections, labels other projects and uses spare space for complete actions.
+If even the IDs do not fit, it gives an omitted count and a recovery command.
+`show ID` retrieves one entry. `--json`
 returns `entries` and `omitted` without the text byte cap. Use
 `brief --all --json` for the complete open set. Done entries stay out.
 `--session ID` selects whose brief to read, not who can change the tracker.
@@ -145,19 +184,80 @@ Set `INFLIGHT_MODE=handoff` for this default on unscoped native `brief` and
 scope such as `--all` still wins. Hooks in this mode do not update activity
 or end times, so consult the host's inventory before a takeover.
 
+### Cross-project inbox
+
+```text
+inflight inbox [TERM ...] [--history] [--repo PATH] [-n N] [--json]
+```
+
+Use `brief` for routine context. `inbox` is an on-demand search across
+projects, independent of the working directory and `INFLIGHT_MODE`. No
+checkout or session ID is required. It never claims, delivers or acknowledges
+work. `--repo PATH` restricts results to one Git project, including linked
+worktrees but excluding unscoped items.
+
+- **Browse:** open work includes paused, legacy, unscoped and other owners'
+  entries. Review issues come first, then pending corrections, unknown
+  outcomes, waits, blocked checkboxes, your work, unowned work, ended
+  owners and other items. Within a group, active precedes paused, then
+  yours comes first, then newer updates. Check `issue` on a `review` row
+  before relying on its data. Unknown or idle does not mean released.
+- **Search:** `inflight inbox north invoice manifest` matches whole words
+  in any order, ignoring case and repetition. More distinct matches rank
+  higher, then current work, then more matches in the title, project path
+  labels, wait, pending corrections, unknown operation names or next step.
+  Queue order breaks remaining ties. Inspect the labeled matching passage
+  and partial match count. Quote `'#a1b2c3'` for an exact ID.
+- **History:** `--history` adds done and archived items. The tracker wins
+  over archives, then newer copies win, before filtering. A past wait is
+  not a current blocker. `superseded_by` names the direct replacement and
+  `current_id` the unique live replacement, if found.
+
+Text defaults to eight rows within 6,000 UTF-8 bytes. `pending (N):` shows
+the newest correction, not the entire queue. JSON defaults to all matches
+without the text byte cap and returns `entries`,
+`omitted` and `ambiguous`. A tie for best term coverage and strong-field
+coverage in the same current/history tier sets `ambiguous` **before** queue
+ordering and `-n`, even for `-n 1`. Compare the candidates rather than
+assuming the first is correct. Repeat the query with `-n 0 --json` for all
+matches. An empty browse succeeds; a topic with no matches exits 1.
+
+Each row separates the reason for its rank from the facts: owner and
+status, revision, wait, blocked count, pending texts (oldest first),
+unknown operations and any matching excerpt. `next_step` is empty for
+review, historical, pending-correction or unknown-outcome rows. A targeted
+search can still quote a stored step as evidence, not a recommendation.
+Credential-like content is withheld. Check `show ID --json`, then
+`pending ID --json` for open managed work and verify the real files and
+owner before acting.
+
+Topic searches can build a private, disposable index under `inflight-state`
+for the selected tracker. Only `--history` searches adjacent archives.
+The index stores fingerprints, identities and lists of matching entry numbers,
+not notes, queries or live status. Fingerprints are not encryption. The
+Markdown remains authoritative. If the cache is unavailable the command
+warns and searches the source. A changed snapshot exits 3: retry. An
+unreadable or invalid UTF-8 source exits 2. No chat history, repository
+contents or hook logs are searched.
+
 ### Automatic delivery
 
 When the hooks deliver it (see also [modern integrations](integrations.md)):
 
 | Harness | Session start | After compaction | Resume |
 |---|---|---|---|
-| Hermes (plugin, `pre_llm_call`) | first turn | first turn after the compaction marker set changes | first turn the process sees, unless the history already holds a brief since the last compaction (`/resume` or restart) |
+| Hermes (plugin, `pre_llm_call`) | first eligible turn and changes | first turn after the compaction markers change | compare the latest delivered brief and revisions after compaction |
+| OMP and OpenCode | first prompt and changes | fresh read | fresh read for this session |
 | Claude Code and hook-protocol harnesses (`session-start`) | `startup`, `new`, `clear` | `compact` | `resume` |
+
+OMP, OpenCode and Hermes notify once when a previously nonempty brief
+successfully becomes empty. An error or timeout does not clear the last
+brief. This reports a change in scope or work, not proof of completion.
 
 Hermes subagents (`platform=subagent`) and cron runs get no brief.
 `INFLIGHT_REINJECT=0` turns the Hermes delivery off.
 
-### `inflight done <match> [--reopen] [--dry-run]`
+### `inflight done <match> [--reopen] [--dry-run] [--if-revision N]`
 
 Marks one entry done by adding a `status: done <date>` line. `trim` archives
 it after `INFLIGHT_DONE_GRACE_DAYS`.
@@ -165,6 +265,7 @@ it after `INFLIGHT_DONE_GRACE_DAYS`.
 - `<match>` is the entry id (`a1b2c3`), or a substring of the head that
   matches exactly one entry: a session id, a date, or words from the headline.
 - `--reopen` removes the status line, so the entry is active again.
+- For an advisory check without closing, see [preflight](#corrections-and-receipts).
 - `--dry-run` prints the change and writes nothing.
 - An entry that is no longer in `## Right now` exits 1 and names the archive
   file it was moved to.
@@ -181,8 +282,9 @@ exits 5.
 ### `inflight show <match> [--json]`
 
 `--json` includes `id`, `creator`, `owner`, `revision`, `updated`, `repo`,
-`project`, `summary`, `next_step`, `evidence`, `state`, `waiting`, `invalid`,
-`entry` (original text) and `where` (tracker or archive filename).
+`project`, `summary`, `next_step`, `evidence`, `continuity`, `state`, `waiting`, `invalid`,
+`superseded_by` (direct successor), `entry` (original text) and `where`
+(tracker or archive filename).
 
 Prints one entry in full, from the tracker or the archive, after a line
 naming the file it is in (`[tracker]` or `[inflight-<stamp>.md]`).
@@ -271,11 +373,7 @@ Lints the tracker and exits 1 if it finds anything. It checks for:
 - text that looks like a credential (reported by entry id, never by value);
 - a tracker readable by other users.
 
-It also prints:
-
-- a `warn` line when it runs under a different Python than the private venv,
-  because plugins installed in that venv are invisible from there;
-- a `note` line when `audit.ignore_branches` or `audit.ignore_repos` is set.
+It also prints a note when `audit.ignore_branches` or `audit.ignore_repos` is set.
 
 ### `inflight audit [--apply] [--catch-up] [--json] [--stale-min N]`
 
@@ -304,8 +402,9 @@ Without remote-tracking refs the audit reports local-only commits rather
 than treating them as published. A local merge with unpublished conflict
 resolution cannot be cleared by a comparison that ignored merge commits.
 The automatic startup scan targets 200 ms and rotates through recorded
-repos. Use `inflight audit --catch-up` for an unrestricted preview. Local
-filesystem operations can exceed the startup target.
+repos. If it times out before checking any repo, the next startup resumes
+without the usual ten-minute wait. Use `inflight audit --catch-up` for an
+unrestricted preview. Local filesystem operations can exceed the startup target.
 
 **Who owns it.** Each finding goes to the session that made it, never to
 whoever recorded the repo last:
@@ -386,9 +485,9 @@ See [hook-protocol.md](hook-protocol.md).
 The [Codex adapter](../adapters/codex/README.md) takes one host event on stdin.
 It forwards only protocol metadata to `inflight hook` on PATH. Like the hook,
 it returns zero on errors and never makes a permission decision.
-Both CLIs accept the same plugin commands. Run `inflight --version` to check.
+The Python host launcher forwards `codex-hook` to the native CLI.
 
-### `inflight plugin list|enable|disable <name>`
+### `inflight plugin list|enable|disable <name>` (Python host)
 
 Manages the allowlist for [backend plugins](extending.md#2-backend-plugin-secondary).
 Nothing is imported until a plugin is enabled. Every change is logged to
@@ -451,6 +550,10 @@ waiting on: the owner's pick between A and C
   explicit `null` owner means unowned. Legacy items have no metadata, start
   at revision 0 and use the creator as owner. Claim or update them in place.
   Upgrade all writers together: 1.x does not understand ownership changes.
+- **Continuity.** The optional `inflight-flow:` JSON line follows `inflight:`
+  immediately. Both commit in one locked write. Older 2.x readers can still
+  find the owner, but do not track acknowledgements. Upgrade all writers
+  before using corrections. `check` flags damaged records.
 - **Other sections.** Any other `## ` section survives `trim` only while its
   header carries a date newer than `INFLIGHT_DAYS`.
 
@@ -486,18 +589,15 @@ Settings that live in `inflight-state/config.json`: `audit.roots`,
 `inflight sessions` asks backends in order. The first one that knows the id
 answers.
 
-1. **Plugins** that you enabled with `inflight plugin enable <name>`, in
-   allowlist order. A plugin is a Python package with an
-   `agent_inflight.backends` entry point, installed into
-   `<home>/inflight-state/venv`. CLI commands that resolve ownership or
-   liveness can load plugins. Hooks, `check` and `add` do not. The contract is
-   `src/agent_inflight/backends.py` (`PLUGIN_API_VERSION = 1`). How to write
-   one: [extending.md](extending.md).
-2. **Hermes** reads `state.db` read-only across profiles and follows
+1. **Hermes** reads `state.db` read-only across profiles and follows
    context-compression children, so a tag on a compacted session resolves to
    the session that continues the work.
-3. **Heartbeat** reads the state files that `inflight hook` writes. It works
+2. **Heartbeat** reads the state files that `inflight hook` writes. It works
    for any harness that runs the hooks.
+
+The Python host launcher's `plugin sessions` report also queries
+[enabled backend plugins](extending.md). Those plugins do not decide
+ownership or generate the native brief.
 
 Without a backend, every tagged entry is still listed with status
 `NO-BACKEND`. The tags and dates alone are enough to hand work between
@@ -512,11 +612,12 @@ sessions.
 | `inflight-archive/` | 0700 | Trimmed text, `inflight-<stamp>.md`, plus `hooks.log`. `show` and `log` read it; `add` never reuses an id found there. |
 | `inflight-archive/hooks.log` | 0600 | One JSON line per hook action, plugin change or `--force`. Only whitelisted keys are written. |
 | `inflight-state/` | 0700 | Everything below |
+| `inflight-state/inbox-v1-<key>.json` | 0600 | Disposable topic index per tracker |
 | `inflight-state/venv/` | | Private stdlib venv |
 | `inflight-state/inflight` | | Launcher pinned to that venv; hooks call this |
 | `inflight-state/sessions/<id>.json` | 0600 | Per-session hook state: heartbeat, repos touched, files written (Hermes), end time and reason, harness |
 | `inflight-state/config.json` | 0600 | `audit.*` settings and the plugin allowlist |
-| `inflight-state/last-catch-up` | 0600 | Time of the last `session-start` catch-up (rate limit) |
+| `inflight-state/last-catch-up` | 0600 | Startup scan time (zero for immediate retry) and resume position |
 
 Only the Python installation creates the venv and links `inflight` to the launcher. Native installs copy one executable.
 

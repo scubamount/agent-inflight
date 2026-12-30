@@ -39,7 +39,7 @@ A recent recorded write takes priority over file modification time. Tied writers
 
 `--apply` maintains one entry for each session and repository. It refreshes generated checkboxes and preserves hand-written tasks, ownership, waiting notes and takeovers. A previously listed finding whose maker is no longer clear is marked `still in the repo; maker not provable`. Resolved automatic entries are marked done, not deleted. A managed item or one with a separate human obligation stays open.
 
-Session startup targets 200 ms, reserving the last 40 ms for writing. It rotates through recorded repositories, skips a busy tracker and does not leave a background writer. Filesystem operations can exceed the target. Starts within ten minutes reuse the previous scan unless a session ended in the meantime. Run `./inflight audit --catch-up` for a full preview without the startup deadline.
+Session startup targets 200 ms, reserving the last 40 ms for writing. It rotates through recorded repositories, skips a busy tracker and does not leave a background writer. Filesystem operations can exceed the target. Starts within ten minutes reuse the previous scan unless a session ended in the meantime. If the scan timed out before checking any repository, the next startup resumes without waiting ten minutes. Run `./inflight audit --catch-up` for a full preview without the startup deadline.
 
 ## Reproduce the checks
 

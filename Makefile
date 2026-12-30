@@ -3,7 +3,7 @@ BLOOD ?= blood
 PREFIX ?= $(HOME)/.local
 INFLIGHT_BIN_DIR ?= $(PREFIX)/bin
 
-.PHONY: build install check-blood check-python test check lint eval
+.PHONY: build install check-blood check-python test check lint eval simulate
 # A developer may be running this from an agent with its own session.
 unexport PI_SESSION_ID CODEX_SESSION_ID CODEX_THREAD_ID INFLIGHT_SESSION_ID HERMES_SESSION_ID CLAUDE_CODE_SESSION_ID
 
@@ -22,7 +22,7 @@ install: build
 	install -m 755 blood/inflight "$$tmp"; ln "$$tmp" "$$dst"; \
 	echo "Installed $$dst"
 
-check-blood: build
+check-blood: build simulate
 	cd blood && $(BLOOD) check && $(BLOOD) lint
 	cd blood && $(BLOOD) test progress_tests.blood journal_tests.blood audit_tests.blood --engine native
 	cd blood && $(PY) test_cli.py
@@ -36,13 +36,13 @@ check-blood: build
 check-python: check
 
 # Never pipe these targets: a pipe reports the last command's exit code.
-test:
+test: build
 	env -u PYTHONPATH $(PY) tests/test_inflight.py
 	env -u PYTHONPATH $(PY) tests/test_hermes_plugin.py
 	env -u PYTHONPATH $(PY) tests/test_site.py
 	env -u PYTHONPATH $(PY) tests/test_install.py
 	env -u PYTHONPATH $(PY) tests/test_claude_plugin.py
-	env -u PYTHONPATH $(PY) tests/test_codex_plugin.py CodexPlugin.test_marketplace_and_skill CodexPlugin.test_cached_python_reference CodexPlugin.test_cached_hooks_with_fallback_cli
+	env -u PYTHONPATH $(PY) tests/test_codex_plugin.py CodexPlugin.test_marketplace_and_skill CodexPlugin.test_cached_python_reference CodexPlugin.test_cached_hooks_with_python_host
 	env -u PYTHONPATH $(PY) tests/test_derived.py
 	env -u PYTHONPATH $(PY) tests/test_work.py
 	env -u PYTHONPATH $(PY) tests/test_brief_v2.py
@@ -52,7 +52,10 @@ test:
 	env -u PYTHONPATH $(PY) tests/test_modern_adapters.py
 	env -u PYTHONPATH $(PY) tests/test_extending.py
 
-eval:
+simulate: build
+	$(PY) scripts/simulate-handoffs.py
+
+eval: build
 	env -u PYTHONPATH $(PY) scripts/eval-handoffs.py
 
 check: test eval

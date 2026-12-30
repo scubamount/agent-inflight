@@ -12,12 +12,20 @@ A shared file lists what is open across all my agent sessions. Run
 
 - Start with `inflight brief` and `inflight sessions`. Confirm files, branches
   and services before acting. A warning is not a lock.
+- On request, use `inflight inbox TERMS` across projects or add `--history`
+  for past work. Resolve tied matches and check `inflight show ID --json`.
+  A search result is not an assignment.
 - Coordinate with an active owner. For unowned or ended work, verify first
   and `inflight claim ID`. Idle or unknown is not consent to take over.
 - Record new unfinished work with `inflight add "thing" --next "action"`.
   Update existing work with `inflight update ID --state "state" --next "action"`.
   Use `inflight handoff ID --to SESSION` or `inflight release ID` for transfer.
   `inflight wait ID "reason"` notes a blocker. `inflight done ID` closes it.
+- Read `inflight pending ID --json` before acting. Acknowledge only the corrections
+  read with `inflight ack ID --through K --if-revision N`. Verify an unknown
+  operation at its source before retrying it.
+- Before closing, read `inflight done ID --preflight --if-revision N`.
+  It writes nothing. Exit 0 can still include unresolved work.
 - Never put secrets, customer data, or HR data in an entry.
 - Don't recite the tracker to me; use it.
 ```

@@ -146,6 +146,10 @@ priv fn audit_safe(entry: str) -> bool needs { Native } {
     let body = entry[first + 1..entry.len()]
     if body.starts_with("inflight: ") && !work(entry).invalid {
         let end = body.find("\n") ?? body.len()
+        if body[end..body.len()].starts_with("\n$FLOW") {
+            if continuity(entry).is_none() { return false }
+            end = body.find_from("\n", end + 1) ?? body.len()
+        }
         return !forged("", body[end..body.len()])
     }
     !forged("", body)

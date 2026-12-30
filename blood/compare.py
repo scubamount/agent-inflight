@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter_ns
 
 HERE = Path(__file__).resolve().parent
-COMMANDS = [[sys.executable, HERE.parent / "bin/inflight-python"], [HERE / "inflight"]]
+COMMANDS = [[sys.executable, HERE.parent / "tests/reference_cli.py"], [HERE / "inflight"]]
 
 
 def compare(root):

@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """Hermes plugin + derived-state tests. Temp files and temp state.db only;
 the user's real tracker is never read or written."""
+
 from __future__ import annotations
 
 import importlib.util
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
@@ -45,9 +48,24 @@ class TmpHome(unittest.TestCase):
         self.home = Path(self._tmp.name)
         self.f = self.home / "inflight.md"
         self.f.write_text(BASE)
-        self._env = {k: os.environ.get(k) for k in ("INFLIGHT_FILE", "INFLIGHT_HOME", "HERMES_HOME", "HERMES_ROOT")}
-        os.environ.update(INFLIGHT_FILE=str(self.f), INFLIGHT_HOME=str(self.home),
-                          HERMES_HOME=str(self.home), HERMES_ROOT=str(self.home))
+        keys = (
+            "INFLIGHT_FILE",
+            "INFLIGHT_HOME",
+            "HERMES_HOME",
+            "HERMES_ROOT",
+            "INFLIGHT_MODE",
+            "INFLIGHT_REINJECT",
+            "INFLIGHT_NATIVE",
+        )
+        self._env = {k: os.environ.get(k) for k in keys}
+        for k in ("INFLIGHT_MODE", "INFLIGHT_REINJECT", "INFLIGHT_NATIVE"):
+            os.environ.pop(k, None)
+        os.environ.update(
+            INFLIGHT_FILE=str(self.f),
+            INFLIGHT_HOME=str(self.home),
+            HERMES_HOME=str(self.home),
+            HERMES_ROOT=str(self.home),
+        )
         self.p = load_plugin()
 
     def tearDown(self):
@@ -68,12 +86,19 @@ class TmpHome(unittest.TestCase):
     def call(self, tool, args, edit, sid="S-NEW", tcid="t1", result='{"ok": true}'):
         self.p.on_pre_tool_call(tool_name=tool, args=args, tool_call_id=tcid)
         edit()
-        return self.p.on_transform_tool_result(tool_name=tool, args=args, result=result,
-                                               session_id=sid, tool_call_id=tcid)
+        return self.p.on_transform_tool_result(
+            tool_name=tool, args=args, result=result, session_id=sid, tool_call_id=tcid
+        )
 
 
 class RetagPlugin(TmpHome):
     NEW = "**2026-09-30 20:00 [session $HERMES_SESSION_ID] — mine.** x"
+
+    def test_handoff_leaves_manual_edits_and_tool_results_alone(self):
+        os.environ["INFLIGHT_MODE"] = "handoff"
+        out = self.call("patch", {"path": str(self.f), "new_string": self.NEW}, lambda: self.prepend(self.NEW))
+        self.assertIsNone(out)
+        self.assertIn(self.NEW, self.f.read_text())
 
     def test_new_literal_entry_retagged_foreign_left(self):
         out = self.call("patch", {"path": str(self.f), "new_string": self.NEW}, lambda: self.prepend(self.NEW))
@@ -96,8 +121,9 @@ class RetagPlugin(TmpHome):
         self.assertIn("can't be shown to have written", out)
 
     def test_invalid_session_cannot_retag(self):
-        out = self.call("patch", {"path": str(self.f), "new_string": self.NEW},
-                        lambda: self.prepend(self.NEW), sid="invalid\n")
+        out = self.call(
+            "patch", {"path": str(self.f), "new_string": self.NEW}, lambda: self.prepend(self.NEW), sid="invalid\n"
+        )
         self.assertIsNone(out)
         self.assertIn(self.NEW, self.f.read_text())
 
@@ -124,20 +150,27 @@ class RetagPlugin(TmpHome):
             st = real_stat(path)
             # 1 = pre snapshot, 2 = post read, 3 = pre-write recheck -> another writer
             return (st[0] + 99, st[1]) if n["i"] == 3 else st
+
         self.p._stat = racing
         out = self.call("patch", {"path": str(self.f), "new_string": self.NEW}, lambda: self.prepend(self.NEW))
         self.assertIn("retag skipped", out)
         self.assertIn("$HERMES_SESSION_ID] — mine", self.f.read_text())
 
     def test_no_snapshot_no_action(self):
-        self.assertIsNone(self.p.on_transform_tool_result(
-            tool_name="patch", args={"path": str(self.f)}, result="{}", session_id="S", tool_call_id="never"))
+        self.assertIsNone(
+            self.p.on_transform_tool_result(
+                tool_name="patch", args={"path": str(self.f)}, result="{}", session_id="S", tool_call_id="never"
+            )
+        )
 
     def test_missing_file_never_raises(self):
         self.f.unlink()
         self.p.on_pre_tool_call(tool_name="patch", args={"path": str(self.f)}, tool_call_id="t9")
-        self.assertIsNone(self.p.on_transform_tool_result(
-            tool_name="patch", args={"path": str(self.f)}, result="{}", session_id="S", tool_call_id="t9"))
+        self.assertIsNone(
+            self.p.on_transform_tool_result(
+                tool_name="patch", args={"path": str(self.f)}, result="{}", session_id="S", tool_call_id="t9"
+            )
+        )
 
     def test_snapshot_ttl_prunes_orphans(self):
         self.p.on_pre_tool_call(tool_name="patch", args={"path": str(self.f)}, tool_call_id="orphan")
@@ -149,8 +182,11 @@ class RetagPlugin(TmpHome):
 
     def test_only_new_findings_reported(self):
         """The pre-existing literal-tag finding is not repeated on every edit."""
-        out = self.call("patch", {"path": str(self.f), "new_string": "x"},
-                        lambda: self.prepend("**2026-09-30 21:00 [session Z] — plain.** ok"))
+        out = self.call(
+            "patch",
+            {"path": str(self.f), "new_string": "x"},
+            lambda: self.prepend("**2026-09-30 21:00 [session Z] — plain.** ok"),
+        )
         self.assertIsNone(out)
 
     def test_register_wires_two_hooks(self):
@@ -159,43 +195,53 @@ class RetagPlugin(TmpHome):
         class Ctx:
             def register_hook(self, name, fn):
                 got.append(name)
+
         self.p.register(Ctx())
         self.assertEqual(got, ["pre_tool_call", "transform_tool_result", "pre_llm_call"])
 
 
 def _db(home: Path, rows):
     con = sqlite3.connect(home / "state.db")
-    con.execute("create table sessions (id text, title text, started_at real, ended_at real, end_reason text, "
-                "last_activity_at real, parent_session_id text)")
+    con.execute(
+        "create table sessions (id text, title text, started_at real, ended_at real, end_reason text, "
+        "last_activity_at real, parent_session_id text)"
+    )
     con.executemany("insert into sessions values (?,?,?,?,?,?,?)", rows)
     con.commit()
     con.close()
 
 
 LCM = "[Recent Summary (d0, node 12)]\nstuff\n[Expand for details: h]"
+NOTICE = "[inflight] No brief for this session now. Recheck the tracker and owner before acting on earlier assignments."
 
 
 class Reinject(TmpHome):
     def setUp(self):
         super().setUp()
         now = time.time()
-        _db(self.home, [("OLD", "a", now - 900, now - 500, "compression", now - 500, None),
-                        ("TIP", "a #2", now - 500, None, None, now - 5, "OLD"),
-                        ("SUB", "Subagent", now - 450, None, None, now - 5, "TIP"),
-                        ("NEW", "b", now - 10, None, None, now - 1, None)])
+        _db(
+            self.home,
+            [
+                ("OLD", "a", now - 900, now - 500, "compression", now - 500, None),
+                ("TIP", "a #2", now - 500, None, None, now - 5, "OLD"),
+                ("SUB", "Subagent", now - 450, None, None, now - 5, "TIP"),
+                ("NEW", "b", now - 10, None, None, now - 1, None),
+            ],
+        )
 
     def turn(self, sid, hist, first=False, platform="cli"):
-        return self.p.on_pre_llm_call(session_id=sid, conversation_history=hist, is_first_turn=first,
-                                      platform=platform)
+        return self.p.on_pre_llm_call(session_id=sid, conversation_history=hist, is_first_turn=first, platform=platform)
 
     def test_lineage_compression_only(self):
         from agent_inflight import sessions
+
         be = sessions.backend(self.home)
         self.assertEqual(be.lineage("TIP"), ["OLD", "TIP"])
         self.assertEqual(be.lineage("SUB"), ["SUB"])  # delegation parent is not lineage
 
     def test_original_interval_is_for_the_selected_backend_only(self):
         from agent_inflight import backends, state
+
         hermes = backends.HermesBackend(self.home)
         be = backends.Chain([hermes])
         original = be.original("OLD")
@@ -214,25 +260,132 @@ class Reinject(TmpHome):
 
     def test_protocol_brief_follows_compression_not_delegation(self):
         from agent_inflight import hook
+
         ctx = hook.handle("session-start", {"session_id": "TIP", "source": "compact"})
         self.assertIn("older entry.** body", ctx)
         delegated = hook.handle("session-start", {"session_id": "SUB", "source": "resume"})
         self.assertNotIn("older entry.** body", delegated)
 
+    def native(self, sid, *args):
+        return subprocess.run(
+            [ROOT / "blood" / "inflight", *args],
+            env=dict(os.environ, INFLIGHT_SESSION_ID=sid),
+            cwd=self.home,
+            text=True,
+            capture_output=True,
+            check=True,
+            timeout=5,
+        ).stdout
+
+    def test_live_handoff_then_revision_after_restart(self):
+        os.environ["INFLIGHT_MODE"] = "handoff"
+        for platform in ("subagent", "cron"):
+            self.assertIsNone(self.turn("TIP", [], first=True, platform=platform))
+        self.assertIsNone(self.turn("TIP", [], first=True))
+        key = json.loads(self.native("NEW", "add", "Publish release", "--next", "check artifacts", "--json"))["id"]
+        self.assertIsNone(self.turn("TIP", []))
+        self.native("NEW", "handoff", key, "--to", "OLD")
+        saved = self.f.read_bytes()
+        hist: list[dict[str, object]] = [{"role": "user", "content": "continue"}]
+        os.environ["INFLIGHT_REINJECT"] = "0"
+        self.assertIsNone(self.turn("TIP", hist))
+        os.environ.pop("INFLIGHT_REINJECT")
+        context = self.turn("TIP", hist)["context"]
+        self.assertIn("check artifacts", context)
+        self.assertNotIn("older entry", context)
+        self.assertIsNone(self.turn("SUB", [], first=True))
+        self.assertIsNone(self.turn("TIP", hist))
+        self.assertEqual(self.f.read_bytes(), saved)
+        hist.append({"role": "user", "content": "go", "api_content": [{"type": "text", "text": "go\n\n" + context}]})
+        self.p = load_plugin()
+        self.assertIsNone(self.turn("TIP", hist))
+        self.native("OLD", "update", key, "--evidence", "review=passed")
+        self.p = load_plugin()
+        changed = self.turn("TIP", hist)["context"]
+        self.assertIn("r3", changed)
+        self.assertIsNone(self.turn("TIP", hist))
+        hist.append({"role": "user", "content": LCM})
+        self.assertIn("check artifacts", self.turn("TIP", hist)["context"])
+        self.assertIsNone(self.turn("TIP", hist))
+
+    def test_failed_refresh_preserves_delivery_and_retries(self):
+        self.turn("TIP", [], first=True)
+        saved = self.f.read_bytes()
+        self.f.unlink()
+        self.assertIsNone(self.turn("TIP", []))
+        self.f.write_bytes(saved)
+        self.assertIsNone(self.turn("TIP", []))
+        self.prepend("**2026-09-30 [session TIP #abcd00] — changed work.**")
+        os.environ["INFLIGHT_NATIVE"] = str(self.home / "missing")
+        self.assertIsNone(self.turn("TIP", []))
+        os.environ.pop("INFLIGHT_NATIVE")
+        self.assertIn("changed work", self.turn("TIP", [])["context"])
+        self.assertIsNone(self.turn("TIP", []))
+
+    def test_empty_then_same_work_is_a_new_delivery(self):
+        self.turn("TIP", [], first=True)
+        self.f.write_text("## Right now\n")
+        self.assertIsNone(self.turn("NEW", [], first=True))
+        self.assertEqual(self.turn("TIP", []), {"context": NOTICE})
+        self.assertIsNone(self.turn("TIP", []))
+        self.f.write_text(BASE)
+        self.assertIn("older entry", self.turn("TIP", [])["context"])
+
+    def test_restart_replays_latest_delivery_only_since_compaction(self):
+        os.environ["INFLIGHT_MODE"] = "handoff"
+        key = json.loads(self.native("TIP", "add", "Release", "--next", "check artifacts", "--json"))["id"]
+        context = self.turn("TIP", [], first=True)["context"]
+        history = [{"role": "user", "api_content": "go\n\n" + context}, {"role": "tool", "content": NOTICE}]
+        self.native("TIP", "done", key)
+        self.p = load_plugin()
+        self.assertIsNone(self.turn("NEW", history + [{"role": "user", "content": LCM}]))
+        self.assertEqual(self.turn("TIP", history), {"context": NOTICE})
+        history.append({"role": "user", "api_content": "go\n\n" + NOTICE})
+        self.p = load_plugin()
+        self.assertIsNone(self.turn("TIP", history))
+        self.native("TIP", "done", key, "--reopen")
+        self.assertIn("check artifacts", self.turn("TIP", history)["context"])
+        self.native("TIP", "done", key)
+        self.assertIsNone(self.turn("TIP", history + [{"role": "user", "content": LCM}]))
+
+    def test_stale_empty_refresh_cannot_clear_a_newer_delivery(self):
+        def reply(status, context):
+            return subprocess.CompletedProcess([], 0, json.dumps({"status": status, "context": context}))
+
+        newer = []
+
+        def overlap(*args, **kwargs):
+            with patch.object(subprocess, "run", return_value=reply("ok", "changed assignment")):
+                newer.append(self.turn("TIP", []))
+            return reply("empty", "")
+
+        with patch.object(subprocess, "run", return_value=reply("ok", "assignment")):
+            self.assertEqual(self.turn("TIP", [], first=True), {"context": "assignment"})
+        with patch.object(subprocess, "run", side_effect=overlap):
+            self.assertIsNone(self.turn("TIP", []))
+        self.assertEqual(newer, [{"context": "changed assignment"}])
+        for invalid in (reply("empty", "wrong"), reply("empty", None), reply("error", ""), reply("ok", "")):
+            with patch.object(subprocess, "run", return_value=invalid):
+                self.assertIsNone(self.turn("TIP", []))
+        with patch.object(subprocess, "run", return_value=reply("empty", "")):
+            self.assertEqual(self.turn("TIP", []), {"context": NOTICE})
+            self.assertIsNone(self.turn("TIP", []))
+
     def test_first_turn_gets_brief_once(self):
         ctx = self.turn("TIP", [], first=True)["context"]
-        self.assertIn("[inflight brief: session start]", ctx)
-        self.assertIn("**2026-09-30 19:10 [session OLD] — older entry.** body", ctx)  # own, in full
-        self.assertIn("- ? 09-28 untagged: foreign literal.", ctx)                   # other, one line
-        self.assertNotIn("closed task", ctx)                                          # done: left out
-        self.assertIn("OLD -> TIP", ctx)
-        self.assertIsNone(self.turn("TIP", [{"role": "user", "content": "x"}]))       # next turn: silent
+        self.assertIn("[inflight] session start:", ctx)
+        self.assertIn("2026-09-30 19:10 [session OLD]", ctx)
+        self.assertIn("older entry.\nbody", ctx)
+        self.assertIn("foreign literal.", ctx)
+        self.assertNotIn("closed task", ctx)  # done: left out
+        self.assertIn("Owner: OLD", ctx)
+        self.assertIsNone(self.turn("TIP", [{"role": "user", "content": "x"}]))  # next turn: silent
 
     def test_brief_again_after_lcm_compaction(self):
         self.turn("TIP", [], first=True)
         ctx = self.turn("TIP", [{"role": "user", "content": LCM}])["context"]
-        self.assertIn("[inflight brief: compaction]", ctx)
-        self.assertIn("older entry.** body", ctx)
+        self.assertIn("[inflight] compaction:", ctx)
+        self.assertIn("older entry.\nbody", ctx)
         self.assertIsNone(self.turn("TIP", [{"role": "user", "content": LCM}]))  # unchanged -> silent
 
     def test_list_content_markers_seen(self):
@@ -242,38 +395,48 @@ class Reinject(TmpHome):
 
     def test_session_owning_nothing_sees_headlines_only(self):
         ctx = self.turn("NEW", [], first=True)["context"]
-        self.assertIn("Yours: none open.", ctx)
-        self.assertIn("09-30 OLD: older entry.", ctx)
+        self.assertIn("OLD: older entry.", ctx)
         self.assertNotIn("body", ctx)
 
     def test_resumed_session_injects(self):
         out = self.turn("TIP", [{"role": "user", "content": "earlier"}], first=False)
-        self.assertIn("[inflight brief: resume]", out["context"])
+        self.assertIn("[inflight] resume:", out["context"])
 
     def test_resumed_after_compaction_is_resume(self):
         out = self.turn("TIP", [{"role": "user", "content": LCM}], first=False)
-        self.assertIn("[inflight brief: resume]", out["context"])
+        self.assertIn("[inflight] resume:", out["context"])
 
     def test_restart_with_brief_in_history_is_silent(self):
         """A Hermes restart forgets seen sessions; the brief already in the
         history (api_content sidecar) since the last compaction is enough."""
-        hist = [{"role": "user", "content": LCM},
-                {"role": "user", "content": "go", "api_content": "go\n\n[inflight brief: compaction]\nx"}]
-        self.assertIsNone(self.turn("TIP", hist, first=False))
+        self.turn("TIP", [], first=True)
+        hist = [{"role": "user", "content": LCM}]
+        context = self.turn("TIP", hist)["context"]
+        hist.append({"role": "user", "content": "go", "api_content": "go\n\n" + context})
+        self.p = load_plugin()
+        self.assertIsNone(self.turn("TIP", hist))
+        self.prepend("**2026-09-30 [session TIP #fffaaa] — new after restart.**")
+        self.p = load_plugin()
+        self.assertIn("new after restart", self.turn("TIP", hist)["context"])
 
     def test_restart_brief_before_compaction_or_in_tool_output_injects(self):
-        stale = [{"role": "user", "content": "go", "api_content": "go\n\n[inflight brief: session start]\nx"},
-                 {"role": "user", "content": LCM}]
-        self.assertIn("[inflight brief: resume]", self.turn("TIP", stale, first=False)["context"])
-        tool = [{"role": "tool", "content": "[inflight brief: session start]\n..."}]
-        self.assertIn("[inflight brief: resume]", self.turn("OLD", tool, first=False)["context"])
+        tip = self.turn("TIP", [], first=True)["context"]
+        old = self.turn("OLD", [], first=True)["context"]
+        self.p = load_plugin()
+        stale = [{"role": "user", "content": "go", "api_content": "go\n\n" + tip}, {"role": "user", "content": LCM}]
+        self.assertIn("[inflight] resume:", self.turn("TIP", stale)["context"])
+        self.assertIn("[inflight] resume:", self.turn("OLD", [{"role": "tool", "content": old}])["context"])
 
     def test_markers_in_tool_output_are_not_compaction(self):
         """A grep that prints a compaction marker neither re-sends the brief
         nor hides one already delivered."""
-        delivered = [{"role": "user", "content": LCM},
-                     {"role": "user", "content": "go", "api_content": "go\n\n[inflight brief: resume]\nx"},
-                     {"role": "tool", "content": "log: [CONTEXT COMPACTION — REFERENCE ONLY] ..."}]
+        context = self.turn("TIP", [], first=True)["context"]
+        self.p = load_plugin()
+        delivered = [
+            {"role": "user", "content": LCM},
+            {"role": "user", "content": "go", "api_content": "go\n\n" + context},
+            {"role": "tool", "content": "log: [CONTEXT COMPACTION — REFERENCE ONLY] ..."},
+        ]
         self.assertIsNone(self.turn("TIP", delivered, first=False))
         self.assertIsNone(self.turn("TIP", delivered + [{"role": "tool", "content": LCM}]))
 
@@ -295,34 +458,43 @@ class Reinject(TmpHome):
 
     def test_cap(self):
         from agent_inflight import brief
+
         big = [core.Entry(f"**2026-09-30 [session TIP] — e{i}.** " + "x" * 3000) for i in range(5)]
-        others = [core.Entry(f"**2026-09-29 10:00 [session O{i} #{i:06x}] — other {i}: " + "y" * 120 + ".**")
-                  for i in range(60)]
+        others = [
+            core.Entry(f"**2026-09-29 10:00 [session O{i} #{i:06x}] — other {i}: " + "y" * 120 + ".**")
+            for i in range(60)
+        ]
         out = brief.render(big, others, "TIP", ["TIP"], "compaction")
         self.assertLessEqual(len(out.encode()), brief.BRIEF_MAX_BYTES)
         self.assertIn("omitted for size", out)
-        self.assertIn("other 0", out)                    # headlines keep their reserved room
-        for i in range(60):                              # past the cap, every other entry is still named
+        self.assertIn("other 0", out)  # headlines keep their reserved room
+        for i in range(60):  # past the cap, every other entry is still named
             self.assertIn(f"#{i:06x}", out)
 
     def test_brief_folds_a_piled_up_owner_first(self):
         from agent_inflight import brief
-        pile = [core.Entry(f"**2026-09-29 10:00 [session PILE #{i:06x}] — release step {i}: " + "p" * 90 + ".**")
-                for i in range(60)]
-        few = [core.Entry(f"**2026-09-28 10:00 [session F{i} #{0xf00 + i:06x}] — other work {i}: " + "q" * 90 + ".**")
-               for i in range(10)]
+
+        pile = [
+            core.Entry(f"**2026-09-29 10:00 [session PILE #{i:06x}] — release step {i}: " + "p" * 90 + ".**")
+            for i in range(60)
+        ]
+        few = [
+            core.Entry(f"**2026-09-28 10:00 [session F{i} #{0xF00 + i:06x}] — other work {i}: " + "q" * 90 + ".**")
+            for i in range(10)
+        ]
         out = brief.render([], pile + few, "ME", ["ME"], "session start")
         self.assertLessEqual(len(out.encode()), brief.BRIEF_MAX_BYTES)
-        self.assertIn("release step 0", out)             # the owner's newest keeps its headline
+        self.assertIn("release step 0", out)  # the owner's newest keeps its headline
         self.assertNotIn("release step 1:", out)
         self.assertIn("also open (59): #000001", out)
-        for i in range(10):                              # owners with one entry keep theirs
+        for i in range(10):  # owners with one entry keep theirs
             self.assertIn(f"other work {i}", out)
         for i in range(60):
             self.assertIn(f"#{i:06x}", out)
 
     def test_signature_for_builtin_compressor(self):
         from agent_inflight import reinject
+
         a = reinject.compaction_signature([{"role": "user", "content": "[CONTEXT COMPACTION — REFERENCE ONLY] x"}])
         self.assertNotEqual(a, reinject.compaction_signature([]))
 
@@ -343,8 +515,10 @@ class RetagPure(unittest.TestCase):
     def test_same_headline_two_sessions_disambiguated_by_id(self):
         """Two new entries with identical text: only one is in our snapshot diff by id."""
         before = "## Right now\n\n**2026-09-30 10:00 [session $X #aaaaaa] — same.** x\n"
-        after = ("## Right now\n\n**2026-09-30 10:00 [session $X #bbbbbb] — same.** x\n\n"
-                 "**2026-09-30 10:00 [session $X #aaaaaa] — same.** x\n")
+        after = (
+            "## Right now\n\n**2026-09-30 10:00 [session $X #bbbbbb] — same.** x\n\n"
+            "**2026-09-30 10:00 [session $X #aaaaaa] — same.** x\n"
+        )
         r = retag.retag(after, retag.snapshot(before), "S2", provenance="2026-09-30 10:00 — same.")
         self.assertEqual((r.retagged, r.foreign), (1, 1))
         self.assertIn("[session S2 #bbbbbb]", r.text)
@@ -361,6 +535,7 @@ class CallDirs(TmpHome):
     def setUp(self):
         super().setUp()
         import types
+
         self._mods = {k: sys.modules.get(k) for k in ("tools", "tools.terminal_tool", "tools.approval")}
         self.session_cwd = None
         tt = types.ModuleType("tools.terminal_tool")
@@ -389,6 +564,29 @@ class CallDirs(TmpHome):
     def dirs(self, args):
         return self.p._call_dirs(self.p._session_cwd("task-1"), args)
 
+    def test_first_prompt_uses_only_the_local_cli_checkout(self):
+        from unittest.mock import patch
+
+        for key, repo in (("aaaaaa", self.daemon), ("bbbbbb", self.sess)):
+            meta = dict(owner=None, revision=1, updated="2026-10-01", repo=str(repo.resolve()))
+            self.prepend(f"**2026-10-01 [session OLD #{key}] — review.**\ninflight: " + json.dumps(meta))
+        with patch.dict(os.environ, INFLIGHT_MODE="handoff", TERMINAL_ENV="local", TERMINAL_CWD=""):
+            start = self.p.on_pre_llm_call
+            self.session_cwd = None
+            self.assertIsNone(start(session_id="unscoped", is_first_turn=True, platform="cli"))
+            os.environ["TERMINAL_CWD"] = str(self.sess)
+            configured = start(session_id="configured", is_first_turn=True, platform="cli")["context"]
+            self.assertIn("#bbbbbb", configured)
+            self.assertNotIn("#aaaaaa", configured)
+            self.assertIsNone(start(session_id="gateway", is_first_turn=True, platform="telegram"))
+            os.environ["TERMINAL_ENV"] = "ssh"
+            self.assertIsNone(start(session_id="remote", is_first_turn=True, platform="cli"))
+            os.environ["TERMINAL_ENV"] = "local"
+            self.session_cwd = str(self.daemon)
+            changed = start(session_id="changed", is_first_turn=False, platform="cli")["context"]
+            self.assertIn("#aaaaaa", changed)
+            self.assertNotIn("#bbbbbb", changed)
+
     def test_bare_relative_path_uses_session_cwd(self):
         self.session_cwd = str(self.sess)
         d = self.dirs({"path": "notes.md"})
@@ -413,6 +611,7 @@ class CallDirs(TmpHome):
         self.session_cwd = None
         self.p.record_repos("S-REL", "task-1", {"path": "notes.md"})
         from agent_inflight import state
+
         self.assertNotIn(str(self.daemon.resolve()), (state.load("S-REL") or {}).get("repos", {}))
 
     def test_session_cwd_read_with_hermes_session_key_first(self):
@@ -420,6 +619,7 @@ class CallDirs(TmpHome):
         # One-shot / gateway runs set a session key; reading by task_id alone
         # found nothing there (found in the manual e2e run, step 6).
         import types
+
         by_key = {"sess-key": str(self.sess)}
         sys.modules["tools.terminal_tool"].get_session_cwd = lambda k=None: by_key.get(k)
         appr = types.ModuleType("tools.approval")
@@ -440,15 +640,21 @@ class HermesCollision(CallDirs):
     def setUp(self):
         super().setUp()
         from agent_inflight import state
+
         self.state = state
         self.session_cwd = str(self.sess)
         state.update("cc-live", repo=str(self.sess.resolve()), harness="claude-code")
 
     def run_tool(self, sid="H3", tcid="t9"):
         self.p.on_pre_tool_call(tool_name="write_file", args={"path": str(self.sess / "x.txt")}, tool_call_id=tcid)
-        return self.p.on_transform_tool_result(tool_name="write_file", args={"path": str(self.sess / "x.txt")},
-                                               result='{"ok": true}', session_id=sid, tool_call_id=tcid,
-                                               task_id="task-1")
+        return self.p.on_transform_tool_result(
+            tool_name="write_file",
+            args={"path": str(self.sess / "x.txt")},
+            result='{"ok": true}',
+            session_id=sid,
+            tool_call_id=tcid,
+            task_id="task-1",
+        )
 
     def test_warning_appended_once_per_repo(self):
         out = self.run_tool()
@@ -467,13 +673,19 @@ class HermesCollision(CallDirs):
     def test_no_warning_between_a_session_and_its_own_subagents(self):
         self.state.update("cc-live", ended_at=time.time(), end_reason="clear")
         now = time.time()
-        _db(self.home, [("ROOT", "t", now - 600, None, None, now, None),
-                        ("KID", "t", now - 60, None, None, now, "ROOT"),
-                        ("GRANDKID", "t", now - 30, None, None, now, "KID"),
-                        ("STRANGER", "t", now - 60, None, None, now, None)])
+        _db(
+            self.home,
+            [
+                ("ROOT", "t", now - 600, None, None, now, None),
+                ("KID", "t", now - 60, None, None, now, "ROOT"),
+                ("GRANDKID", "t", now - 30, None, None, now, "KID"),
+                ("STRANGER", "t", now - 60, None, None, now, None),
+            ],
+        )
         for sid in ("ROOT", "KID"):
-            self.state.update(sid, repo=str(self.sess.resolve()), harness="hermes",
-                              writes=[str(self.sess.resolve() / "a.py")])
+            self.state.update(
+                sid, repo=str(self.sess.resolve()), harness="hermes", writes=[str(self.sess.resolve() / "a.py")]
+            )
         self.assertIsNone(self.run_tool(sid="GRANDKID"), "parent and grandparent are the same work")
         out = self.run_tool(sid="STRANGER", tcid="t12")
         self.assertIn("another active session (", out or "")
@@ -482,18 +694,19 @@ class HermesCollision(CallDirs):
     def test_no_warning_about_a_session_that_only_read_there(self):
         self.state.update("cc-live", ended_at=time.time(), end_reason="clear")
         now = time.time()
-        _db(self.home, [("READER", "t", now - 60, None, None, now, None),
-                        ("ME", "t", now - 60, None, None, now, None)])
-        self.state.update("READER", repo=str(self.sess.resolve()), harness="hermes",
-                          writes=[str(self.home / "elsewhere" / "x.py")])
+        _db(self.home, [("READER", "t", now - 60, None, None, now, None), ("ME", "t", now - 60, None, None, now, None)])
+        self.state.update(
+            "READER", repo=str(self.sess.resolve()), harness="hermes", writes=[str(self.home / "elsewhere" / "x.py")]
+        )
         self.assertIsNone(self.run_tool(sid="ME"), "a Hermes session with no writes in the repo only read there")
         self.state.update("READER", writes=[str(self.sess.resolve() / "y.py")])
         self.assertIn("READER", self.run_tool(sid="ME", tcid="t13") or "")
 
     def test_read_only_tool_gets_no_warning(self):
         args = {"path": str(self.sess / "x.txt")}
-        out = self.p.on_transform_tool_result(tool_name="read_file", args=args, result="{}",
-                                              session_id="H3", tool_call_id="t14", task_id="task-1")
+        out = self.p.on_transform_tool_result(
+            tool_name="read_file", args=args, result="{}", session_id="H3", tool_call_id="t14", task_id="task-1"
+        )
         self.assertIsNone(out, "a read changes nothing; it is not worth a warning")
         self.assertIn("cc-live", self.run_tool(tcid="t15") or "", "the first edit still warns")
 
@@ -516,16 +729,36 @@ class HermesCollision(CallDirs):
         cwd = str(self.sess / "docs")
         sys.modules["tools.terminal_tool"].get_session_cwd = lambda k=None: cwd if k == "task-1" else None
         start = self.p.on_pre_llm_call
-        for ctx in (start(session_id="H3", task_id="task-1", is_first_turn=True)["context"],
-                    start(session_id="H4", cwd=cwd, is_first_turn=True)["context"],
-                    self.p.hook.handle("session-start", {"session_id": "H5", "source": "resume", "cwd": cwd})):
+        for ctx in (
+            start(session_id="H3", task_id="task-1", is_first_turn=True)["context"],
+            start(session_id="H4", cwd=cwd, is_first_turn=True)["context"],
+            self.p.hook.handle("session-start", {"session_id": "H5", "source": "resume", "cwd": cwd}),
+        ):
             self.assertIn("local work.", ctx)
             self.assertNotIn("daemon work.", ctx)
         self.assertNotIn("repos", self.state.load("H5"))
-        for ctx in (start(session_id="H6", is_first_turn=True)["context"],
-                    self.p.hook.handle("session-start", {"session_id": "H7", "source": "resume", "cwd": "."})):
+        for ctx in (
+            start(session_id="H6", is_first_turn=True)["context"],
+            self.p.hook.handle("session-start", {"session_id": "H7", "source": "resume", "cwd": "."}),
+        ):
             self.assertIn("local work.", ctx)
             self.assertIn("daemon work.", ctx)
+
+    def test_handoff_uses_session_repo_without_consuming_or_resetting_warnings(self):
+        self.assertIn("cc-live", self.run_tool() or "")
+        saved = self.state.load("H3")
+        os.environ["INFLIGHT_MODE"] = "handoff"
+        for eid, repo in (("111111", self.sess), ("222222", self.daemon)):
+            meta = dict(owner=None, revision=1, updated="2026-10-02", repo=str(repo.resolve()))
+            self.prepend(f"**2026-10-01 [session OLD #{eid}] — work in {repo.name}.**\ninflight: " + json.dumps(meta))
+        out = self.p.on_pre_llm_call(
+            session_id="H3", task_id="task-1", conversation_history=[{"role": "user", "content": "earlier"}]
+        )
+        self.assertIn("session-repo", out["context"])
+        self.assertNotIn("daemon-repo", out["context"])
+        self.assertEqual(self.state.load("H3"), saved)
+        self.assertIsNone(self.run_tool(sid="fresh"))
+        self.assertFalse(self.state.session_path("fresh").exists())
 
     def test_resumed_hermes_can_warn_again(self):
         self.assertIn("cc-live", self.run_tool() or "")
@@ -540,8 +773,7 @@ class HermesCollision(CallDirs):
     def test_patch_with_only_file_headers_warns_once_for_checkout(self):
         self.session_cwd = None
         body = f"*** Update File: {self.sess}/a.txt\n*** Add File: {self.sess}/b.txt\n"
-        out = self.p.on_transform_tool_result(tool_name="patch", args={"patch": body},
-                                              result="{}", session_id="H3")
+        out = self.p.on_transform_tool_result(tool_name="patch", args={"patch": body}, result="{}", session_id="H3")
         self.assertEqual((out or "").count("another active session (cc-live)"), 1)
         self.assertIn(str(self.sess.resolve()), self.state.load("H3")["repos"])
 
@@ -549,14 +781,19 @@ class HermesCollision(CallDirs):
         # A Hermes session's hook state never gets `ended_at`; its end is in
         # state.db. An ended one-shot that touched the repo is not live.
         self.state.update("cc-live", ended_at=time.time(), end_reason="clear")
-        self.state.update("H-old", repo=str(self.sess.resolve()), harness="hermes",
-                          writes=[str(self.sess.resolve() / "a.py")])
+        self.state.update(
+            "H-old", repo=str(self.sess.resolve()), harness="hermes", writes=[str(self.sess.resolve() / "a.py")]
+        )
         con = sqlite3.connect(self.home / "state.db")
-        con.execute("create table sessions (id text, title text, started_at real, ended_at real, "
-                    "end_reason text, last_activity_at real, parent_session_id text)")
+        con.execute(
+            "create table sessions (id text, title text, started_at real, ended_at real, "
+            "end_reason text, last_activity_at real, parent_session_id text)"
+        )
         now = time.time()
-        con.execute("insert into sessions values (?,?,?,?,?,?,?)",
-                    ("H-old", "t", now - 60, now - 30, "agent_close", now - 30, None))
+        con.execute(
+            "insert into sessions values (?,?,?,?,?,?,?)",
+            ("H-old", "t", now - 60, now - 30, "agent_close", now - 30, None),
+        )
         con.commit()
         con.close()
         self.assertIsNone(self.run_tool())

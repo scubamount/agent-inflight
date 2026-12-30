@@ -2,13 +2,15 @@
 
 import hashlib
 import json
+import os
 import re
 import shlex
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from test_derived import ROOT, run
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class Site(unittest.TestCase):
@@ -27,9 +29,22 @@ class Site(unittest.TestCase):
         def cli(command, expected=0, sid="build-7"):
             binary, *args = shlex.split(command)
             self.assertEqual(binary, "inflight")
-            code, text = run(Path(home.name), *args, sid=sid)
-            self.assertEqual(code, expected, text)
-            return text.strip()
+            process = subprocess.run(
+                [ROOT / "blood" / "inflight", *args],
+                cwd=home.name,
+                env={
+                    "PATH": os.environ["PATH"],
+                    "HOME": home.name,
+                    "INFLIGHT_HOME": home.name,
+                    "HERMES_ROOT": home.name,
+                    "INFLIGHT_SESSION_ID": sid,
+                },
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(process.returncode, expected, process.stderr or process.stdout)
+            return (process.stderr if expected else process.stdout).strip()
 
         cli("inflight init")
         created = json.loads(cli(example[0]["command"]))
@@ -56,6 +71,32 @@ class Site(unittest.TestCase):
                 ("Next step", last["next_step"]),
             ],
         )
+
+        def displayed(name):
+            block = re.search(rf'<(?:pre|code) id="{name}">([^<]+)</', self.page)
+            self.assertIsNotNone(block, name)
+            return block[1].replace(old_id, new_id)
+
+        cli(displayed("correction"))
+        tracker = Path(home.name) / "inflight.md"
+        before = tracker.read_bytes()
+        found = json.loads(cli(displayed("search"), sid="reader"))
+        self.assertFalse(found["ambiguous"])
+        (hit,) = found["entries"]
+        self.assertEqual(hit["id"], new_id)
+        self.assertEqual(hit["reason"], "correction")
+        self.assertFalse(hit["next_step"])
+        self.assertFalse(hit["mine"])
+        current = json.loads(cli(displayed("inspect"), sid="reader"))
+        self.assertEqual(current["revision"], last["revision"] + 1)
+        self.assertEqual(current["owner"], last["owner"])
+        self.assertEqual(current["next_step"], last["next_step"])
+        self.assertEqual(current["pending"], hit["pending"])
+        self.assertEqual(current["continuity"]["receipts"], {})
+        for name, row in (("match", hit), ("latest", current)):
+            fields = json.loads(displayed(name))
+            self.assertEqual(fields, {key: row[key] for key in fields})
+        self.assertEqual(tracker.read_bytes(), before)
 
     def test_setup(self):
         clone = "git clone https://github.com/scubamount/agent-inflight.git"

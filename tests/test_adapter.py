@@ -2,9 +2,9 @@
 """PR 4 arms: Claude Code adapter (merge, uninstall, backup, managed-hooks
 lockdown, layout guard) and the hook's Claude Code wire format. Temp files
 only; the user's ~/.claude is never read or written."""
+
 from __future__ import annotations
 
-import io
 import json
 import os
 import subprocess
@@ -17,18 +17,33 @@ ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / "bin" / "inflight-python"
 sys.path.insert(0, str(ROOT / "src"))
 
-from agent_inflight import adapter_claude as ac, hook, state  # noqa: E402
+from agent_inflight import adapter_claude as ac, state  # noqa: E402
 
-SCRUB = ("HERMES_HOME", "HERMES_ROOT", "INFLIGHT_FILE", "HERMES_SESSION_ID", "INFLIGHT_SESSION_ID",
-         "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID", "INFLIGHT_HOME", "PYTHONPATH", "CLAUDE_CONFIG_DIR",
-         "INFLIGHT_CLAUDE_MANAGED_DIRS")
+SCRUB = (
+    "HERMES_HOME",
+    "HERMES_ROOT",
+    "INFLIGHT_FILE",
+    "HERMES_SESSION_ID",
+    "INFLIGHT_SESSION_ID",
+    "CLAUDE_CODE_SESSION_ID",
+    "CLAUDE_PID",
+    "INFLIGHT_HOME",
+    "PYTHONPATH",
+    "CLAUDE_CONFIG_DIR",
+    "INFLIGHT_CLAUDE_MANAGED_DIRS",
+    "INFLIGHT_NATIVE",
+    "INFLIGHT_MODE",
+    "PI_SESSION_ID",
+    "CODEX_SESSION_ID",
+    "CODEX_THREAD_ID",
+)
 
 # Shape of a real user file: unrelated hooks on the same events, other keys, unicode.
 EXISTING = {
     "hooks": {
         "PreToolUse": [{"matcher": "Grep|Glob", "hooks": [{"type": "command", "command": "~/.claude/hooks/gate"}]}],
         "SessionStart": [
-            {"hooks": [{"type": "command", "command": "\"/usr/bin/node\" \"/x/activate.js\""}]},
+            {"hooks": [{"type": "command", "command": '"/usr/bin/node" "/x/activate.js"'}]},
             {"matcher": "startup", "hooks": [{"type": "command", "command": "~/.claude/hooks/remind"}]},
         ],
         "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "node /x/track.js"}]}],
@@ -66,8 +81,13 @@ class Env(unittest.TestCase):
 
     def cli(self, *args):
         env = {**os.environ}
-        p = subprocess.run([sys.executable, str(BIN), "adapter", *args, "--settings", str(self.settings)],
-                           capture_output=True, text=True, env=env, timeout=60)
+        p = subprocess.run(
+            [sys.executable, str(BIN), "adapter", *args, "--settings", str(self.settings)],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=60,
+        )
         return p.returncode, p.stdout, p.stderr
 
     def backups(self):
@@ -136,8 +156,9 @@ class Merge(Env):
 
     def test_lookalike_command_not_removed(self):
         d = json.loads(self.raw)
-        d["hooks"]["PreToolUse"].append({"hooks": [{"type": "command",
-                                                     "command": "echo hook pre-tool --harness claude-code-x"}]})
+        d["hooks"]["PreToolUse"].append(
+            {"hooks": [{"type": "command", "command": "echo hook pre-tool --harness claude-code-x"}]}
+        )
         self.settings.write_text(ac.dump(d))
         self.cli("install", "claude-code", "--apply")
         self.cli("uninstall", "claude-code", "--apply")
@@ -161,8 +182,9 @@ class Merge(Env):
         self.assertEqual(self.settings.read_text(), json.dumps(EXISTING))
 
     def test_launcher_path_quoted(self):
-        self.assertEqual(ac.command_for("pre-tool", "/a b/inflight"),
-                         "'/a b/inflight' hook pre-tool --harness claude-code")
+        self.assertEqual(
+            ac.command_for("pre-tool", "/a b/inflight"), "'/a b/inflight' hook pre-tool --harness claude-code"
+        )
 
 
 class Lockdown(Env):
@@ -203,15 +225,20 @@ class Lockdown(Env):
 
 class WireFormat(Env):
     def run_hook(self, event, payload, harness: "str | None" = "claude-code"):
-        out = io.StringIO()
-        real = sys.stdout
-        sys.stdout = out
-        try:
-            argv = [event] + (["--harness", harness] if harness else [])
-            rc = hook.run(argv, stdin=io.StringIO(json.dumps(payload)))
-        finally:
-            sys.stdout = real
-        return rc, out.getvalue()
+        argv = [sys.executable, str(BIN), "hook", event]
+        if harness:
+            argv.extend(["--harness", harness])
+        result = subprocess.run(
+            argv,
+            input=payload if isinstance(payload, str) else json.dumps(payload),
+            cwd=self.t,
+            env=dict(os.environ, HOME=str(self.t)),
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.returncode, result.stdout
 
     def test_collision_warning_is_additional_context_never_a_decision(self):
         repo = self.t / "repo"
@@ -228,8 +255,9 @@ class WireFormat(Env):
     def test_new_cwd_and_harness_recorded(self):
         repo = self.t / "r2"
         (repo / ".git").mkdir(parents=True)
-        self.run_hook("cwd-changed", {"session_id": "cc-1", "cwd": str(self.t), "old_cwd": str(self.t),
-                                      "new_cwd": str(repo)})
+        self.run_hook(
+            "cwd-changed", {"session_id": "cc-1", "cwd": str(self.t), "old_cwd": str(self.t), "new_cwd": str(repo)}
+        )
         d = state.load("cc-1")
         self.assertIn(str(repo), d.get("repos", {}))
         self.run_hook("session-start", {"session_id": "cc-1", "cwd": str(repo), "source": "startup"})
@@ -238,17 +266,20 @@ class WireFormat(Env):
     def test_session_start_startup_is_additional_context(self):
         (self.t / "home" / "inflight.md").write_text(
             "## Right now\n\n**2026-10-01 10:00 [session cc-5 #abcdef] — mine.** x\n\n"
-            "**2026-10-01 09:00 [session other #fedcba] — theirs.** detail\n")
+            "**2026-10-01 09:00 [session other #fedcba] — theirs.** foreign body\n"
+        )
         rc, out = self.run_hook("session-start", {"session_id": "cc-5", "source": "startup"})
         ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("[inflight brief: session start]", ctx)
-        self.assertIn("mine.** x", ctx)
+        self.assertIn("[inflight] session start:", ctx)
+        self.assertIn("[session cc-5 #abcdef]", ctx)
+        self.assertIn("mine.\nx", ctx)
         self.assertIn("theirs.", ctx)
-        self.assertNotIn("detail", ctx)
+        self.assertNotIn("foreign body", ctx)
 
     def test_session_start_compact_is_additional_context(self):
         (self.t / "home" / "inflight.md").write_text(
-            "## Right now\n\n**2026-10-01 10:00 [session cc-2 #abcdef] — mine.** x\n")
+            "## Right now\n\n**2026-10-01 10:00 [session cc-2 #abcdef] — mine.** x\n"
+        )
         rc, out = self.run_hook("session-start", {"session_id": "cc-2", "source": "compact"})
         d = json.loads(out)
         self.assertEqual(d["hookSpecificOutput"]["hookEventName"], "SessionStart")
@@ -256,16 +287,18 @@ class WireFormat(Env):
 
     def test_without_harness_plain_text_unchanged(self):
         (self.t / "home" / "inflight.md").write_text(
-            "## Right now\n\n**2026-10-01 10:00 [session cc-3 #abcdef] — mine.** x\n")
+            "## Right now\n\n**2026-10-01 10:00 [session cc-3 #abcdef] — mine.** x\n"
+        )
         rc, out = self.run_hook("session-start", {"session_id": "cc-3", "source": "compact"}, harness=None)
-        self.assertTrue(out.startswith("[inflight brief: compaction]"))
+        self.assertTrue(out.startswith("[inflight] compaction:"))
 
     def test_session_end_through_hook_run_marks_ended(self):
         repo = self.t / "r3"
         (repo / ".git").mkdir(parents=True)
         self.run_hook("session-start", {"session_id": "cc-4", "cwd": str(repo), "source": "startup"})
-        rc, out = self.run_hook("session-end", {"session_id": "cc-4", "cwd": str(repo), "reason": "clear",
-                                                "hook_event_name": "SessionEnd"})
+        rc, out = self.run_hook(
+            "session-end", {"session_id": "cc-4", "cwd": str(repo), "reason": "clear", "hook_event_name": "SessionEnd"}
+        )
         self.assertEqual((rc, out), (0, ""))
         d = state.load("cc-4")
         self.assertIsNotNone(d.get("ended_at"))
@@ -274,9 +307,13 @@ class WireFormat(Env):
     def test_notebook_edit_payload_records_repo(self):
         repo = self.t / "r4"
         (repo / ".git").mkdir(parents=True)
-        payload = {"session_id": "cc-5", "cwd": str(repo), "hook_event_name": "PostToolUse",
-                   "tool_name": "NotebookEdit",
-                   "tool_input": {"notebook_path": str(repo / "n.ipynb"), "new_source": "SECRETCELL"}}
+        payload = {
+            "session_id": "cc-5",
+            "cwd": str(repo),
+            "hook_event_name": "PostToolUse",
+            "tool_name": "NotebookEdit",
+            "tool_input": {"notebook_path": str(repo / "n.ipynb"), "new_source": "SECRETCELL"},
+        }
         rc, out = self.run_hook("post-tool", payload)
         self.assertEqual((rc, out), (0, ""))
         self.assertIn(str(repo), state.load("cc-5").get("repos", {}))
@@ -286,14 +323,8 @@ class WireFormat(Env):
 
     def test_bad_input_still_exit_0_empty(self):
         for raw in ("{", "[]", '"x"', ""):
-            out = io.StringIO()
-            real = sys.stdout
-            sys.stdout = out
-            try:
-                rc = hook.run(["pre-tool", "--harness", "claude-code"], stdin=io.StringIO(raw))
-            finally:
-                sys.stdout = real
-            self.assertEqual((rc, out.getvalue()), (0, ""))
+            self.assertEqual(self.run_hook("pre-tool", raw), (0, ""))
+        self.assertFalse(state.sessions_dir().exists())
 
 
 if __name__ == "__main__":
