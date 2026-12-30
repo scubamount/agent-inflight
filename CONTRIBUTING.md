@@ -8,7 +8,7 @@ a checklist form.
 
 ## Ground rules
 
-- **Native tracker, optional Python host.** Build with Blood 0.0.26, Clang
+- **Native tracker, optional Python host.** Build with Blood 0.0.28, Clang
   16+, Make and SQLite with JSON support. Keep Python 3.9+ host tools
   stdlib-only. No daemon, network calls or automatic Python fallback.
 - **Hooks fail open.** `inflight hook` always exits 0 and never blocks a tool.

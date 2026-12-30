@@ -2,7 +2,7 @@
 
 ## Native CLI
 
-From a checkout with Blood 0.0.26, Clang 16+, Make and SQLite development files:
+From a checkout with Blood 0.0.28, Clang 16+, Make and SQLite development files:
 
 ```sh
 make
