@@ -116,9 +116,21 @@ correction may contradict it.
 |---|---|
 | `steer ID 'Verify only'` | The creator or current owner appends a correction without replacing the next step. |
 | `delivered ID --if-revision N` | The owner confirms receipt of revision N. This does not clear corrections. |
-| `ack ID --through K --if-revision N` | The owner explicitly acknowledges corrections 1 through K at revision N. Use 0 for an assignment without corrections. |
+| `ack ID --through K --if-revision N` | The owner explicitly acknowledges corrections 1 through K at revision N. Use 0 for an assignment without corrections. Decide the recorded step as described below. |
 | `receipt ID --operation publish --outcome unknown --ref dispatch-17` | The owner references a dispatch whose outcome is uncertain. Check it before retrying. |
-| `receipt ID --operation publish --outcome verified --ref result-17` | The owner records the independent evidence they checked for that operation. Inflight does not execute or verify it. |
+| `receipt ID --operation publish --outcome verified --ref result-17` | The owner records the independent evidence they checked for that operation. Inflight does not execute or verify it. Decide the recorded step if the outcome was unknown. |
+
+While a correction or an unknown outcome is open, the recorded step may be
+wrong. Views label it `recorded step (unconfirmed)` or leave it out, and JSON
+reports `next_step_confirmed` as `false`. It is `true` when nothing is open
+and `null` when no step is recorded. `ack` and `receipt --outcome verified`
+ask the owner to decide when they close such an open point:
+
+- `--next STEP` replaces the recorded step. An empty step clears it.
+- `--keep-next` confirms that it still stands.
+
+Without one of these the command exits 2 and writes nothing. Items without
+a recorded step need no decision. See the [continuity rules](continuity.md).
 
 Every change advances the revision. Read it again after each write. A stale
 acknowledgement cannot clear a newer correction. `delivered` and `acknowledged`
@@ -163,9 +175,14 @@ Text fits 6,000 UTF-8 bytes. It reserves space for IDs, waits and pending
 corrections, labels other projects and uses spare space for complete actions.
 If even the IDs do not fit, it gives an omitted count and a recovery command.
 `show ID` retrieves one entry. `--json`
-returns `entries` and `omitted` without the text byte cap. Use
+returns `entries`, `omitted` and `damaged` without the text byte cap. Use
 `brief --all --json` for the complete open set. Done entries stay out.
 `--session ID` selects whose brief to read, not who can change the tracker.
+
+`damaged` counts open records that cannot be read. `inflight check` names
+them. Commands suggested in a brief include `--file PATH` when a shell
+without your settings would open another tracker. A missing or unreadable
+tracker exits 2.
 
 ### Handoff mode
 
@@ -220,7 +237,8 @@ without the text byte cap and returns `entries`,
 coverage in the same current/history tier sets `ambiguous` **before** queue
 ordering and `-n`, even for `-n 1`. Compare the candidates rather than
 assuming the first is correct. Repeat the query with `-n 0 --json` for all
-matches. An empty browse succeeds; a topic with no matches exits 1.
+matches. An empty browse succeeds; a topic with no matches exits 1. Without
+a tracker or an archived match, both exit 2.
 
 Each row separates the reason for its rank from the facts: owner and
 status, revision, wait, blocked count, pending texts (oldest first),
@@ -253,6 +271,8 @@ When the hooks deliver it (see also [modern integrations](integrations.md)):
 OMP, OpenCode and Hermes notify once when a previously nonempty brief
 successfully becomes empty. An error or timeout does not clear the last
 brief. This reports a change in scope or work, not proof of completion.
+A tracker that exists but cannot be read sends one notice in every harness,
+because it may hide assigned work.
 
 Hermes subagents (`platform=subagent`) and cron runs get no brief.
 `INFLIGHT_REINJECT=0` turns the Hermes delivery off.
@@ -282,7 +302,7 @@ exits 5.
 ### `inflight show <match> [--json]`
 
 `--json` includes `id`, `creator`, `owner`, `revision`, `updated`, `repo`,
-`project`, `summary`, `next_step`, `evidence`, `continuity`, `state`, `waiting`, `invalid`,
+`project`, `summary`, `next_step`, `next_step_confirmed`, `evidence`, `continuity`, `state`, `waiting`, `invalid`,
 `superseded_by` (direct successor), `entry` (original text) and `where`
 (tracker or archive filename).
 
@@ -364,7 +384,7 @@ environment: `--days`, `--stale-days`, `--done-grace-days`, `--max-bytes`,
 
 Lints the tracker and exits 1 if it finds anything. It checks for:
 
-- a missing `## Right now` section, or a duplicate one;
+- a duplicate `## Right now` section;
 - duplicate IDs, damaged work metadata and invalid lifecycle dates;
 - open legacy headlines over 5,000 bytes;
 - a file over the byte budget;
@@ -508,7 +528,7 @@ Nothing is imported until a plugin is enabled. Every change is logged to
 |---|---|---|
 | 0 | Success, or nothing to do. | all |
 | 1 | `check` found problems; `done`, `wait`, `show` or `log` matched no entry; `plugin enable` named a plugin that isn't installed. | `check`, `done`, `wait`, `show`, `log`, `plugin` |
-| 2 | `done`, `wait` or `show` matched more than one entry (the candidates are listed); the tracker is missing; the settings file is unreadable or in a non-standard layout; the command is unknown. | `done`, `sessions`, `adapter`, `inflight` |
+| 2 | `done`, `wait` or `show` matched more than one entry (the candidates are listed); the tracker is missing or cannot be read; `ack` or `receipt` left a recorded step undecided; the settings file is unreadable or in a non-standard layout; the command is unknown. | all except `hook` |
 | 3 | Retry if another writer held the lock or changed the file. If the native CLI cannot open the lock, check write access to the tracker directory and its `.lock` file. For `adapter install`, a managed setting blocks user hooks. | `init`, `add`, `update`, `handoff`, `release`, `claim`, `done`, `wait`, `trim`, `audit`, `adapter` |
 | 4 | `add` or `wait` refused text that would forge or corrupt an entry. | `add`, `wait` |
 | 5 | `add` or `wait` refused text that looks like a credential. | `add`, `wait` |

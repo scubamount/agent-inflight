@@ -171,9 +171,11 @@ priv fn inbox(o: Options, path: str, root: str) -> u8 needs { Native, std.sys.Fs
             if q.terms.is_empty() { return refuse(2, "expected search terms") }
         }
     }
+    if Native.stamp(path) != 0 && load(path).is_none() { return cannot_read(path) }
     let rows: Vec<InboxRow> = []
     let scan = inbox_sources(path, root, q, mut rows)?
     if scan != 0 { return scan }
+    if rows.is_empty() && Native.stamp(path) == 0 { return no_tracker(path) }
     // Urgency, ownership and recency order a tie but cannot disambiguate it.
     let ambiguous = !o.words.is_empty() && rows.len() > 1 &&
         rows[0].data.matched == rows[1].data.matched && rows[0].historical == rows[1].historical &&

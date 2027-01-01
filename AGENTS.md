@@ -30,7 +30,7 @@ shared Markdown tracker of in-flight agent work. It is not a pip package:
 | `skills/agent/inflight-tracker/SKILL.md` | The agent-facing skill |
 | `examples/backend-example/` | Worked backend plugin; CI installs it |
 | `tests/` | One file per area; `tests/e2e/` is manual only |
-| `docs/` | `reference.md` is the behavior spec for users |
+| `docs/` | `reference.md` is the behavior spec for users. `continuity.md` lists the handoff rules and the tests for each |
 
 ## Commands
 

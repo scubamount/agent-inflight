@@ -99,8 +99,9 @@ priv fn add_entry(o: Options, path: str, root: str) -> u8 needs { Native, std.sy
     defer Native.unlock(fd)
     for _ in 0..3 {
         let before = Native.stamp(path)
-        if before == std.u64.MAX { return refuse(2, "expected a regular tracker") }
-        let text = if before == 0 { "# Inflight\n\n## Right now\n" } else { std.sys.Fs.read_text(path)? }
+        if before == std.u64.MAX { return cannot_read(path) }
+        let data: Option<str> = if before == 0 { .Some("# Inflight\n\n## Right now\n") } else { try std.sys.Fs.read_text(path) }
+        let .Some(text) = data else { return cannot_read(path) }
         let j = parse_tracker(text)
         let id = new_id(path, text)?
         if id.is_empty() { return refuse(2, "could not allocate an entry id") }
@@ -163,10 +164,8 @@ priv fn assign_id(entry: str, id: str) -> str {
 
 priv fn edit_entry(o: Options, path: str, root: str) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let patch = Work {}
-    if o.cmd == "update" || o.cmd == "handoff" || o.cmd == "release" {
-        let rc = fields(o, mut patch)
-        if rc != 0 { return rc }
-    }
+    let rc = fields(o, mut patch)
+    if rc != 0 { return rc }
     let reason = ""
     if o.cmd == "wait" {
         let raw = word(o, 1)
@@ -174,7 +173,7 @@ priv fn edit_entry(o: Options, path: str, root: str) -> u8 needs { Native, std.s
         if !plain(raw) || forged("", reason) { return refuse(4, "invalid waiting text") }
         if secret(reason) { return refuse(5, "credential-like waiting text") }
     }
-    if Native.stamp(path) == 0 { return refuse(1, "tracker missing; run inflight init") }
+    if Native.stamp(path) == 0 { return no_tracker(path) }
     // Native.lock creates or chmods a sidecar, even for a read-only tracker.
     if has(o, "preflight") { return edit_snapshot(o, path, root, patch, reason)? }
     let fd = Native.lock(path, 250)
@@ -185,9 +184,8 @@ priv fn edit_entry(o: Options, path: str, root: str) -> u8 needs { Native, std.s
 
 priv fn edit_snapshot(o: Options, path: str, root: str, patch: Work, reason: str) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let before = Native.stamp(path)
-    if before == 0 || before == std.u64.MAX { return refuse(1, "tracker missing or not a regular file") }
-    let text = std.sys.Fs.read_text(path)?
-    let j = parse_tracker(text)
+    if before == 0 { return no_tracker(path) }
+    let .Some(j) = load(path) else { return cannot_read(path) }
     let query = word(o, 0)
     let hits = find_matches(j.entries, query, o.cmd)
     if hits.is_empty() {
@@ -236,8 +234,9 @@ priv fn edit_snapshot(o: Options, path: str, root: str, patch: Work, reason: str
         if !mine && !(o.cmd == "steer" && !sid.is_empty() && lineage(root, sid, false).contains(creator(entry))) {
             return refuse(1, "not your work; claim it first")
         }
-        let rc = change_continuity(o, w.revision, mut flow)
+        let rc = change_continuity(o, w, mut flow)
         if rc != 0 { return rc }
+        let _ = amend(o, patch, mut w)
         changed = write_continuity(write_work(entry, w, day), flow)
     } else if o.cmd == "done" || o.cmd == "wait" {
         if o.cmd == "done" {
@@ -262,7 +261,7 @@ priv fn edit_snapshot(o: Options, path: str, root: str, patch: Work, reason: str
             owner_changed = owner != sid
             w.owner = .Some(sid.clone())
             if entry_id(entry).is_empty() {
-                let id = new_id(path, text)?
+                let id = new_id(path, render(j))?
                 if id.is_empty() { return refuse(2, "could not allocate an entry id") }
                 changed = assign_id(entry, id)
             }

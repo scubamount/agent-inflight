@@ -94,7 +94,7 @@ The original creator stays `build-7`. `review-3` owns the same work, including i
 
 ### Correct a handoff
 
-The creator can send a correction after transfer: `inflight steer ID 'Verify only. Do not publish.'`. The owner reads `inflight pending ID --json` and acknowledges the sequence they actually read with `inflight ack ID --through SEQUENCE --if-revision N`. A transfer starts a new acknowledgement period. A brief does not count as an acknowledgement.
+The creator can send a correction after transfer: `inflight steer ID 'Verify only. Do not publish.'`. Until the owner answers it, every view marks the recorded next step as unconfirmed. The owner reads `inflight pending ID --json`, then acknowledges the sequence they actually read and replaces the step: `inflight ack ID --through SEQUENCE --if-revision N --next 'Verify only'`. Use `--keep-next` if the recorded step still stands. A transfer starts a new acknowledgement period. A brief does not count as an acknowledgement. The [continuity rules](docs/continuity.md) list what the next session can rely on.
 
 If a tool timed out, check the external operation before retrying. [Record a reference](docs/reference.md#corrections-and-receipts) with `--outcome unknown` until evidence confirms its result.
 

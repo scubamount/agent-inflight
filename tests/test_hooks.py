@@ -122,7 +122,7 @@ class HookProtocol(Home):
         for payload in ("", "[]", "{", '{"session_id":"s1"} trailing', '{"session_id":"../bad"}'):
             rc, out, err = cli(self.home, "hook", "brief", "--harness", "hermes", stdin=payload)
             self.assertEqual(rc, 0, err)
-            self.assertEqual(json.loads(out), {"status": "error", "context": ""})
+            self.assertEqual(json.loads(out), {"status": "error", "reason": "request", "context": ""})
         rc, out, err = cli(self.home, "hook", "brief", "--harness", "hermes", stdin='{"session_id":"s1"}')
         self.assertEqual(rc, 0, err)
         self.assertEqual(json.loads(out), {"status": "empty", "context": ""})

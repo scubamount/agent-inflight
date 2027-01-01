@@ -24,9 +24,9 @@ priv fn age(today: str, date: str) -> u64 {
     if delta > 0 { delta.to_u64() } else { 0 }
 }
 
-priv fn check_tracker(o: Options, path: str, text: str, j: Journal) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn check_tracker(o: Options, path: str, j: Journal) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let size = std.sys.Fs.read_text(path)?.len()
     let issues: Vec<str> = []
-    if !j.found { issues.push("no ## Right now section") }
     for line in j.after.lines() { if right(line) { issues.push("duplicate ## Right now section") } }
     let live = false
     for line in j.before.lines() {
@@ -50,9 +50,9 @@ priv fn check_tracker(o: Options, path: str, text: str, j: Journal) -> u8 needs 
         if w.revision == 0 && p.state != "done" { bytes += headline(e, w, p, "UNKNOWN").len() + 1 }
     }
     if bytes > 5000 { issues.push("legacy headlines exceed 5000 bytes") }
-    if text.len() > amount(o, "max-bytes", 64000) { issues.push("file over byte budget") }
+    if size > amount(o, "max-bytes", 64000) { issues.push("file over byte budget") }
     if Native.is_private(path) == 0 { issues.push("tracker is not private; use chmod 600") }
-    output("${j.entries.len()} entries, ${text.len()} bytes, $bytes legacy headline bytes")?
+    output("${j.entries.len()} entries, $size bytes, $bytes legacy headline bytes")?
     let config = audit_config(state_root())
     if !config.ignore_branches.is_empty() { output("note: audit.ignore_branches configured")? }
     if !config.ignore_repos.is_empty() { output("note: audit.ignore_repos configured")? }
@@ -95,12 +95,10 @@ priv fn sections(text: str, today: str, days: u64, mut archived: Vec<str>, first
     kept
 }
 
-priv fn trim(o: Options, path: str, root: str) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+priv fn trim(o: Options, path: str, root: str) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
     let before = Native.stamp(path)
     if before == 0 { return 0 }
-    if before == std.u64.MAX { return refuse(2, "expected a regular tracker") }
-    let raw = std.sys.Fs.read_text(path)?
-    let j = parse_tracker(raw)
+    let .Some(j) = load(path) else { return cannot_read(path) }
     let today = day_for(o)
     let stale = amount(o, "stale-days", 3)
     let paused = amount(o, "paused-days", 7)

@@ -151,9 +151,10 @@ priv fn describe(entry: str, w: Work, p: Record) -> std.json.ObjectBuilder needs
     obj.push("project", nullable(project(w.repo ?? "")))
     obj.push("updated", nullable(w.updated ?? ""))
     obj.push("summary", .Str(w.summary.clone()))
-    obj.push("next_step", .Str(w.next_step.clone()))
-    obj.push("evidence", std.json.Value.parse(std.json.encode(w.evidence)) ?? .Null)
     let flow = continuity(entry)
+    obj.push("next_step", .Str(w.next_step.clone()))
+    obj.push("next_step_confirmed", if w.next_step.is_empty() { .Null } else { .Bool(step_stands(flow)) })
+    obj.push("evidence", std.json.Value.parse(std.json.encode(w.evidence)) ?? .Null)
     if flow is .Some(info) {
         obj.push("continuity", std.json.Value.parse(std.json.encode(info)) ?? .Null)
     } else { obj.push("continuity", .Null) }
@@ -169,7 +170,10 @@ priv fn nullable(s: str) -> std.json.Value { if s.is_empty() { .Null } else { .S
 
 priv fn show_history(o: Options, path: str, j: Journal) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
     let records = history(path, j, word(o, 0))?
-    if records.is_empty() { return refuse(1, "no matching entry") }
+    if records.is_empty() {
+        if Native.stamp(path) == 0 { return no_tracker(path) }
+        return refuse(1, "no matching entry")
+    }
     if o.cmd == "show" && records[0].location == "tracker" {
         let id = entry_id(records[0].entry)
         let exact = !id.is_empty() && normalized(word(o, 0)) == id

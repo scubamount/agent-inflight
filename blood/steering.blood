@@ -78,6 +78,12 @@ priv fn unresolved(flow: Continuity) -> bool {
     false
 }
 
+// One rule for every view: a recorded step stands only while nothing open contradicts it.
+priv fn step_stands(flow: Option<Continuity>) -> bool {
+    if flow is .Some(known) { return !unresolved(known) }
+    false
+}
+
 priv fn continuity_note(flow: Continuity, compact: bool) -> str {
     let notes: Vec<str> = []
     let i = flow.corrections.len()
@@ -140,7 +146,8 @@ priv fn continuity_command(cmd: str) -> bool {
     cmd == "steer" || cmd == "ack" || cmd == "delivered" || cmd == "receipt"
 }
 
-priv fn change_continuity(o: Options, revision: u64, mut flow: Continuity) -> u8 needs { Native, std.sys.Env, std.sys.Stdio } {
+priv fn change_continuity(o: Options, w: Work, mut flow: Continuity) -> u8 needs { Native, std.sys.Env, std.sys.Stdio } {
+    let settles = false
     if o.cmd == "steer" {
         let raw = word(o, 1)
         if !plain(raw) || raw.trim().is_empty() { return refuse(4, "expected a nonempty, single-line correction") }
@@ -152,14 +159,22 @@ priv fn change_continuity(o: Options, revision: u64, mut flow: Continuity) -> u8
         let reference = val(o, "ref")
         if !valid_receipt(op, outcome, reference) { return refuse(2, "expected an operation key, unknown or verified outcome, and a single-line reference") }
         if secret(reference) || secret("$op=$reference") { return refuse(5, "credential-like receipt") }
+        if outcome == "verified" {
+            if flow.receipts.get_view(op) is .Some(r) { settles = r.outcome == "unknown" }
+        }
         flow.receipts.insert(op, Receipt { outcome, ref: reference.trim() })
     } else if o.cmd == "delivered" {
-        flow.delivered = revision
+        flow.delivered = w.revision
     } else {
         let through = amount(o, "through", 0)
         if through < flow.through || through > flow.corrections.len() { return refuse(1, "correction sequence out of range; inspect pending first") }
+        settles = through > flow.through
         flow.through = through
-        flow.acknowledged = revision
+        flow.acknowledged = w.revision
+    }
+    // The owner knows now whether the step still stands. A later reader can only guess.
+    if settles && !w.next_step.is_empty() && !has(o, "next") && !has(o, "keep-next") {
+        return refuse(2, "the recorded step is \"${clipped(w.next_step, 120)}\"; add --next STEP to replace it or --keep-next if it still stands")
     }
     0
 }

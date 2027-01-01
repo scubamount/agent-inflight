@@ -1,6 +1,28 @@
 # Changelog
 
-All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
+All notable changes. Versions follow [Semantic Versioning](https://semver.org/), except where an entry says that scripts need a change.
+
+## 3.1.0
+
+- Acknowledging a correction no longer brings back the step it replaced.
+  `ack`, and `receipt` when it settles an unknown outcome, now ask the owner:
+  `--next STEP` replaces the recorded step and `--keep-next` keeps it.
+  **Scripts that use these commands on an item with a recorded step need one
+  of the two.** Without it the command exits 2 and writes nothing.
+- `show`, `pending`, `sessions` and `brief` report `next_step_confirmed` in
+  JSON. Every text view marks a step in doubt or leaves it out.
+- A missing or unreadable tracker is no longer reported as no work. Commands
+  exit 2 and name the file. Connected agents get one notice when the tracker
+  cannot be read, and a brief counts damaged records.
+- Commands suggested in a brief open the tracker that the brief came from.
+- An `error` reply from `hook brief` gives its `reason`. One
+  [delivery table](tests/brief-delivery.json) tests the CLI and the OMP,
+  OpenCode and Hermes adapters. You can use it for your own adapter.
+- The [continuity rules](docs/continuity.md) list what the next session can
+  rely on, with the tests for each rule.
+
+3.0.0 and 3.1.0 can share a tracker. Update the CLI, adapters and skills
+together.
 
 ## 3.0.0
 

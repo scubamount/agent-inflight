@@ -44,6 +44,11 @@ priv fn home() -> str needs { std.sys.Env, std.sys.Fs } {
         let s = env(key)
         if !s.is_empty() { return s }
     }
+    usual_home()
+}
+
+// Where a shell with none of our variables looks.
+priv fn usual_home() -> str needs { std.sys.Env, std.sys.Fs } {
     let base = env("HOME")
     let h = "$base/.hermes"
     let a = "$base/.agent-inflight"
@@ -61,6 +66,55 @@ priv fn tracker_path() -> str needs { std.sys.Env, std.sys.Fs } {
     let file = env("INFLIGHT_FILE")
     if !file.is_empty() { return expand(file) }
     "${expand(home())}/inflight.md"
+}
+
+priv fn shown(path: str) -> str needs { Native, std.sys.Env } {
+    let full = real(path)
+    if path.starts_with("/") || full.is_empty() { full = path.clone() }
+    let base = env("HOME")
+    if base.is_empty() || !full.starts_with("$base/") { return full }
+    "~${full[base.len()..full.len()]}"
+}
+
+// --file expands a leading ~ itself, so quoting cannot break it.
+priv fn quoted(s: str) -> str {
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') { continue }
+        if !(b == '/' || b == '.' || b == '_' || b == '-' || b == '~') { return "'${s.replace("'", "'\\''")}'" }
+    }
+    s.clone()
+}
+
+// A reader may paste a hint into a shell that lacks the variables that chose this tracker.
+priv fn at(path: str) -> str needs { Native, std.sys.Env, std.sys.Fs } {
+    let usual = "${usual_home()}/inflight.md"
+    let target = real(usual)
+    if path == usual || (!target.is_empty() && real(path) == target) { return "" }
+    " --file ${quoted(shown(path))}"
+}
+
+// One state, one answer: nothing was read, so no command may report an empty result.
+priv fn no_tracker(path: str) -> u8 needs { Native, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    refuse(2, "no tracker at ${shown(path)}; run `inflight init${at(path)}`")
+}
+
+// .None: the file is there but holds no tracker that we can read.
+priv fn load(path: str) -> Option<Journal> needs { Native, std.sys.Fs } {
+    if Native.stamp(path) == std.u64.MAX { return .None }
+    let data: Option<str> = try std.sys.Fs.read_text(path)
+    let .Some(text) = data else { return .None }
+    let j = parse_tracker(text)
+    if j.found { .Some(j) } else { .None }
+}
+
+// The file may hide work, so this is not an empty result either.
+priv fn cannot_read(path: str) -> u8 needs { Native, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let why = if Native.stamp(path) == std.u64.MAX { "it is not a regular file" } else {
+        let data: Option<str> = try std.sys.Fs.read_text(path)
+        if data.is_some() { "it has no ## Right now section" } else { "check its permissions and that it is UTF-8 text" }
+    }
+    refuse(2, "cannot read a tracker at ${shown(path)}: $why")
 }
 
 priv fn state_root() -> str needs { std.sys.Env, std.sys.Fs } {

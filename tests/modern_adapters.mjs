@@ -32,18 +32,6 @@ async function refresh(prompt) {
     assert.match(responses.join(""), /Recheck artifact/);
     assert.equal(await prompt(), "");
 
-    for (const [reply, code] of [
-        ["", 0], ["{", 0], ['{"status":"error","context":"private"}', 0],
-        ['{"status":"ok","context":" "}', 0], ['{"status":"empty"}', 0], ['{"status":"empty","context":null}', 0],
-        ['{"status":"empty","context":"malformed"}', 0], ['{"status":"empty","context":""}', 1],
-    ]) {
-        process.env.TEST_REPLY = reply;
-        process.env.TEST_EXIT = String(code);
-        assert.equal(await prompt(), "");
-        delete process.env.TEST_REPLY;
-        delete process.env.TEST_EXIT;
-        assert.equal(await prompt(), "", "failed read must not forget the previous delivery");
-    }
     process.env.TEST_REPLY = '{"status":"empty","context":""}';
     const stale = prompt();
     await Promise.resolve(); // OpenCode awaits session readiness before spawning the CLI.
