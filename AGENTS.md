@@ -72,7 +72,7 @@ python3 tests/test_audit.py   # one area
 
 - `make check` and `make lint` exit 0.
 - `scripts/check-mac.sh` passes on a Mac before a merge. GitHub checks Linux
-  only, because it has no Macs free.
+  only, because it often has no Mac free.
 - Relative links in every Markdown file resolve
   (`tests/test_extending.py::DocPointers` checks this).
 - No tracker file (`inflight.md`) or archive is staged; `.gitignore` covers

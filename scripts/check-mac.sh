@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the macOS checks on this Mac. GitHub has no Macs free, so it checks Linux only.
+# Run the macOS checks on this Mac. GitHub often has no Mac free, so it checks Linux only.
 #
 #   scripts/check-mac.sh            test the last commit
 #   scripts/check-mac.sh --report   also show the result on GitHub for that commit

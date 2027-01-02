@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         # Keep both Ubuntu generations in the compatibility matrix.
-        # GitHub has no Macs free. scripts/check-mac.sh runs the macOS checks.
+        # GitHub often has no Mac free. scripts/check-mac.sh runs the macOS checks.
         os: [ubuntu-latest, ubuntu-24.04]
         python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
     steps:

@@ -50,7 +50,7 @@ the new session any hints. Record missing obligations, attempts to redo
 finished work and edits made against a live owner.
 
 GitHub runs `make check` for Python 3.9 to 3.13, `make check-blood` and
-`make lint`, all on Linux. It has no Macs free, so run the macOS checks on
+`make lint`, all on Linux. It often has no Mac free, so run the macOS checks on
 your own Mac before a merge:
 
 ```bash
