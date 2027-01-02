@@ -68,6 +68,7 @@ check: test eval
 	sh -n adapters/codex/inflight
 	sh -n adapters/omp/inflight
 	sh -n adapters/opencode/inflight
+	sh -n scripts/check-mac.sh
 	$(PY) -m py_compile adapters/hermes/plugin/__init__.py scripts/parser-parity.py scripts/bench-hooks.py \
 		examples/backend-example/src/inflight_backend_example/__init__.py
 

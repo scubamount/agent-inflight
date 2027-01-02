@@ -15,7 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         # Keep both Ubuntu generations in the compatibility matrix.
-        os: [ubuntu-latest, ubuntu-24.04, macos-latest]
+        # GitHub has no Macs free. scripts/check-mac.sh runs the macOS checks.
+        os: [ubuntu-latest, ubuntu-24.04]
         python: ["3.9", "3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,26 +37,14 @@ jobs:
         shell: bash
         working-directory: ${{ runner.temp }}
         run: |
-          case "$RUNNER_OS-$RUNNER_ARCH" in
-            Linux-X64) target=linux-x86_64; digest=6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b ;;
-            macOS-ARM64) target=macos-arm64; digest=67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1 ;;
-            *) echo "No pinned Blood toolchain for $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1 ;;
-          esac
-          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-$target.tar.gz" -o blood.tar.gz
-          echo "$digest  blood.tar.gz" | shasum -a 256 -c -
+          curl -fsSL https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-linux-x86_64.tar.gz -o blood.tar.gz
+          echo '6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b  blood.tar.gz' | shasum -a 256 -c -
           mkdir toolchain
           tar -xzf blood.tar.gz -C toolchain
           echo "$PWD/toolchain" >> "$GITHUB_PATH"
       # No ~/.hermes on the runner: proves the core works without Hermes.
       - name: make check
         run: make check PY=python
-      # Reuse the host build once. Blood's macOS job runs these via check-blood.
-      - name: Linux native recovery
-        if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.12'
-        run: |
-          python blood/test_cli.py
-          python blood/test_handoffs.py
-          make simulate PY=python
 
   lint:
     runs-on: ubuntu-latest
