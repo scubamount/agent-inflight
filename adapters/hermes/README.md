@@ -45,6 +45,7 @@ Look for `Status: enabled`. Start a fresh Hermes process for that profile. Check
   delegation. Subagents and cron jobs get no brief. `INFLIGHT_REINJECT=0`
   disables delivery. A missing tracker, invalid reply or two-second timeout
   leaves the turn unchanged and the next turn retries.
+  A tracker that exists but cannot be read sends one notice.
   A successful transition from a nonempty brief to an empty one sends
   one notice. An initially empty brief or another empty read stays silent.
 - **Read-only handoffs:** start Hermes with `INFLIGHT_MODE=handoff` to see

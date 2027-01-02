@@ -28,7 +28,7 @@ priv fn collision(root: str, sid: str, repo: str) -> str needs { Native, std.sys
         if rivals.len() == 3 { break }
     }
     if rivals.is_empty() { return "" }
-    "[inflight] another active session (${std.text.join(rivals, ", ")}) touched $repo in the last 15 min. Coordinate before editing the same files (inflight sessions)."
+    "[inflight] another active session (${std.text.join(rivals, ", ")}) touched $repo in the last 15 min. Coordinate before editing the same files"
 }
 
 priv fn hook_reply(harness: str, event: str, text: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
@@ -38,19 +38,30 @@ priv fn hook_reply(harness: str, event: str, text: str) needs { std.sys.Stdio } 
     output("{\"hookSpecificOutput\":{\"hookEventName\":\"$name\",\"additionalContext\":${std.json.encode(text)}}}")?
 }
 
-priv fn start_context(o: Options, path: str, root: str, reader: Reader) -> str needs { Native, std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
-    let stamp = Native.stamp(path)
-    if stamp == std.u64.MAX || stamp == 0 { return "" }
-    brief(o, parse_tracker(std.sys.Fs.read_text(path)?), root, reader)
+// A tracker nobody created hides nothing. One that cannot be read may hide assigned work.
+priv fn unreadable(path: str) -> str needs { Native, std.sys.Env } {
+    "[inflight] Cannot read the tracker at ${shown(path)}. You may have assigned work that is not shown here."
+}
+
+priv fn start_context(o: Options, path: str, root: str, reader: Reader) -> str needs { Native, std.sys.Fs, std.sys.Env } {
+    if Native.stamp(path) == 0 { return "" }
+    let .Some(j) = load(path) else { return unreadable(path) }
+    brief(o, j, root, reader)
+}
+
+priv fn reply(status: str, reason: str, context: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let why = if reason.is_empty() { "" } else { ",\"reason\":\"$reason\"" }
+    output("{\"status\":\"$status\"$why,\"context\":${std.json.encode(context)}}")?
 }
 
 // A refresh never starts a session, records a heartbeat or acknowledges receipt.
-priv fn refresh_context(o: Options, path: str, root: str, raw: str) -> Option<str> needs { Native, std.sys.Fs, std.sys.Env } {
+priv fn refresh(o: Options, path: str, root: str) needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let raw = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str() ?? ""
     let doc = std.json.Cursor.new(raw)
-    if (try doc.skip_value()).is_err() || !doc.at_end() { return .None }
+    let whole = (try doc.skip_value()).is_ok() && doc.at_end()
     let payload = std.json.Cursor.new(raw)
     let sid = payload.str_or("session_id", "") ?? ""
-    if !valid_sid(sid) || secret(sid) { return .None }
+    if !whole || !valid_sid(sid) || secret(sid) { reply("error", "request", "")?; return }
     let cwd = payload.str_or("cwd", "") ?? ""
     if !cwd.starts_with("/") || !plain(cwd) || secret(cwd) { cwd = "" }
     let source = payload.str_or("source", "refresh") ?? "refresh"
@@ -60,21 +71,10 @@ priv fn refresh_context(o: Options, path: str, root: str, raw: str) -> Option<st
         "startup" | "new" | "clear" => "session start",
         _ => "session brief",
     }
-    let stamp = Native.stamp(path)
-    if stamp == 0 || stamp == std.u64.MAX { return .None }
-    let data: Option<str> = try std.sys.Fs.read_text(path)
-    let .Some(text) = data else { return .None }
-    let j = parse_tracker(text)
-    if !j.found { return .None }
-    .Some(brief(o, j, root, Reader { sid, cwd, reason }))
-}
-
-priv fn refresh(o: Options, path: str, root: str) needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
-    let raw = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str() ?? ""
-    let result = refresh_context(o, path, root, raw)
-    let text = result ?? ""
-    let state = if result.is_none() { "error" } else if text.is_empty() { "empty" } else { "ok" }
-    output("{\"status\":\"$state\",\"context\":${std.json.encode(text)}}")?
+    if Native.stamp(path) == 0 { reply("error", "missing", "")?; return }
+    let .Some(j) = load(path) else { reply("error", "unreadable", unreadable(path))?; return }
+    let text = brief(o, j, root, Reader { sid, cwd, reason, at: at(path) })
+    reply(if text.is_empty() { "empty" } else { "ok" }, "", text)?
 }
 
 priv fn hook(o: Options, path: str, root: str) needs { Native, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
@@ -102,7 +102,7 @@ priv fn hook(o: Options, path: str, root: str) needs { Native, std.sys.Fs, std.s
     if !plain(harness) || secret(harness) { harness = "" }
     let reason = if source == "compact" { "compaction" } else if source == "resume" { "resume" } else { "session start" }
     if handoffs {
-        hook_reply(harness, event, start_context(o, path, root, Reader { sid, cwd, reason })?)?
+        hook_reply(harness, event, start_context(o, path, root, Reader { sid, cwd, reason, at: at(path) }))?
         return
     }
     if !std.sys.Fs.exists(root)? { std.sys.Fs.make_dir_all(root)? }
@@ -136,7 +136,10 @@ priv fn hook(o: Options, path: str, root: str) needs { Native, std.sys.Fs, std.s
                 if event == "pre-tool" {
                     if !rec.warned.contains(repo) {
                         warning = collision(root, sid, repo)
-                        if !warning.is_empty() { rec.warned.push(repo.clone()) }
+                        if !warning.is_empty() {
+                            warning.push(" (`inflight sessions${at(path)}`).")
+                            rec.warned.push(repo.clone())
+                        }
                     }
                 } else { rec.repos.insert(repo, now) }
             }
@@ -150,6 +153,6 @@ priv fn hook(o: Options, path: str, root: str) needs { Native, std.sys.Fs, std.s
     }
     if event == "session-start" {
         if source == "startup" || source == "new" || source == "clear" { startup_audit(path) }
-        hook_reply(harness, event, start_context(o, path, root, Reader { sid, cwd, reason })?)?
+        hook_reply(harness, event, start_context(o, path, root, Reader { sid, cwd, reason, at: at(path) }))?
     }
 }

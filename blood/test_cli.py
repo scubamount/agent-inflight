@@ -124,20 +124,22 @@ class Tracker(unittest.TestCase):
         saved = archive.read_bytes()
         stamp = archive.stat().st_mtime_ns
         self.path.unlink()
-        self.assertIn("no open work", self.cmd("inbox"))
-        self.inbox("marigold", rc=1)
+        for args in ((), ("marigold",), ("--json",)):
+            self.assertIn("no tracker at", self.invoke("inbox", *args, rc=2).stderr)
         (row,) = self.inbox("--history", "marigold")
         self.assertEqual((row["id"], row["state"], row["where"]), (key, "archived", name))
         self.assertEqual((archive.read_bytes(), archive.stat().st_mtime_ns), (saved, stamp))
         self.assertFalse(self.path.exists())
         index = self.inbox_cache()
-        self.inbox("marigold", rc=1)
+        self.invoke("inbox", "marigold", rc=2)
         self.assertIn(name, json.loads(index.read_text())["sources"])
         archive.unlink()
-        self.inbox("--history", "marigold", rc=1)
+        self.invoke("inbox", "--history", "marigold", rc=2)
         self.assertNotIn(name, json.loads(index.read_text())["sources"])
-        self.assertIn("no saved work", self.cmd("inbox", "--history"))
         self.assertFalse(self.path.exists())
+        self.cmd("init")
+        self.assertIn("no open work", self.cmd("inbox"))
+        self.assertIn("no saved work", self.cmd("inbox", "--history"))
 
     def test_inbox_history_suppresses_older_only_matches_even_on_warm_search(self):
         folder = self.root / "inflight-archive"
@@ -148,6 +150,7 @@ class Tracker(unittest.TestCase):
             "# Archived\n\n**2026-09-01 [session Old #aaaaaa] Draft** obsolete\n**2026-09-01 Untagged**\nsuperseded\n"
         )
         new.write_text(old.read_text().replace("obsolete", "revised").replace("superseded", "amended"))
+        self.cmd("init")
         for term in ("obsolete", "superseded", "obsolete"):
             self.inbox("--history", term, rc=1)
         self.assertEqual(self.inbox("--history", "revised")[0]["where"], new.name)
@@ -315,8 +318,8 @@ class Tracker(unittest.TestCase):
         self.assertNotIn("Publish artifacts", text)
         self.assertEqual(self.inbox(key)[0]["next_step"], "")
         self.assertEqual(self.show(key)["next_step"], "Publish artifacts")
-        self.cmd("ack", key, "--through", "2", "--if-revision", "3")
-        self.assertIn("next: Publish artifacts", self.cmd("inbox", key))
+        self.cmd("ack", key, "--through", "2", "--if-revision", "3", "--next", "Hold artifacts")
+        self.assertIn("next: Hold artifacts", self.cmd("inbox", key))
         self.cmd("receipt", key, "--operation", "upload", "--outcome", "unknown", "--ref", "attempt-1")
         self.assertEqual(self.inbox(key)[0]["next_step"], "")
         self.assertIn("unknown operations: upload", self.cmd("inbox", key))
@@ -417,7 +420,7 @@ class Tracker(unittest.TestCase):
         brief = python("brief", "--handoffs")
         self.assertIn("Do not publish.", brief)
         self.assertNotIn("Private notes", brief)
-        python("ack", key, "--through", "1", "--if-revision", "4")
+        python("ack", key, "--through", "1", "--if-revision", "4", "--keep-next")
         python("release", key, "--next", "verify", "--if-revision", "5")
         self.cmd("claim", key, "--if-revision", "6")
         item = self.show(key)
@@ -491,7 +494,7 @@ class Tracker(unittest.TestCase):
         def refresh():
             return json.loads(self.event("brief", source="refresh"))
 
-        self.assertEqual(refresh(), {"status": "error", "context": ""})
+        self.assertEqual(refresh(), {"status": "error", "reason": "missing", "context": ""})
         self.cmd("init")
         self.assertEqual(refresh(), {"status": "empty", "context": ""})
         key = self.add()

@@ -20,10 +20,10 @@ CODEX = ADAPTERS / "codex"
 class TypeScriptHost(unittest.TestCase):
     runtime = None
 
-    def javascript(self, host, **env):
+    def javascript(self, host, script="modern_adapters.mjs", **env):
         if self.runtime is None:
             type(self).runtime = self.find_runtime()
-        self.run_cmd([*self.runtime, str(ROOT / "tests" / "modern_adapters.mjs"), host], **env)
+        self.run_cmd([*self.runtime, str(ROOT / "tests" / script), host], **env)
 
     def find_runtime(self):
         for name in ("bun", "node"):
@@ -189,6 +189,11 @@ sys.exit(subprocess.run([cli, *sys.argv[1:]], input=json.dumps(p), text=True, ti
     def test_opencode_v1(self):
         self.javascript("v1")
         self.assertTrue(self.state("ses_alpha")["ended_at"])
+
+    def test_every_host_follows_the_delivery_table(self):
+        for host in ("omp", "opencode", "v1"):
+            with self.subTest(host=host):
+                self.javascript(host, "brief_delivery.mjs")
 
     def handoff_host(self, host, **env):
         for name, item in (("alpha", "aaaaaa"), ("beta", "bbbbbb")):

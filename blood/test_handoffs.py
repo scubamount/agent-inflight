@@ -51,6 +51,29 @@ class Handoffs(unittest.TestCase):
             self.assertEqual(result.stderr, b"")
         return result.stdout.decode("utf-8")
 
+    def refusal(self, *args, rc=2):
+        """Return what a refused command prints for the person, who must get no answer besides."""
+        result = subprocess.run(
+            [BIN, *args], cwd=self.tree / "src", env=self.env, capture_output=True, text=True, timeout=8
+        )
+        self.assertEqual(result.returncode, rc, (args, result.stdout, result.stderr))
+        if args != ("doctor",):  # It first names the file that it looks at.
+            self.assertEqual(result.stdout, "", args)
+        return result.stderr
+
+    def paste(self, text, command):
+        """Run a printed command in a shell that has none of our variables."""
+        commands = self.home / "bin"
+        if not commands.exists():
+            commands.mkdir()
+            (commands / "inflight").symlink_to(BIN)
+        printed = re.findall(rf"`({command}[^`]*)`", text)
+        self.assertTrue(printed, text)
+        plain = {"HOME": str(self.home), "PATH": f"{commands}:/usr/bin:/bin", "HERMES_ROOT": str(self.home)}
+        return subprocess.run(
+            ["/bin/sh", "-c", printed[0]], env=plain, cwd=self.tree, capture_output=True, text=True, timeout=8
+        )
+
     def entry(self, key, owner, repo=None, tail="", next_step="check CI"):
         fields = dict(owner=owner, revision=3, updated="2026-10-02", summary="review ready", next_step=next_step)
         if repo:
@@ -321,7 +344,7 @@ class Handoffs(unittest.TestCase):
         self.write(entry)
         self.cli("steer", "aaaaaa", "obsoleteinstruction")
         self.cli("steer", "aaaaaa", "freshinstruction")
-        self.cli("ack", "aaaaaa", "--through", "1", "--if-revision", "5")
+        self.cli("ack", "aaaaaa", "--through", "1", "--if-revision", "5", "--keep-next")
         self.cli("receipt", "aaaaaa", "--operation", "publish", "--outcome", "unknown", "--ref", "privateref")
         self.cli("receipt", "aaaaaa", "--operation", "resolvedop", "--outcome", "verified", "--ref", "verifiedref")
         for term, field in (
@@ -463,9 +486,211 @@ class Handoffs(unittest.TestCase):
             self.assertNotIn("send build 122", text)
         report = self.cli("done", "aaaaaa", "--preflight", "--if-revision", "5")
         self.assertLess(report.index("pending #2: stop shipment"), report.index("pending #1: send build 122"))
-        self.cli("ack", "aaaaaa", "--through", "2", "--if-revision", "5")
-        self.assertIn("next: publish build 417", self.cli("brief", "--handoffs"))
+        self.cli("ack", "aaaaaa", "--through", "2", "--if-revision", "5", "--next", "hold build 417")
+        self.assertIn("next: hold build 417", self.cli("brief", "--handoffs"))
         self.assertEqual(self.cli("done", "aaaaaa", "--preflight"), "done preflight: #aaaaaa r6: clean\n")
+
+    def test_closing_a_doubt_decides_the_step(self):
+        publish = ("receipt", "aaaaaa", "--operation", "publish", "--outcome")
+        doubts = {
+            "correction": (
+                ("steer", "aaaaaa", "stop shipment"),
+                ("ack", "aaaaaa", "--through", "1", "--if-revision", "4"),
+            ),
+            "outcome": ((*publish, "unknown", "--ref", "dispatch-17"), (*publish, "verified", "--ref", "result-17")),
+        }
+        choices = [
+            (("--next", "report build 417"), "next: report build 417"),
+            (("--keep-next",), "next: publish build 417"),
+            (("--next", ""), ""),
+        ]
+        for doubt, (opens, closes) in doubts.items():
+            for choice, shown in choices:
+                with self.subTest(doubt=doubt, choice=choice):
+                    self.write(self.entry("aaaaaa", "reader", next_step="publish build 417"))
+                    self.cli(*opens)
+                    before = self.tracker.read_bytes()
+                    self.cli(*closes, rc=2)
+                    self.cli(*closes, "--dry-run", rc=2)
+                    self.cli(*closes, "--next", "other", "--keep-next", rc=2)
+                    self.assertEqual(self.tracker.read_bytes(), before)
+                    self.cli(*closes, *choice)
+                    text = self.cli("brief", "--handoffs")
+                    self.assertIn("#aaaaaa r5 ", text)
+                    self.assertNotIn("unconfirmed", text)
+                    self.assertIn(shown, text)
+                    self.assertEqual("next:" in text, bool(shown))
+
+    def test_partial_acknowledgement_keeps_the_step_in_doubt(self):
+        self.write(self.entry("aaaaaa", "reader", next_step="publish build 417"))
+        self.cli("steer", "aaaaaa", "stop shipment")
+        self.cli("steer", "aaaaaa", "use label B")
+        # The next reader sees only the second correction, so the first needs its decision now.
+        self.cli("ack", "aaaaaa", "--through", "1", "--if-revision", "5", rc=2)
+        self.cli("ack", "aaaaaa", "--through", "1", "--if-revision", "5", "--next", "hold build 417")
+        text = self.cli("brief", "--handoffs")
+        self.assertIn("pending #2: use label B", text)
+        self.assertIn("recorded step (unconfirmed): hold build 417", text)
+
+    def test_no_decision_when_nothing_was_in_doubt(self):
+        self.write(self.entry("aaaaaa", "reader", next_step=""), self.entry("bbbbbb", "reader"))
+        self.cli("steer", "aaaaaa", "stop shipment")
+        self.cli("ack", "aaaaaa", "--through", "1", "--if-revision", "4")
+        self.cli("ack", "bbbbbb", "--through", "0", "--if-revision", "3")
+        self.cli("receipt", "bbbbbb", "--operation", "tests", "--outcome", "verified", "--ref", "run-9")
+        self.assertIn("next: check CI", self.cli("brief", "--handoffs"))
+
+    def test_every_view_agrees_about_a_doubtful_step(self):
+        self.write(self.entry("aaaaaa", "reader", next_step="publish build 417"))
+
+        def confirmed():
+            records = [json.loads(self.cli(command, "aaaaaa", "--json")) for command in ("show", "pending")]
+            records += json.loads(self.cli("sessions", "--json"))["entries"]
+            return [r["next_step_confirmed"] for r in (*records, *self.rows("--handoffs"), *self.rows("--all"))]
+
+        self.assertEqual(confirmed(), [True] * 5)
+        self.cli("steer", "aaaaaa", "stop shipment")
+        self.assertEqual(confirmed(), [False] * 5)
+        for command in ("sessions", "brief", "inbox"):
+            with self.subTest(command=command):
+                self.assertNotIn("next: publish", self.cli(command))
+        self.cli("update", "aaaaaa", "--next", "")
+        self.assertEqual(confirmed(), [None] * 5)
+
+    def test_hints_open_the_tracker_they_came_from(self):
+        usual = self.home / ".agent-inflight" / "inflight.md"
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        places = [
+            usual,
+            self.home / "second" / "inflight.md",
+            self.home / "it's here" / "my work.md",
+            Path(outside.name) / "t.md",
+        ]
+        for key in ("INFLIGHT_HOME", "HERMES_HOME"):
+            del self.env[key]
+        for number, place in enumerate(places):
+            with self.subTest(place=place.name):
+                place.parent.mkdir(exist_ok=True)
+                self.tracker = place
+                key = f"{number:06x}"
+                self.write(self.entry(key, None, self.tree), self.entry("ffffff", "other", self.other))
+                self.env["INFLIGHT_FILE"] = str(place)
+                hints = []
+                for args in [("--handoffs",), ()]:
+                    text = self.cli("brief", *args)
+                    self.assertNotIn(str(self.home), text)
+                    hints += re.findall(r"`(inflight [^`]+)`", text)
+                self.assertEqual(len(hints), 4, hints)
+                self.assertEqual(any("--file" in hint for hint in hints), place != usual)
+                for hint in hints:
+                    found = self.paste(f"`{hint.replace(' ID ', f' {key} ')}`", "inflight")
+                    self.assertEqual((found.returncode, found.stderr), (0, ""), hint)
+                    self.assertIn(key, found.stdout, hint)
+
+    def test_repair_commands_work_as_printed(self):
+        self.tracker = self.home / "it's here" / "my work.md"
+        self.tracker.parent.mkdir()
+        self.env["INFLIGHT_FILE"] = str(self.tracker)
+
+        created = self.paste(self.refusal("brief"), "inflight init")
+        self.assertEqual((created.returncode, created.stderr), (0, ""))
+        self.assertEqual(self.cli("inbox"), "no open work\n")
+
+        self.tracker.chmod(0o644)
+        closed = self.paste(self.refusal("doctor", rc=1), "chmod")
+        self.assertEqual((closed.returncode, closed.stderr), (0, ""))
+        self.cli("doctor")
+
+        self.write(self.entry("aaaaaa", "reader").replace('"revision": 3', '"revision": "3"'))
+        found = self.paste(self.cli("brief", "--handoffs"), "inflight check")
+        self.assertIn("#aaaaaa: invalid inflight: metadata", found.stdout)
+
+        self.write(self.entry("bbbbbb", "rival", self.other))
+
+        def touch(sid, event):
+            data = json.dumps({"session_id": sid, "cwd": str(self.other)}).encode()
+            return self.cli("hook", event, "--harness", "generic", data=data)
+
+        touch("rival", "post-tool")
+        listed = self.paste(touch("reader", "pre-tool"), "inflight sessions")
+        self.assertEqual((listed.returncode, listed.stderr), (0, ""))
+        self.assertIn("#bbbbbb", listed.stdout)
+
+    def test_missing_and_unreadable_are_not_empty(self):
+        request = json.dumps({"session_id": "reader", "cwd": str(self.tree)}).encode()
+        # The table that every adapter is tested with must hold what this CLI really says.
+        table = json.loads((BIN.parents[1] / "tests/brief-delivery.json").read_text(encoding="utf-8"))
+        replies = {step["state"]: step.get("reply") for step in table["steps"]}
+
+        def ask():
+            return json.loads(self.cli("hook", "brief", mode="handoff", data=request))
+
+        def start(harness):
+            return self.cli("hook", "session-start", "--harness", harness, mode="handoff", data=request)
+
+        reads = [
+            ("brief", "--handoffs"),
+            ("brief", "--json"),
+            ("inbox",),
+            ("inbox", "--history", "review"),
+            ("sessions",),
+            ("log",),
+            ("show", "aaaaaa"),
+            ("pending", "aaaaaa"),
+            ("update", "aaaaaa", "--next", "check CI"),
+            ("done", "aaaaaa", "--preflight"),
+            ("check",),
+            ("doctor",),
+        ]
+        self.write()
+        self.assertEqual(ask(), replies["no work for this session"])
+        self.assertEqual(self.cli("brief", "--handoffs"), "no matching handoffs\n")
+        self.tracker.unlink()
+        self.assertEqual(ask(), replies["no tracker yet"])
+        self.assertEqual(start("generic"), "")
+        for args in reads:
+            with self.subTest("missing", args=args):
+                self.assertIn("no tracker at ~/inflight.md", self.refusal(*args))
+
+        def folder():
+            self.tracker.unlink()
+            self.tracker.mkdir()
+
+        broken = {
+            "another file": lambda: self.tracker.write_text("# Notes\n"),
+            "not text": lambda: self.tracker.write_bytes(b"## Right now\n\xff\xfe"),
+            "folder": folder,
+        }
+        for name, damage in broken.items():
+            with self.subTest(name):
+                damage()
+                reply = ask()
+                self.assertEqual(reply, replies["tracker unreadable"])
+                notice = reply["context"]
+                for harness in ("generic", "codex"):  # The Codex bridge adds its own envelope.
+                    self.assertEqual(start(harness), notice + "\n")
+                self.assertEqual(json.loads(start("claude-code"))["hookSpecificOutput"]["additionalContext"], notice)
+            # Without a tracker, trim has nothing to do and add creates one. Here both must stop.
+            writes = [("trim",), ("trim", "--apply")]
+            if name != "another file":  # add starts the section in a text file that has none.
+                writes.append(("add", "Review release"))
+            for args in [*reads, *writes]:
+                with self.subTest(name, args=args):
+                    self.assertIn("cannot read a tracker at ~/inflight.md: ", self.refusal(*args))
+        self.assertEqual(json.loads(self.cli("hook", "brief", data=b"{")), replies["request refused"])
+
+    def test_damaged_record_is_counted_not_hidden(self):
+        damaged = self.entry("aaaaaa", "reader").replace('"revision": 3', '"revision": "3"')
+        self.write(
+            damaged, self.entry("bbbbbb", "reader"), damaged.replace("aaaaaa", "cccccc") + "status: done 2026-10-02"
+        )
+        for args in [("--handoffs",), ("--handoffs", "--session", "stranger")]:
+            with self.subTest(args=args):
+                self.assertIn("1 damaged record not shown", self.cli("brief", *args))
+                self.assertEqual(json.loads(self.cli("brief", *args, "--json"))["damaged"], 1)
+        self.write(self.entry("bbbbbb", "reader"))
+        self.assertNotIn("damaged", self.cli("brief", "--handoffs"))
 
     def test_full_action_and_checkout_without_metadata(self):
         step = "verify " + "界" * 125 + " then obtain final approval"
@@ -564,7 +789,7 @@ class Handoffs(unittest.TestCase):
         self.assertEqual(self.tracker.read_bytes(), before)
         self.assertFalse((self.home / "inflight-state").exists())
 
-    def test_hook_errors_are_silent_and_leave_no_state(self):
+    def test_bad_events_are_silent_and_leave_no_state(self):
         def start(data):
             self.assertEqual(self.cli("hook", "session-start", data=data, mode="handoff"), "")
 
@@ -573,7 +798,7 @@ class Handoffs(unittest.TestCase):
         for data in (b"{", b"\xff", b'{"session_id":"../bad"}', b"{} trailing"):
             start(data)
         self.tracker.write_bytes(b"\xff")
-        start(b'{"session_id":"reader"}')
+        self.cli("hook", "session-start", data=b'{"session_id":"reader"}', mode="handoff")
         self.assertEqual({p.name for p in self.home.iterdir()}, {"project", "other", "linked", "inflight.md"})
 
 

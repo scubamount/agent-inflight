@@ -5,7 +5,7 @@ unavailable() {
     case "${1:-}" in
         hook)
             if [ "${2:-}" = brief ]; then
-                echo '{"status":"error","context":""}'
+                echo '{"status":"error","reason":"unavailable","context":""}'
             fi
             exit 0 ;;
         codex-hook) exit 0 ;;
@@ -67,7 +67,7 @@ installed() {
 }
 
 upgrade() {
-    echo "inflight: $native lacks $requested; run make build for Inflight 3.0.0 or set INFLIGHT_NATIVE to a current build" >&2
+    echo "inflight: $native lacks $requested; run make build in a current checkout or set INFLIGHT_NATIVE to a current build" >&2
 }
 
 native=${INFLIGHT_NATIVE:-}

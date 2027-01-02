@@ -412,7 +412,7 @@ class Brief(unittest.TestCase):
         self.assertEqual(run(self.home, "brief", sid="ME"), (0, ""))
         rc, out = run(self.home, "brief", "--json", sid="ME")
         self.assertEqual(rc, 0, out)
-        self.assertEqual(json.loads(out), {"entries": [], "omitted": 0})
+        self.assertEqual(json.loads(out), {"entries": [], "omitted": 0, "damaged": 0})
 
     def test_trim_holds_headlines_to_brief_budget(self):
         from agent_inflight import brief, core, trim

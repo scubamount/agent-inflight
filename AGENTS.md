@@ -30,7 +30,7 @@ shared Markdown tracker of in-flight agent work. It is not a pip package:
 | `skills/agent/inflight-tracker/SKILL.md` | The agent-facing skill |
 | `examples/backend-example/` | Worked backend plugin; CI installs it |
 | `tests/` | One file per area; `tests/e2e/` is manual only |
-| `docs/` | `reference.md` is the behavior spec for users |
+| `docs/` | `reference.md` is the behavior spec for users. `continuity.md` lists the handoff rules and the tests for each |
 
 ## Commands
 
@@ -71,6 +71,8 @@ python3 tests/test_audit.py   # one area
 ## Done when
 
 - `make check` and `make lint` exit 0.
+- `scripts/check-mac.sh` passes on a Mac before a merge. GitHub checks Linux
+  only, because it often has no Mac free.
 - Relative links in every Markdown file resolve
   (`tests/test_extending.py::DocPointers` checks this).
 - No tracker file (`inflight.md`) or archive is staged; `.gitignore` covers
