@@ -364,12 +364,39 @@ class Reinject(TmpHome):
         with patch.object(subprocess, "run", side_effect=overlap):
             self.assertIsNone(self.turn("TIP", []))
         self.assertEqual(newer, [{"context": "changed assignment"}])
-        for invalid in (reply("empty", "wrong"), reply("empty", None), reply("error", ""), reply("ok", "")):
-            with patch.object(subprocess, "run", return_value=invalid):
-                self.assertIsNone(self.turn("TIP", []))
         with patch.object(subprocess, "run", return_value=reply("empty", "")):
             self.assertEqual(self.turn("TIP", []), {"context": NOTICE})
             self.assertIsNone(self.turn("TIP", []))
+
+    def test_hermes_follows_the_delivery_table(self):
+        steps = json.loads((ROOT / "tests/brief-delivery.json").read_text(encoding="utf-8"))["steps"]
+
+        def answers(step):
+            code = step.get("exit", 0)
+            stdout = step["stdout"] if "stdout" in step else json.dumps(step["reply"])
+
+            def run(command, *, check=False, **_):
+                if check and code:
+                    raise subprocess.CalledProcessError(code, command)
+                return subprocess.CompletedProcess(command, code, stdout)
+
+            return run
+
+        # A restarted Hermes knows only its history, and must still give the same answers.
+        for restarts in (False, True):
+            self.p = load_plugin()
+            history = []
+            for step in steps:
+                with self.subTest(step["state"], restarts=restarts):
+                    if restarts:
+                        self.p = load_plugin()
+                    if step.get("compacted"):
+                        history.append({"role": "user", "content": LCM})
+                    with patch.object(subprocess, "run", side_effect=answers(step)):
+                        given = (self.turn("TIP", history) or {}).get("context")
+                    self.assertEqual(given, step["gives"])
+                    if given:
+                        history.append({"role": "user", "content": "go", "api_content": "go\n\n" + given})
 
     def test_first_turn_gets_brief_once(self):
         ctx = self.turn("TIP", [], first=True)["context"]

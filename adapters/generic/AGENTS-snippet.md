@@ -22,8 +22,9 @@ A shared file lists what is open across all my agent sessions. Run
   Use `inflight handoff ID --to SESSION` or `inflight release ID` for transfer.
   `inflight wait ID "reason"` notes a blocker. `inflight done ID` closes it.
 - Read `inflight pending ID --json` before acting. Acknowledge only the corrections
-  read with `inflight ack ID --through K --if-revision N`. Verify an unknown
-  operation at its source before retrying it.
+  read with `inflight ack ID --through K --if-revision N --next "action"`, or use
+  `--keep-next` if the recorded step still stands. Verify an unknown operation
+  at its source before retrying it.
 - Before closing, read `inflight done ID --preflight --if-revision N`.
   It writes nothing. Exit 0 can still include unresolved work.
 - Never put secrets, customer data, or HR data in an entry.

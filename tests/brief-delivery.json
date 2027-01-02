@@ -1,0 +1,32 @@
+{
+  "about": "What an adapter gives the agent for each reply to `inflight hook brief`. Run the steps in order in one session. `gives` is the exact text, or null for nothing.",
+  "steps": [
+    {"state": "no tracker yet", "reply": {"status": "error", "reason": "missing", "context": ""}, "gives": null},
+    {"state": "no work for this session", "reply": {"status": "empty", "context": ""}, "gives": null},
+    {"state": "work assigned", "reply": {"status": "ok", "context": "[inflight brief: session brief]\n#aaaaaa r1"}, "gives": "[inflight brief: session brief]\n#aaaaaa r1"},
+    {"state": "nothing changed", "reply": {"status": "ok", "context": "[inflight brief: session brief]\n#aaaaaa r1"}, "gives": null},
+
+    {"state": "request refused", "reply": {"status": "error", "reason": "request", "context": ""}, "gives": null},
+    {"state": "core not installed", "reply": {"status": "error", "reason": "unavailable", "context": ""}, "gives": null},
+    {"state": "error without a reason", "reply": {"status": "error", "context": "private"}, "gives": null},
+    {"state": "unknown status", "reply": {"status": "later", "context": "text"}, "gives": null},
+    {"state": "blank brief", "reply": {"status": "ok", "context": " "}, "gives": null},
+    {"state": "empty with text", "reply": {"status": "empty", "context": "text"}, "gives": null},
+    {"state": "empty without context", "reply": {"status": "empty"}, "gives": null},
+    {"state": "context is not text", "reply": {"status": "empty", "context": null}, "gives": null},
+    {"state": "reply is not an object", "stdout": "null", "gives": null},
+    {"state": "reply cut off", "stdout": "{", "gives": null},
+    {"state": "no reply", "stdout": "", "gives": null},
+    {"state": "command failed", "reply": {"status": "empty", "context": ""}, "exit": 1, "gives": null},
+    {"state": "nothing changed after those failures", "reply": {"status": "ok", "context": "[inflight brief: session brief]\n#aaaaaa r1"}, "gives": null},
+
+    {"state": "tracker unreadable", "reply": {"status": "error", "reason": "unreadable", "context": "[inflight] Cannot read the tracker at ~/inflight.md. You may have assigned work that is not shown here."}, "gives": "[inflight] Cannot read the tracker at ~/inflight.md. You may have assigned work that is not shown here."},
+    {"state": "still unreadable", "reply": {"status": "error", "reason": "unreadable", "context": "[inflight] Cannot read the tracker at ~/inflight.md. You may have assigned work that is not shown here."}, "gives": null},
+    {"state": "readable again", "reply": {"status": "ok", "context": "[inflight brief: session brief]\n#aaaaaa r1"}, "gives": "[inflight brief: session brief]\n#aaaaaa r1"},
+
+    {"state": "work changed", "reply": {"status": "ok", "context": "[inflight brief: session brief]\n#aaaaaa r2"}, "gives": "[inflight brief: session brief]\n#aaaaaa r2"},
+    {"state": "conversation compacted", "compacted": true, "reply": {"status": "ok", "context": "[inflight brief: session brief]\n#aaaaaa r2"}, "gives": "[inflight brief: session brief]\n#aaaaaa r2"},
+    {"state": "work gone", "reply": {"status": "empty", "context": ""}, "gives": "[inflight] No brief for this session now. Recheck the tracker and owner before acting on earlier assignments."},
+    {"state": "still gone", "reply": {"status": "empty", "context": ""}, "gives": null}
+  ]
+}

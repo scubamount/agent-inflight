@@ -12,7 +12,7 @@ inflight hook <event>   < one JSON object on stdin
 
 - **Exit status is always 0.** In Claude Code, exit 2 from a `PreToolUse` hook blocks the tool. Invalid lifecycle events fail open without context. A read-only `brief` request instead returns a delivery status.
 - **Unknown fields are ignored.** Fields may be added in later versions without bumping the protocol version. Removing or changing a field bumps it.
-- **Lifecycle stdout is context or nothing.** Only `session-start` (the brief, when anything is open) and `pre-tool` (on a collision) emit context. `brief` returns JSON for the adapter, not the model.
+- **Lifecycle stdout is context or nothing.** Only `session-start` (the brief when anything is open, or a notice when the tracker cannot be read) and `pre-tool` (on a collision) emit context. `brief` returns JSON for the adapter, not the model.
 - **`args` (tool arguments) is accepted and never read, stored or logged.**
 - **`session_id`** should be the actual harness session. If omitted, the CLI uses its [environment lookup](reference.md#configuration). It must match `^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`, with no `..`. Invalid IDs are refused and never used as file names.
 
@@ -30,9 +30,21 @@ inflight hook <event>   < one JSON object on stdin
 
 ## Prompt-time refresh
 
-Send `{"session_id":"reader","cwd":"/work/project","source":"refresh"}` to `inflight hook brief --harness NAME` just before delivery. It reads the tracker without changing activity or running an audit. A successful response is `{"status":"ok","context":"..."}`. `empty` means a valid tracker has no matching context. `error` means the request or tracker was unavailable or unreadable. Both use an empty `context` string.
+Send `{"session_id":"reader","cwd":"/work/project","source":"refresh"}` to `inflight hook brief --harness NAME` just before delivery. It reads the tracker without changing activity or running an audit. The reply is one JSON object with `status` and `context`. From 3.1, an `error` also has a `reason`.
 
-Compare successful context per session, not across tabs. After a nonempty brief, notify the model once on `empty` that the previous brief no longer applies. Initial or repeated empty reads stay silent. Preserve the last successful state on `error`, malformed output or timeout and try again on the next prompt. Reset after compaction. A rendered response is not proof the host delivered it or the owner acknowledged it.
+| Reply | Meaning | Give the agent |
+|---|---|---|
+| `ok` | `context` is the brief. | `context`, if it differs from the last text you gave |
+| `empty` | The tracker was read. It has nothing for this session. | One notice that the earlier brief no longer applies, if you gave one |
+| `error`, `unreadable` | The tracker exists but cannot be read, so it may hide assigned work. `context` is a notice. | `context`, like a brief |
+| `error`, `missing` | No tracker exists yet. | Nothing |
+| `error`, `request` | The event was not valid JSON or had no valid session ID. | Nothing |
+| `error`, `unavailable` | The launcher found no native CLI. | Nothing |
+| Any other reply, a failed command or a timeout | Unknown | Nothing |
+
+When you give nothing, keep the last text and try again at the next prompt. Compare per session, not across tabs. Forget the last text when the host compacts the conversation. A rendered reply is not proof that the host delivered it or that the owner acknowledged it.
+
+[`tests/brief-delivery.json`](../tests/brief-delivery.json) holds these rules as a list of replies with the exact text for the agent. The CLI and the OMP, OpenCode and Hermes adapters are tested against it. To test your own adapter, run the steps in order in one session, or add a host to [`tests/brief_delivery.mjs`](../tests/brief_delivery.mjs).
 
 ## Handoff mode (native CLI)
 

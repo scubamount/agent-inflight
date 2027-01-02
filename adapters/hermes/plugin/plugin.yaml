@@ -1,5 +1,5 @@
 name: agent-inflight
-version: "3.0.0"
+version: "3.1.0"
 description: "Delivers native inflight briefs on session start, changes, resume and compaction. INFLIGHT_REINJECT=0 disables delivery. Full mode tags hand-edited entries and warns about lint findings and concurrent edits. INFLIGHT_MODE=handoff keeps hooks read-only. Fails open."
 author: "scubamount"
 license: "Apache-2.0"

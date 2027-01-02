@@ -36,9 +36,11 @@ export class Brief {
         const raw = await hook(harness, "brief", sid, cwd, { source: "refresh" }, executable);
         if (!raw) return;
         try {
-            const { status, context } = JSON.parse(raw);
+            const { status, reason, context } = JSON.parse(raw);
             if (typeof context !== "string") return;
-            if (status === "empty" ? context !== "" : status !== "ok" || !context.trim()) return;
+            // An unreadable tracker may hide assigned work, so its notice is delivered like a brief.
+            const shown = status === "ok" || (status === "error" && reason === "unreadable");
+            if (status === "empty" ? context !== "" : !shown || !context.trim()) return;
             return { request, context };
         } catch {
             return;

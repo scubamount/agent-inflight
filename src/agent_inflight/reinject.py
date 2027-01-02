@@ -11,7 +11,10 @@ COMPACTION_RE = re.compile(
     r"|\[CONTEXT COMPACTION"  # built-in compressor
     r"|\[CONTEXT SUMMARY\]:"
 )  # legacy prefix
-BRIEF_RE = re.compile(r"(\[inflight\] |\[inflight brief: )(?:session start|resume|compaction|session brief)(?=[:\]])")
+BRIEF_RE = re.compile(
+    r"(\[inflight\] |\[inflight brief: )"
+    r"(?:(?:session start|resume|compaction|session brief)(?=[:\]])|(?=Cannot read the tracker at ))"
+)
 EMPTY_NOTICE = (
     "[inflight] No brief for this session now. Recheck the tracker and owner before acting on earlier assignments."
 )

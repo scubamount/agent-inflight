@@ -395,7 +395,9 @@ def _native_brief(session_id: str, cwd: str, source: str) -> Optional[str]:
     context = reply.get("context")
     if reply.get("status") == "empty" and context == "":
         return ""
-    if reply.get("status") == "ok" and isinstance(context, str) and context.strip():
+    # An unreadable tracker may hide assigned work, so its notice is delivered like a brief.
+    shown = reply.get("status") == "ok" or (reply.get("status"), reply.get("reason")) == ("error", "unreadable")
+    if shown and isinstance(context, str) and context.strip():
         return context
     return None
 

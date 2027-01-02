@@ -41,7 +41,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     except OSError as exc:
         print(f"inflight: cannot start native launcher: {exc}", file=sys.stderr)
         if args[:2] == ["hook", "brief"]:
-            print('{"status":"error","context":""}')
+            print('{"status":"error","reason":"unavailable","context":""}')
         return 0 if cmd in ("hook", "codex-hook") else 1
 
 

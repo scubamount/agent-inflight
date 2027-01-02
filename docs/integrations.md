@@ -4,7 +4,7 @@ Choose one integration per host. Start with the native [Claude Code](../adapters
 
 [Install the native CLI](install.md#native-cli) first. Verify `inflight --version` reports Blood in the host's environment. The manual adapters below run `inflight` from PATH using the [hook protocol](hook-protocol.md). Keep the checkout intact: both TypeScript adapters use the same subprocess helper. Neither requires npm packages in the checkout. The [Hermes plugin](../adapters/hermes/README.md) uses Python to deliver the native brief.
 
-OMP, OpenCode and Hermes send one notice when a previously nonempty brief becomes empty. Initial and repeated empty reads are silent. A timeout or error is not an empty result. Use `inflight inbox` on request for other projects, not as a prompt hook.
+OMP, OpenCode and Hermes send one notice when a previously nonempty brief becomes empty. Initial and repeated empty reads are silent. A timeout or error is not an empty result. A tracker that cannot be read sends a notice of its own. Use `inflight inbox` on request for other projects, not as a prompt hook.
 
 Start in a throwaway checkout. Run `inflight me` inside the agent's shell and compare it with the session reported by `inflight sessions` after an `add`. Check `inflight path` in both harnesses; it must be the same file for a handoff. Never set one global `INFLIGHT_SESSION_ID` for all agents.
 

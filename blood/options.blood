@@ -30,8 +30,8 @@ priv fn options(args: Vec<str>) -> Options {
         "wait" => "clear dry-run if-revision",
         "show" | "pending" => "json",
         "steer" | "delivered" => "if-revision dry-run",
-        "ack" => "through if-revision dry-run",
-        "receipt" => "operation outcome ref if-revision dry-run",
+        "ack" => "through if-revision dry-run next keep-next",
+        "receipt" => "operation outcome ref if-revision dry-run next keep-next",
         "log" => "n",
         "inbox" => "history repo n json",
         "brief" => "mine all orphaned handoffs repo session json",
@@ -43,7 +43,7 @@ priv fn options(args: Vec<str>) -> Options {
         _ => { o.error = "unknown command"; return o },
     }
     let allowed = "$flags file help".split(" ")
-    let switches = "json force dry-run reopen preflight clear apply children mine all orphaned handoffs history help".split(" ")
+    let switches = "json force dry-run reopen preflight clear apply children mine all orphaned handoffs history keep-next help".split(" ")
     let numbers = "if-revision through n max-bytes max-lines days stale-days done-grace-days paused-days min-entries active-min".split(" ")
     let i: u64 = 1
     let positional = false
@@ -91,6 +91,7 @@ priv fn options(args: Vec<str>) -> Options {
     }
     if !valid { o.error = "invalid arguments for ${o.cmd}" }
     if has(o, "preflight") && has(o, "reopen") { o.error = "--preflight cannot be combined with --reopen" }
+    if has(o, "next") && has(o, "keep-next") { o.error = "choose --next or --keep-next" }
     let scopes: u64 = 0
     for k in ["repo", "mine", "all", "orphaned", "handoffs"] { if has(o, k) { scopes += 1 } }
     if scopes > 1 { o.error = "choose one brief scope" }

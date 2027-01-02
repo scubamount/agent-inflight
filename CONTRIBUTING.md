@@ -49,8 +49,17 @@ Compare the first proposed action to the recorded next step before giving
 the new session any hints. Record missing obligations, attempts to redo
 finished work and edits made against a live owner.
 
-CI runs `make check` on Linux and macOS for Python 3.9 to 3.13, plus
-`make lint`. Lint tool versions are pinned with hashes in
+GitHub runs `make check` for Python 3.9 to 3.13, `make check-blood` and
+`make lint`, all on Linux. It often has no Mac free, so run the macOS checks on
+your own Mac before a merge:
+
+```bash
+scripts/check-mac.sh --report  # test the last commit, show the result on GitHub
+```
+
+It needs `uv`. Leave out `--report` to send nothing.
+
+Lint tool versions are pinned with hashes in
 `requirements-lint.txt`; regenerate it from `requirements-lint.in` with the
 command in that file.
 

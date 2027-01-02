@@ -22,6 +22,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "blood" / "inflight"
 LEGACY = ROOT / "tests" / "reference_cli.py"
+# Every variable that tells the CLI who is acting. The last serves hosts that set none of the others.
+IDENTITIES = ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "HERMES_SESSION_ID", "PI_SESSION_ID", "INFLIGHT_SESSION_ID")
 HOLD = "Hold release for review"
 FIX = "Use the revised manifest"
 
@@ -37,6 +39,7 @@ class Tracker:
         self.path = home / "inflight.md"
         self.env = {key: str(home) for key in ("HOME", "INFLIGHT_HOME", "HERMES_HOME", "HERMES_ROOT")}
         self.env.update(PATH=os.environ["PATH"], PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
+        self.identity = {}
         self.caught = []
         self.observations = {}
 
@@ -56,7 +59,7 @@ class Tracker:
             command = ["sh", "-ec", "trap '' XFSZ; ulimit -f 1; exec \"$@\"", "sh", *command]
         env = self.env.copy()
         if actor is not None:
-            env["INFLIGHT_SESSION_ID"] = actor
+            env[self.identity.get(actor, "INFLIGHT_SESSION_ID")] = actor
         if payload is not None:
             env["INFLIGHT_MODE"] = "handoff"
         p = subprocess.run(
@@ -85,9 +88,9 @@ class Tracker:
     def pending(self, key, actor="B"):
         return self.show(key, actor, "pending")
 
-    def rejected(self, actor, *args):
+    def rejected(self, actor, *args, rc=1):
         before = self.path.read_bytes()
-        result = self.run(actor, *args, rc=1)
+        result = self.run(actor, *args, rc=rc)
         unchanged = self.path.read_bytes() == before
         require(unchanged, f"rejected {args[0]} changed the tracker")
         return dict(exit_code=result.returncode, tracker_unchanged=unchanged)
@@ -151,9 +154,82 @@ def stale_ack(t):
         accepted_stale_ack=([FIX], 1),
     )
     t.cli("B", "delivered", key, "--if-revision", str(row["revision"]))
-    t.cli("B", "ack", key, "--through", "2", "--if-revision", str(t.pending(key)["revision"]))
+    t.cli("B", "ack", key, "--through", "2", "--if-revision", str(t.pending(key)["revision"]), "--next", FIX)
     acked = t.pending(key)
     require(acked["pending"] == [] and acked["continuity"]["through"] == 2, "fresh ack did not clear steering")
+
+
+def acknowledged_step(t):
+    key = t.add()
+    t.cli("A", "update", key, "--next", "Publish build 417")
+    t.cli("A", "steer", key, HOLD)
+    ack = ("ack", key, "--through", "1", "--if-revision", "3")
+    t.rejected("A", *ack, rc=2)
+    t.cli("A", *ack, "--next", HOLD)
+    now = t.hook("A")
+    t.observe(
+        now,
+        lambda text: f"next: {HOLD}" in text and "Publish build 417" not in text,
+        "acknowledging a correction restored the step it replaced",
+        restored_step=now.replace(HOLD, "Publish build 417"),
+    )
+
+
+def continuity_across_agents(t):
+    """A starts, B takes over and disappears, C recovers with only the command and the files."""
+    records = []
+    for turn, variable in enumerate(IDENTITIES):
+        home = t.home / variable
+        home.mkdir()
+        trial = Tracker(home)
+        trial.env["PATH"] = "/usr/bin:/bin"  # No agent can take part.
+        trial.identity = {actor: IDENTITIES[(turn + n) % len(IDENTITIES)] for n, actor in enumerate("ABC")}
+        publish = ("--operation", "publish", "--outcome")
+        key = trial.add()
+        trial.cli("A", "update", key, "--state", "Build 417 uploaded", "--next", "Publish build 417")
+        trial.cli("A", "receipt", key, *publish, "unknown", "--ref", "dispatch-17")
+        trial.cli("A", "handoff", key, "--to", "B")
+        trial.cli("A", "steer", key, HOLD)
+        ack = ("ack", key, "--through", "1", "--if-revision")
+        seen = str(trial.pending(key)["revision"])
+        trial.rejected("B", *ack, seen, rc=2)
+        trial.cli("B", *ack, seen, "--next", HOLD)
+        trial.rejected("C", "claim", key)
+        trial.cli("C", "claim", key, "--from", "B")
+        trial.rejected("B", "update", key, "--state", "Published")
+        taken = trial.pending(key, "C")
+        text = trial.cli("C", "brief", "--handoffs")
+        require(
+            all(part in text for part in (key, f"pending #1: {HOLD}", "outcome unknown: publish", "(unconfirmed)")),
+            f"{variable}: brief after takeover hides open doubts",
+        )
+        trial.cli("C", *ack, str(taken["revision"]), "--keep-next")
+        trial.cli("C", "receipt", key, *publish, "verified", "--ref", "result-17", "--keep-next")
+        final = trial.pending(key, "C")
+        fields = ("creator", "owner", "state", "summary", "next_step", "next_step_confirmed", "pending")
+        records.append(
+            [
+                dict({name: row[name] for name in fields}, receipt=row["continuity"]["receipts"]["publish"])
+                for row in (taken, final)
+            ]
+        )
+    same = dict(creator="A", owner="C", state="active", summary="Build 417 uploaded", next_step=HOLD)
+    unknown = dict(outcome="unknown", ref="dispatch-17")
+    verified = dict(outcome="verified", ref="result-17")
+    expected = [
+        dict(same, next_step_confirmed=False, pending=[HOLD], receipt=unknown),
+        dict(same, next_step_confirmed=True, pending=[], receipt=verified),
+    ]
+    first = records[0][0]
+    t.observe(
+        records,
+        lambda rows: all(row == expected for row in rows),
+        f"recovery differs between agents or lost state: {records}",
+        resurrected_step=[[dict(first, next_step="Publish build 417"), records[0][1]], *records[1:]],
+        presumed_success=[[dict(first, receipt=verified), records[0][1]], *records[1:]],
+        lost_correction=[[dict(first, pending=[]), records[0][1]], *records[1:]],
+        confirmed_too_early=[[dict(first, next_step_confirmed=True), records[0][1]], *records[1:]],
+    )
 
 
 def crash_before_receipt(t):
@@ -471,7 +547,7 @@ def inbox_recovery(t):
         actionable_step=corrected.replace(HOLD, HOLD + "\n  next: " + action),
     )
     t.cli("A", "delivered", north, "--if-revision", str(saved["revision"]))
-    t.cli("A", "ack", north, "--through", "1", "--if-revision", str(t.pending(north, "A")["revision"]))
+    t.cli("A", "ack", north, "--through", "1", "--if-revision", str(t.pending(north, "A")["revision"]), "--keep-next")
     require(
         recovered(t.cli("reader", *query), t.show(north, "reader"), step=action),
         "acknowledgement did not clear only the pending signal",
@@ -760,6 +836,8 @@ SCENARIOS = {
         lost_transfer_response,
         steering_after_brief,
         stale_ack,
+        acknowledged_step,
+        continuity_across_agents,
         crash_before_receipt,
         compaction_during_correction,
         duplicate_handoff,

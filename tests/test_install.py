@@ -153,7 +153,9 @@ class Install(unittest.TestCase):
                             check=True,
                         )
                         if args == ("hook", "brief"):
-                            self.assertEqual(json.loads(result.stdout), {"status": "error", "context": ""})
+                            self.assertEqual(
+                                json.loads(result.stdout), {"status": "error", "reason": "unavailable", "context": ""}
+                            )
                         else:
                             self.assertEqual(result.stdout, "")
 

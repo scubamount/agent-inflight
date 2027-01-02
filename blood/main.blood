@@ -1,6 +1,6 @@
 namespace inflight
 
-priv const VERSION: str = "inflight 3.0.0 (Blood)"
+priv const VERSION: str = "inflight 3.1.0 (Blood)"
 
 priv fn usage() -> str {
     """
@@ -13,8 +13,8 @@ priv fn usage() -> str {
       update ID [--state TEXT] [--next STEP] [--repo PATH] [--evidence KEY=VALUE]
       done MATCH [--preflight|--reopen] [--if-revision N] | wait MATCH TEXT | wait MATCH --clear
       steer ID TEXT | pending ID [--json]
-      delivered ID --if-revision N | ack ID --through SEQUENCE --if-revision N
-      receipt ID --operation KEY --outcome unknown|verified --ref REFERENCE
+      delivered ID --if-revision N | ack ID --through SEQUENCE --if-revision N [--next STEP|--keep-next]
+      receipt ID --operation KEY --outcome unknown|verified --ref REFERENCE [--next STEP|--keep-next]
       show MATCH [--json] | log [QUERY] [-n N]
       inbox [TERM ...] [--history] [--repo PATH] [-n N] [--json]
       brief [--session ID] [--mine|--handoffs|--orphaned|--repo PATH|--all] [--json]
@@ -54,7 +54,7 @@ priv fn run(args: Vec<str>) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.s
         let fd = Native.lock(path, 250)
         if fd < 0 { return lock_error(fd) }
         defer Native.unlock(fd)
-        if Native.stamp(path) == std.u64.MAX { return refuse(2, "expected a regular file") }
+        if Native.stamp(path) == std.u64.MAX { return cannot_read(path) }
         if Native.stamp(path) != 0 { output("$path exists, left alone")?; return 0 }
         let result = Native.save(path, "# Inflight\n\n## Right now\n", 0)
         if result != 0 { return refuse(result.to_u8(), "could not create tracker") }
@@ -64,26 +64,27 @@ priv fn run(args: Vec<str>) -> u8 needs { Native, std.sys.Fs, std.sys.Env, std.s
     if o.cmd == "add" { return add_entry(o, path, root)? }
     if o.cmd == "claim" || o.cmd == "release" || o.cmd == "handoff" || o.cmd == "update" || o.cmd == "done" || o.cmd == "wait" || continuity_command(o.cmd) { return edit_entry(o, path, root)? }
     let stamp = Native.stamp(path)
+    if o.cmd == "doctor" { output("native executable; tracker: $path")? }
+    // show and log can still answer from the archive.
+    if stamp == 0 && o.cmd != "show" && o.cmd != "log" { return no_tracker(path) }
+    let loaded: Option<Journal> = if stamp == 0 { .Some(Journal {}) } else { load(path) }
+    let .Some(j) = loaded else { return cannot_read(path) }
     if o.cmd == "doctor" {
-        output("native executable; tracker: $path")?
-        if stamp == 0 || Native.is_private(path) == 0 { return refuse(1, "missing or non-private tracker") }
+        // The shell does not expand a quoted ~, so this names the full path.
+        if Native.is_private(path) == 0 { return refuse(1, "other users can read the tracker; run `chmod 600 ${quoted(path)}`") }
         output("private tracker, ${databases().len()} Hermes databases")?
         return 0
     }
-    if stamp == std.u64.MAX { return refuse(2, "expected a regular file") }
-    if stamp == 0 && o.cmd != "show" && o.cmd != "log" && o.cmd != "brief" { return refuse(2, "missing tracker; run inflight init") }
-    let text = if stamp == 0 { "" } else { std.sys.Fs.read_text(path)? }
-    let j = parse_tracker(text)
     if o.cmd == "show" || o.cmd == "log" { return show_history(o, path, j)? }
     if o.cmd == "pending" { return pending(o, j)? }
-    if o.cmd == "check" { return check_tracker(o, path, text, j)? }
+    if o.cmd == "check" { return check_tracker(o, path, j)? }
     if o.cmd == "sessions" { sessions(o, j, root)?; return 0 }
     if o.cmd == "brief" {
         let sid = if has(o, "session") { val(o, "session") } else { session_id() }
         let cwd = if has(o, "repo") { expand(val(o, "repo")) } else { "." }
         if has(o, "repo") && repo_root(cwd).is_empty() { return refuse(2, "--repo must name a Git checkout") }
         if has(o, "mine") && !valid_sid(sid) { return refuse(2, "--mine needs a session id") }
-        let s = brief(o, j, root, Reader { sid, cwd, reason: "session brief" })
+        let s = brief(o, j, root, Reader { sid, cwd, reason: "session brief", at: at(path) })
         if !s.is_empty() { output(s)? }
         return 0
     }

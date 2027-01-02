@@ -1,6 +1,6 @@
 Package {
     name: "inflight"
-    version: "3.0.0"
+    version: "3.1.0"
     entry: "inflight.main"
     toolchain: "0.0.28"
     ffi: Ffi {
